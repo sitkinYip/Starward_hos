@@ -2,6 +2,114 @@
 
 核验日期：2026-10-27。本文是工程创建前的工具与模板核验，不代表应用已经构建、签名或通过测试。实际执行结果以 `docs/toolchain-and-tools.md` 或首切片验收记录为准。
 
+## 2026-12-02 桌面卡片构建与测试
+
+DevEco Studio 26.0.0.851、HarmonyOS SDK 26.0.0.105（API 26）、CLI 1.3.0-stable、Node 24.14.1。固定脚本的构建包装器退出 `spawn EPERM`，通过下列已安装的 Hvigor 和 codelinter 入口完成构建与检查。
+
+```sh
+export NODE_HOME=/Applications/DevEco-Studio.app/Contents/tools/node
+export JAVA_HOME=/Applications/DevEco-Studio.app/Contents/jbr/Contents/Home
+export DEVECO_SDK_HOME=/Applications/DevEco-Studio.app/Contents/sdk
+export PATH="$NODE_HOME/bin:$JAVA_HOME/bin:/Applications/DevEco-Studio.app/Contents/tools/ohpm/bin:$PATH"
+export STARWARD_VALIDATION_DIR=artifacts/validation/desktop-widgets-20261202/final
+
+scripts/hm.sh doctor
+scripts/hm.sh build
+/Applications/DevEco-Studio.app/Contents/tools/hvigor/bin/hvigorw --mode module \
+  -p product=default -p module=entry@default -p buildMode=debug assembleHap --no-daemon
+logPath="$PWD/$STARWARD_VALIDATION_DIR/codelinter-engine.log" "$NODE_HOME/bin/node" \
+  /Applications/DevEco-Studio.app/Contents/plugins/codelinter/run/index.js \
+  -c code-linter.json5 -p default -f json -o "$STARWARD_VALIDATION_DIR/codelinter.json" \
+  -e error,warn entry/src/main/ets
+scripts/hm.sh test
+"$NODE_HOME/bin/node" artifacts/private/desktop-widgets-20261202/host-tests.cjs
+STARWARD_WIDGET_MUTATION=stale-grant "$NODE_HOME/bin/node" artifacts/private/desktop-widgets-20261202/host-tests.cjs
+```
+
+| 环节 | 实际结果 |
+| --- | --- |
+| 固定 SDK 构建与打包 | `CompileArkTS`、`SignHap`、`assembleHap` 成功。签名 HAP 含 `EntryFormAbility`、三类双尺寸配置及 `ets/widgets.abc`。 [构建日志](../artifacts/validation/desktop-widgets-20261202/final/hvigor-build.log) · [HAP 检查](../artifacts/validation/desktop-widgets-20261202/final/hap-form-profile.json) |
+| codelinter | 直接入口退出 0，0 错误、0 警告、1 条既有信笺模糊建议。CLI 包装器写出结果后报 `spawn EPERM` 且退出 1。 [codelinter 报告](../artifacts/validation/desktop-widgets-20261202/final/codelinter.json) |
+| 官方 Local Test | `UnitTestArkTS` 编译成功。Previewer 的本地连接和 WebSocket 启动失败，等待后终止，未生成 `test_result.txt`。 [Hvigor 测试日志](../artifacts/validation/desktop-widgets-20261202/final/native-test.log) · [Previewer 日志](../artifacts/validation/desktop-widgets-20261202/final/native-test-runtime.log) |
+| 主机业务补跑 | 固定 Node、SDK 转译器和项目原版 Hypium 1.0.25 执行 8 个相关套件，96 项通过，无失败、错误或忽略。宿主替代 ArkUI 状态装饰器与随机 UUID。对同一撤权测试在内存中移除旧响应拦截时出现预期的 1 项失败，仓库源码保留检查。 [主机报告](../artifacts/validation/desktop-widgets-20261202/final/host-test-summary.json) · [变异自检](../artifacts/validation/desktop-widgets-20261202/final/mutation-summary.json) |
+| 安装、桌面、业务联调 | `scripts/hm.sh doctor` 报告 0 台设备。API 26 直板机加卡、系统主题、冷/热启动路由、刷新及隔离 HTTPS 均待实测。 [F01 逐状态验收](feature-acceptance-matrix.md#f01-桌面卡片逐状态验收2026-12-02) |
+
+## 2026-12-02 桌面卡片复审与 USB 真机
+
+复审移除每秒触发的桌面计时器，同行宽卡用本机 `MM-DD HH:mm`。星途动态宽卡按实际未读及待领计数决定是否显示提醒点。首轮深色桌面原图在宽卡四角出现双重轮廓，修复后由系统桌面统一裁切直角背景。 [HarmonyOS 卡片圆角规范](https://developer.huawei.com/consumer/cn/doc/design-guides/system-features-service-widget-0000002087671904/)
+
+下列命令在最后一次源码修复后运行。SDK 仍为 26.0.0.105（API 26），DevEco CLI 为 1.3.0-stable。
+
+```sh
+export STARWARD_VALIDATION_DIR=artifacts/validation/desktop-widgets-20261202/review
+./scripts/hm.sh test
+./scripts/hm.sh lint
+./scripts/hm.sh build
+```
+
+| 环节 | 实际结果 |
+| --- | --- |
+| 官方 Local Test | `test_result.txt` 共 358 项，358 通过、0 失败、0 忽略。 [测试摘要](../artifacts/validation/desktop-widgets-20261202/review/local-test-summary.json) · [运行日志](../artifacts/validation/desktop-widgets-20261202/review/test.log) |
+| codelinter | 退出 0，0 错误、0 警告，1 条既有信笺模糊建议。 [报告](../artifacts/validation/desktop-widgets-20261202/review/lint.json) |
+| 仓库构建 | `scripts/hm.sh build` 退出 0，Hvigor 完成 ArkTS 编译、打包和签名。 [构建日志](../artifacts/validation/desktop-widgets-20261202/review/source-build.log) |
+| USB 真机 | `scripts/hm.sh doctor` 识别 1 台 USB 手机，系统参数 `const.ohos.apiversion` 返回 `26`。桌面由官方 UiTest 操作，截图由 `devecocli ui screenshot` 获取。 |
+
+固定预览和临时同行验收分别在 `artifacts/private/` 的独立工程内运行 `./scripts/hm.sh build`，复用本机 `com.sitkin.starward.preview` 的调试签名。签名 HAP 均核对包名、版本、独立 CA、三类双尺寸 `auto` 配置和卡片字节码。 [验包摘要](../artifacts/validation/desktop-widgets-20261202/review/preview-package.json)
+
+固定预览后端的进度订阅接口返回 `404 NOT_FOUND`。为核验授权态，使用固定数据库的独立快照和当前后端源码，在临时隔离服务中按实际接口创建另一位测试玩家、已发布场次和授权订阅，完成一次答题。固定预览账号从临时服务回源得到「星轨实机验收场次」、1/2 和最近答对。提醒、撤权及强制改密场景的数据改动均在该临时服务执行。
+
+用预览工程的 `./scripts/hm.sh run --skip-build` 安装并启动后，从系统选择器添加三类双尺寸共六张卡片。同一批卡片更新签名包后继续显示，系统深浅主题切换保留业务值，绝对时间保持 `12-02 16:34`。放大深浅原图核对外形，修订后的宽卡外边缘无第二条自绘轮廓或描边断裂。同一宽卡的未读数从零变为一后显示冰蓝点。退出后首次返回桌面时六张均已清空。 [实拍与逐状态结果](feature-acceptance-matrix.md#f01-桌面卡片逐状态验收2026-12-02)
+
+以 `hdc shell aa force-stop com.sitkin.starward.preview` 确认停止预览进程后，从桌面操作冷启动。有效同行订阅进入对应详情，未登录进入空登录表单，`mustChangePassword=true` 进入强制改密。撤权后，详情回源返回 404，旧桌面卡片不能进入订阅页，两种尺寸回到兜底态。网络、外观和路由结果均来自隔离真机。锁屏下到期及系统刷新配额仍待专项核验。
+
+验收结束后恢复固定预览 USB 映射，在固定预览工程运行 `./scripts/hm.sh run --skip-build`，官方 CLI 确认安装和启动成功。真机重新登录后，从护照核对只读登录账号 `starward_preview`，系统显示恢复浅色，临时服务已停止。手机留在固定预览的护照和同行卡所在桌面页。星途动态和护照显示固定环境数据，同行显示无订阅兜底。 [固定账号实拍](../artifacts/validation/desktop-widgets-20261202/device/14-fixed-preview-account-restored.png) · [交付桌面](../artifacts/validation/desktop-widgets-20261202/device/15-fixed-preview-desktop.png) · [固定预览星途动态](../artifacts/validation/desktop-widgets-20261202/device/16-fixed-preview-journey.png)
+
+## 2026-12-02 桌面卡片四芒星复验
+
+用户目视复核发现原图里的四芒星缩小并偏向左上。本机 API 26 SDK 声明和官方参考均确认 `Path.commands` 的坐标单位为 `px`，`Polygon.points` 和绘制区域尺寸使用 `vp`。`WidgetVisuals.ets` 以同一尺寸计算八个对称顶点，描边厚度随尺寸缩放，描边折角使用圆角连接。 [Path](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-drawing-components-path/) · [Polygon](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-drawing-components-polygon/)
+
+```sh
+export STARWARD_VALIDATION_DIR=artifacts/validation/desktop-widgets-20261202/review-v2
+./scripts/hm.sh test
+./scripts/hm.sh lint
+./scripts/hm.sh build
+```
+
+| 环节 | 实际结果 |
+| --- | --- |
+| 官方 Local Test | 358 项全部通过，0 失败、0 忽略。 [测试摘要](../artifacts/validation/desktop-widgets-20261202/review-v2/local-test-summary.json) |
+| codelinter | 退出 0，0 错误、0 警告，保留 1 条既有信笺模糊建议。 [报告](../artifacts/validation/desktop-widgets-20261202/review-v2/lint.json) |
+| ArkTS 构建与签名 | 官方 `CompileArkTS`、`SignHap` 成功。两套私有预览工程使用本机调试签名，核对 `com.sitkin.starward.preview`、各自 CA、三类双尺寸 `auto`、卡片字节码与修订源码。 [构建日志](../artifacts/validation/desktop-widgets-20261202/review-v2/source-build.log) · [验包摘要](../artifacts/validation/desktop-widgets-20261202/review-v2/preview-package.json) |
+
+`hdc shell param get const.ohos.apiversion` 返回 `26`。同一组桌面实例通过临时隔离进度订阅接收真实数据。浅色和深色原图中，护照小卡和宽卡描边星的主色像素宽度分别为 86px、141px，描边星与金点的像素包围框中心在每轴相差 1px。两种进行中卡的环顶星和同行宽卡标题左侧星标完整可辨。 [雾白原图](../artifacts/validation/desktop-widgets-20261202/device-v2/02-light-passport-companion.png) · [深空原图](../artifacts/validation/desktop-widgets-20261202/device-v2/04-dark-passport-companion.png)
+
+临时隔离后端正常发布并派发验收场次，通过入场和判题生成一份待领收藏。在副本中撤回该账号原有未完场次，双尺寸星途动态按真实数据进入荣耀金状态。深浅均核对待领星与圆形徽章。显式退出后，逐页核对未登录星环和同行兜底虚线圆。截图使用 `devecocli ui screenshot` 直接保存。 [状态与原图](feature-acceptance-matrix.md#四芒星真机复验)
+
+两套 `com.sitkin.starward.preview` 均通过 `./scripts/hm.sh run --skip-build` 在 USB 真机上安装并启动。复验后恢复固定预览 USB 映射，重新登录并在护照核对 `starward_preview`，系统恢复浅色，临时后端停止。交付桌面的护照双尺寸显示 18 已解开、10 场次、0 收藏，同行卡显示无订阅兜底。 [账号核对](../artifacts/validation/desktop-widgets-20261202/device-v2/11-fixed-preview-account.png) · [交付桌面](../artifacts/validation/desktop-widgets-20261202/device-v2/12-fixed-preview-desktop.png)
+
+## 2026-12-02 星途护照头像
+
+本机 DevEco Studio 26.0.0.851、SDK 26.0.0.105（API 26）、DevEco CLI 1.3.0-stable。SDK 声明确认 `createFormBindingData` 与 Promise 版 `updateForm` 起于 API 9，属于 `SystemCapability.Ability.Form`。API 20 起，共享内存刷新上限为 10 MB、20 张图片。护照单图仍限制 2 MiB。Stage 扩展 `onAddForm` 同步返回，`onSizeChanged` 起于 API 20。官方传图示例在 `await updateForm` 后关闭 FD，`Image('memory://…')` 使用相同的图像键。API 26 SDK 中 `Image.onComplete` 和 `Image.onError` 均支持卡片。 [FormBindingData](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-app-form-formbindingdata/) · [卡片图片刷新](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-ui-widget-image-update/)
+
+```sh
+export STARWARD_VALIDATION_DIR=artifacts/validation/desktop-widgets-20261202/review-v3
+./scripts/hm.sh test
+./scripts/hm.sh lint
+./scripts/hm.sh build
+```
+
+| 环节 | 实际结果 |
+| --- | --- |
+| 官方 Local Test | 368 项通过、0 失败、0 忽略。头像用例覆盖摘要派生、字段白名单、二进制大小和格式、换图键更新、迟到响应及账号清理。Previewer 的磁盘用例使用确定的账号摘要和版本键读写真实临时文件，跳过该运行时未实现的跨进程锁。主机手动放宽白名单后，相关定向用例按预期失败，随后恢复规则并复跑全量。 [测试摘要](../artifacts/validation/desktop-widgets-20261202/review-v3/local-test-summary.json) · [运行日志](../artifacts/validation/desktop-widgets-20261202/review-v3/test.log) |
+| codelinter | 退出 0，0 错误、0 警告、1 条既有信笺模糊建议。 [报告](../artifacts/validation/desktop-widgets-20261202/review-v3/lint.json) |
+| 构建与签名 | 根工程完成 `CompileArkTS`、`SignHap`。固定与一次性预览 HAP 均使用现有 `com.sitkin.starward.preview` 调试签名。隔离验收阶段的两个包核对了包名、各自 CA、双尺寸及自动主题配置，App 与卡片 ArkTS 字节码一致。交付包额外修正宽卡统计的状态绑定，封装、传图和账号清理代码与隔离验收一致。 [构建日志](../artifacts/validation/desktop-widgets-20261202/review-v3/build.log) · [隔离验包](../artifacts/validation/desktop-widgets-20261202/review-v3/preview-package.json) · [交付验包](../artifacts/validation/desktop-widgets-20261202/review-v3/final-fixed-preview-package.json) |
+| 安装与受保护文件请求 | 两套包均用 `./scripts/hm.sh run --skip-build` 安装并启动在 API 26 USB 真机上。临时玩家在 App 内经系统选图、裁剪和保存后产生一次资料 PATCH，随后重新取文件凭据并收到新头像的 200 二进制响应，原有双尺寸卡片均换图。 [App 保存前](../artifacts/validation/desktop-widgets-20261202/device-v3/03-isolated-avatar-before-change.png) · [App 保存后](../artifacts/validation/desktop-widgets-20261202/device-v3/04-isolated-avatar-after-app-save.png) |
+| 扩展读盘 | 停止 App 后，从系统选择器新增 2×2 护照，再通过桌面拖动扩成 4×2，两次均显示刚保存的头像。隔离网关在加卡及调整尺寸期间没有新增请求。 [加卡原图](../artifacts/validation/desktop-widgets-20261202/device-v3/05-added-avatar-from-disk.png) · [调整尺寸原图](../artifacts/validation/desktop-widgets-20261202/device-v3/06-resized-avatar-from-disk.png) |
+
+在隔离服务清空头像后，App 从真实资料回源识别变化，两张已安装护照恢复四芒星徽章。显式退出、另一位玩家登录、服务端轮换密码导致原会话收到 401，以及服务端要求强制改密，均在同一台手机逐项核对。 [逐状态与原图](feature-acceptance-matrix.md#星途护照头像复验)
+
+交付复核从真机布局读到宽卡重登后三项统计停留在占位符。将统计改为接收当前摘要的 V2 参数，随后用 `./scripts/hm.sh run --skip-build` 安装定版并再次退出、重登。在雾白和深空下，真机布局均读到 18 已解开、10 场次、0 收藏，原图核对双尺寸头像、环间距与细描边。固定 USB 映射已恢复，护照核对账号为 `starward_preview`。一次性后端、临时数据库、测试卡片及相册中的自有验收图均已清理。 [雾白](../artifacts/validation/desktop-widgets-20261202/device-v3/01-light-passport-avatar.png) · [深空](../artifacts/validation/desktop-widgets-20261202/device-v3/02-dark-passport-avatar.png) · [定版退出](../artifacts/validation/desktop-widgets-20261202/device-v3/13-final-preview-logout-safe.png) · [账号恢复](../artifacts/validation/desktop-widgets-20261202/device-v3/12-fixed-preview-account-restored.png)
+
 ## 2026-11-25 极光玻璃 v2 资源基线
 
 固定 DevEco Studio 26.0.0.851、SDK 26.0.0.105（API 26）、DevEco CLI 1.3.0-stable。启动窗配置核对 CLI 官方指南 `launch-page-config`、`launch-page-resource-config` 和 SDK `modulecheck/startWindow.json`。增强启动窗图标字段自 API 19 起可用，同进程主题选项自 API 20 起可用。

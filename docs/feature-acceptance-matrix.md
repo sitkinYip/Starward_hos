@@ -478,8 +478,64 @@ GameAssignmentSummary 的字段为 id、player、session、status、order、star
 | M02 | 星海信笺：已解锁信件/祝福、旅途终章、重开 | 只聚合有权读取的服务端内容，保留返回场次关系 | `features/mailbox`、`star-letters.test.ts` |
 | T01 | 主题、安全区、导航/抽屉/弹窗、toast、媒体缩放、大字体 | 逐个状态截图和真机可访问性验证；系统返回关闭顶层，焦点合理恢复 | `ui-system.md`、`e2e/mobile-layout.spec.ts`、`e2e/accessibility.spec.ts` |
 | T02 | 浮动 BGM、语音/视频抢占、静音偏好、拖动、后台/焦点中断 | 平台媒体适配有状态机；前后台及音频焦点安全处理；账号隔离偏好 | `BgmControls`、`useQuestBgm`、`e2e/music-control.spec.ts` |
-| F01 | 后续 Form Kit：未登录、摘要、离线、刷新、点击 | 进程隔离持久化摘要；私密字段裁减；退出清卡片；统一鉴权深链 | 预研“卡片预留”，需官方版本核验 |
+| F01 | Form Kit 桌面卡片：星途动态、星途护照、同行星轨 | 双尺寸、系统日夜、账号隔离、事件刷新、统一鉴权深链 | [F01 桌面卡片逐状态验收](#f01-桌面卡片逐状态验收2026-12-02) |
 | F02 | Push Kit：token 注册/轮换/解绑、消息/点击、去重 | 后端绑定和发信；收到消息回源；推送不成为事实源；统一鉴权路由 | [F02 隔离真机联调](#f02-首个-push-切片2026-11-18)、[F02a 正式范围与部署](#f02a-正式-push-发送范围) |
+
+### F01 桌面卡片逐状态验收（2026-12-02）
+
+视觉输入为任务书配套的三张日夜设计板与一张桌面实景图。桌面宿主尺寸按真实宫格测量，正式业务数据沿用原生 Repository。两主题使用同一组隔离数据与同一手机桌面网格采样。卡内保留静态光晕、语义描边与等宽数字，卡片外形由系统宿主裁切。分别记录业务、可读性和视觉对照结果。
+
+| 场景 | 验收目标 | 真机记录 |
+| --- | --- | --- |
+| 加卡、移除和重建 | 三类均可创建 2×2 和 4×2，多个实例独立登记，临时预览显示兜底，移除只清对应实例 | API 26 系统卡片选择器成功添加六张，同一批实例在预览包更新后继续显示。删除单实例和临时实例回收待验。 |
+| 星途动态 · 进行中 | 真实已解/总关卡环。4×2 保留继续探索及现有待领/未读提醒，点击回到对应场次 | 双尺寸显示「星辰探险」0/1。宽卡空提醒隐藏冰蓝点。隔离后端新增一封未读后，同一实例显示冰蓝点和未读数。热启动进入对应场次。 |
+| 星途动态 · 待赴、待领、未读 | 同时存在时依次择一，待领为荣耀金，未读及待赴为冰蓝，分别进入场次、收藏、来信 | 真机核到进行中宽卡的未读提醒；各独立状态和对应跳转待验。 |
+| 星途动态 · 通关、无任务、未登录 | 通关要求至少有一场有效分配且均完成，空列表保留空态，未登录展示品牌和登录意图 | 显式退出后双尺寸显示「赴星之约 · 登录开启星途」。退出后强制停止预览进程，从宽卡点击仅到空登录页。通关和无任务待验。 |
+| 星途护照 | 两种尺寸显示昵称、等级和权威统计的投影，4×2 增加经验差与分栏，2×2 全通关使用静谧版，未知统计用占位 | 双尺寸显示「远航审阅者」、Lv.3、18 已解开、10 场次、0 收藏。宽卡另显示经验 12% 及距 Lv.4 的 220 EXP。全通关和未知统计待验。 |
+| 同行星轨 · 正确、错误、未作答 | 本人有效且已开启的进度订阅显示观看目标、场次、位置和最近结果，青绿/暖玫瑰可区分，查看入口回源授权 | 临时隔离后端授权后，双尺寸显示「验收同行者」、「星轨实机验收场次」1/2 和答对状态。宽卡在深浅两主题均显示 `12-02 16:34`，桌面未呈现题面和答案。答错与未作答待验。 |
+| 同行星轨 · 到期、撤权、取消订阅 | 已知到期与已收到的业务失权立即回退安全文案。核对应用停用、锁屏后回桌面、离线及不同实例。远端撤权在现有接口的下次回源获知 | 临时后端撤权，详情接口返回 `404 PROGRESS_WATCH_UNAVAILABLE`。点旧卡片未打开订阅详情，回桌面两种同行卡已清空，护照仍为登录态。到期、取消订阅、锁屏、离线及更新配额待验。 |
+| 登录、切号、401、强制改密 | 旧摘要清空并刷新活跃实例，迟到响应不能恢复旧内容；强制改密完成后按新会话重新取数 | 固定账号登录后，卡片实例收到业务数据。显式退出返回空表单，桌面两页六个实例在首次查看时均已回到安全态。同一实例在重新登录临时环境后恢复数据。服务端标记强制改密后，从旧场次卡冷启动进入改密页。换号、401 和改密完成后恢复待验。 |
+| 点击与刷新 | 验证桌面冷/热启动、登录后的待跳转、失权/撤回目标、系统日夜切换、手动刷新和离线兜底；保持系统控制的可见性和更新配额 | 热启动分别进入「星辰探险」和护照，停止预览进程后点击有效同行宽卡进入对应订阅详情。系统显示模式切换后同一批卡片解析雾白和深空资源。真机重拍核对两个尺寸的四角，修订后只见系统外轮廓。 |
+
+首轮完成 API 26 构建、HAP 内三类配置和字节码检查。相关 96 项主机 Hypium 用例通过。首轮官方 Previewer 本地 IPC 连接失败，当时未连接真机。后续复审的官方原生单测和真机结果另记。 [首轮构建与测试记录](native-build-research.md#2026-12-02-桌面卡片构建与测试) · [复审记录](native-build-research.md#2026-12-02-桌面卡片复审与-usb-真机)
+
+独立复审追加验收。同行最近判题显示本机绝对时间，卡片初次显示和绑定变化仍检查已知到期。星途动态宽版仅在有未读或待领时显示冰蓝圆点。双主题原图另核系统裁切，以及空提醒和有提醒两种状态。
+
+首轮复审的真机原图为 `1260 × 2720` 的系统 PNG。两主题使用同一批六个实例和同一组数据。 [雾白星途动态](../artifacts/validation/desktop-widgets-20261202/device/01-light-journey.png) · [雾白护照与同行](../artifacts/validation/desktop-widgets-20261202/device/02-light-passport-companion.png) · [深空星途动态](../artifacts/validation/desktop-widgets-20261202/device/03-dark-journey.png) · [深空护照与同行](../artifacts/validation/desktop-widgets-20261202/device/04-dark-passport-companion.png)
+
+同一张宽卡从零提醒变为一封未读，展示 V2 绑定更新。 [未读提醒实拍](../artifacts/validation/desktop-widgets-20261202/device/07-journey-unread-present.png)
+
+显式退出、两页卡片清空和退出后的冷启动拦截分别核验。 [护照与同行清空](../artifacts/validation/desktop-widgets-20261202/device/09-logout-passport-companion.png) · [星途动态清空](../artifacts/validation/desktop-widgets-20261202/device/10-logout-journey.png) · [冷启动登录门禁](../artifacts/validation/desktop-widgets-20261202/device/11-route-cold-login.png)
+
+已登录、失权和改密三种窗口结果均取自系统桌面点击。 [热启动到场次](../artifacts/validation/desktop-widgets-20261202/device/05-route-hot-journey.png) · [冷启动到订阅详情](../artifacts/validation/desktop-widgets-20261202/device/06-route-cold-companion.png) · [热启动到护照](../artifacts/validation/desktop-widgets-20261202/device/08-route-hot-passport.png) · [撤权后同行卡清空](../artifacts/validation/desktop-widgets-20261202/device/12-companion-revoked.png) · [冷启动改密门禁](../artifacts/validation/desktop-widgets-20261202/device/13-route-cold-password-required.png)
+
+#### 四芒星真机复验
+
+| 场景 | 验收目标 | 真机记录 |
+| --- | --- | --- |
+| 进行中、护照、有效同行订阅 | 两种主题与尺寸下，进行中进度环顶端的小星清晰，护照描边星与金点同心，同行宽卡标题左侧星标完整 | 同一台 API 26 手机、同一组隔离数据，两种主题与尺寸均核验。护照描边星与金点的像素包围框中心每轴相差 1px。 |
+| 未登录、无同行授权 | 星环的实心星与双椭圆同心，同行兜底星与虚线圆同心 | 显式退出后，深浅两种主题、双尺寸均可见居中的星环与兜底星。 |
+| 待领收藏、护照静谧态 | 待领收藏双尺寸荣耀金实心星与圆形徽章同心。护照通关静谧版的金星与轨道同心 | 隔离后端经真实判题生成 1 份待领，深浅双尺寸均核验。护照 2×2 静谧态在浅色原图中补验。 |
+
+新版系统原图均为 `1260 × 2720` PNG。 [雾白星途动态](../artifacts/validation/desktop-widgets-20261202/device-v2/01-light-journey.png) · [雾白护照与同行](../artifacts/validation/desktop-widgets-20261202/device-v2/02-light-passport-companion.png) · [深空星途动态](../artifacts/validation/desktop-widgets-20261202/device-v2/03-dark-journey.png) · [深空护照与同行](../artifacts/validation/desktop-widgets-20261202/device-v2/04-dark-passport-companion.png)
+
+显式退出后核对星环与虚线圆。 [深色星途动态](../artifacts/validation/desktop-widgets-20261202/device-v2/05-dark-logout-journey.png) · [深色护照与同行](../artifacts/validation/desktop-widgets-20261202/device-v2/06-dark-logout-passport-companion.png) · [浅色星途动态](../artifacts/validation/desktop-widgets-20261202/device-v2/07-light-logout-journey.png) · [浅色护照与同行](../artifacts/validation/desktop-widgets-20261202/device-v2/08-light-logout-passport-companion.png)
+
+荣耀金实拍。 [浅色待领收藏](../artifacts/validation/desktop-widgets-20261202/device-v2/09-light-reward.png) · [深色待领收藏](../artifacts/validation/desktop-widgets-20261202/device-v2/10-dark-reward.png) · [浅色护照静谧态](../artifacts/validation/desktop-widgets-20261202/device-v2/13-light-passport-complete.png)
+
+#### 星途护照头像复验
+
+| 场景 | 验收目标 | 真机记录 |
+| --- | --- | --- |
+| 有头像 | 两种尺寸和系统雾白、深空主题下，真实头像在荣耀金经验环内正圆裁切，和外环留有间距 | 同一 API 26 手机、固定预览账号、桌面网格和 12% 经验。两种主题下双尺寸头像与经验环同心，四周间距清晰。 [雾白](../artifacts/validation/desktop-widgets-20261202/device-v3/01-light-passport-avatar.png) · [深空](../artifacts/validation/desktop-widgets-20261202/device-v3/02-dark-passport-avatar.png) |
+| 加卡、尺寸变化 | 添加后从沙箱读图，尺寸变化按实际宫格重新绑定 | 停止 App 后新增 2×2，再在桌面拉宽为 4×2，均显示同一张已保存的头像。两次操作期间隔离网关无新增请求，随后移除该测试实例。 [加卡](../artifacts/validation/desktop-widgets-20261202/device-v3/05-added-avatar-from-disk.png) · [拉宽](../artifacts/validation/desktop-widgets-20261202/device-v3/06-resized-avatar-from-disk.png) |
+| App 内更换头像 | 保存和受保护读取完成后，同一批卡片显示新图 | 临时账号从系统相册选择自有验收图并裁剪保存。隔离 HTTPS 台账核到一次资料保存成功及新图的二进制读取。双尺寸同步更新，账号、经验及统计一致。 [换图前](../artifacts/validation/desktop-widgets-20261202/device-v3/03-isolated-avatar-before-change.png) · [换图后](../artifacts/validation/desktop-widgets-20261202/device-v3/04-isolated-avatar-after-app-save.png) |
+| 头像清空或不可用 | 无头像、缓存缺失或解码失败时保留原四芒星徽章，静谧态保留原星环兜底 | 同一临时账号通过后端清空后，回源使两个既有实例恢复原徽章，经验及统计保留。缓存缺失和损坏图片的独立真机注入待验。 [清空后的双尺寸回退](../artifacts/validation/desktop-widgets-20261202/device-v3/07-backend-cleared-avatar.png) |
+| 退出、切号、401、强制改密与隐私撤回 | 删除当前缓存并更新护照卡片，迟到响应不得恢复旧图 | 有头像的临时账号退出后，双尺寸回到未登录态。切换到另一位无头像玩家后，显示其昵称及原徽章。旧会话收到真实 `/me` 401 和 App 收到强制改密标记时，双尺寸均清空。隐私门禁触发后的清理由本地用例覆盖，AppGallery 撤回的真机专项待验。 [退出](../artifacts/validation/desktop-widgets-20261202/device-v3/08-logout-passport-safe.png) · [切号](../artifacts/validation/desktop-widgets-20261202/device-v3/09-account-switch-no-avatar.png) · [401](../artifacts/validation/desktop-widgets-20261202/device-v3/10-session-401-passport-safe.png) · [强制改密](../artifacts/validation/desktop-widgets-20261202/device-v3/11-password-required-passport-safe.png) |
+
+定版在固定预览上再次实测退出和重新登录。退出后两个护照实例均回到安全态。重新登录后继续显示真实圆形头像，4×2 的统计随摘要更新为 18 已解开、10 场次、0 收藏。系统恢复浅色后手机留在护照卡片所在桌面页。 [定版退出](../artifacts/validation/desktop-widgets-20261202/device-v3/13-final-preview-logout-safe.png) · [固定账号核对](../artifacts/validation/desktop-widgets-20261202/device-v3/12-fixed-preview-account-restored.png)
+
+证据为 USB 真机通过官方 CLI 获取的 `1260 × 2720` PNG 原图。本地 Hypium 单测、签名与安装见 [构建验收](native-build-research.md#2026-12-02-星途护照头像)。
 
 ### F02 首个 Push 切片（2026-11-18）
 
@@ -1563,6 +1619,7 @@ Web 与鸿蒙使用同一份服务端归档契约。星海信笺和场次线索�
 | 授权打开 | 信笺走原有剧情详情，组合线索走服务端同规则读取。撤回、下线、退出、换号或迟到响应不能打开过期内容。 |
 | Web 与鸿蒙 | 原有旅途来信及星海信笺保持已确认的展示。场次名为场次线索卡片的主标题，正文共用该端原组合线索弹窗。 |
 | 鸿蒙打开稳定性 | 点击后的授权等待反馈留在原卡片内，列表位置稳定。回包后一次弹窗入场即显示标题和正文。加载图片使用预留空间，连续打开及关闭保持列表位置，减少动画时可直接阅读。 |
+| 鸿蒙故障一致性 | 旅途来信、星海信笺、场次线索首次读取失败使用同一错误卡片和重试。已有有效列表下拉失败保留内容并提示。分页或单条打开失败在操作位置提示和重试。只有服务端成功返回空列表才展示空态。 |
 | 发布验证 | 隔离后端验证分页、权限和读链；Web 执行全量发布门禁及真实路由视觉复核；鸿蒙按 USB 真机预览流程验收并切回固定账号。 |
 
 [实测与发布状态](mailbox-archive-verification-2026-12-02.md)

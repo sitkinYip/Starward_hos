@@ -1,0 +1,22 @@
+{
+  "runtime": "v24.14.1",
+  "suites": [
+    "WidgetSnapshot",
+    "WidgetSession",
+    "Routes",
+    "ProgressWatches",
+    "ViewModel",
+    "LobbySyncViewModel",
+    "ProfileViewModel",
+    "GameplayAnswerViewModel"
+  ],
+  "mutation": null,
+  "message": "your test finished!!!",
+  "summary": {
+    "tests": 96,
+    "failure": 0,
+    "error": 0,
+    "passed": 96,
+    "ignored": 0
+  }
+}

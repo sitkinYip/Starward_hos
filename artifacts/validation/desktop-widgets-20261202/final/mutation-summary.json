@@ -1,0 +1,15 @@
+{
+  "runtime": "v24.14.1",
+  "suites": [
+    "WidgetSession"
+  ],
+  "mutation": "stale-grant",
+  "message": "your test finished!!!",
+  "summary": {
+    "tests": 5,
+    "failure": 1,
+    "error": 0,
+    "passed": 4,
+    "ignored": 0
+  }
+}

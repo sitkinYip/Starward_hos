@@ -35,6 +35,8 @@ import pushPermissionFlowTests from './PushPermissionFlow.test';
 import pushSubscriptionsTests from './PushSubscriptions.test';
 import pushOnboardingTests from './PushOnboarding.test';
 import progressWatchesTests from './ProgressWatches.test';
+import widgetSnapshotTests from './WidgetSnapshot.test';
+import widgetSessionTests from './WidgetSession.test';
 
 export default function testsuite(): void {
   routeTests();
@@ -74,4 +76,6 @@ export default function testsuite(): void {
   pushSubscriptionsTests();
   pushOnboardingTests();
   progressWatchesTests();
+  widgetSnapshotTests();
+  widgetSessionTests();
 }

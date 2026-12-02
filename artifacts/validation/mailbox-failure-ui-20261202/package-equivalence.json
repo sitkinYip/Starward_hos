@@ -1,0 +1,18 @@
+{
+  "fault": {
+    "bundle": "com.sitkin.starward.preview",
+    "sdkSignatureVerified": true,
+    "debugProfile": true,
+    "isolatedHttps": true,
+    "hapSha256": "20c661421c28bbb1d4363ca330a4a250a90a2b19388dba16d5d33d7518824d32",
+    "arktsSha256": "272ca9a14430aa814ac753f032c466b675b1a322ecb8651b7ac2fed6cdcaaade"
+  },
+  "preview": {
+    "bundle": "com.sitkin.starward.preview",
+    "sdkSignatureVerified": true,
+    "debugProfile": true,
+    "isolatedHttps": true,
+    "hapSha256": "17aa72bdb7a0c68d0d5af2fb7031b35a13d1403ac4fa0ad210515af24d4feeb7",
+    "arktsSha256": "272ca9a14430aa814ac753f032c466b675b1a322ecb8651b7ac2fed6cdcaaade"
+  }
+}

@@ -6,7 +6,7 @@ import { StarwardPageHeading } from '../ui/StarwardPageHeading';
 import { StarwardPassport } from '../ui/StarwardPassport';
 import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
 import { StarwardSheetHeader, StarwardSheetStyle } from '../ui/StarwardSheet';
-import { PassportSummary, summarizePassport } from './PassportSummary';
+import { PassportSummary, summarizePassport } from '../business/PassportSummary';
 import { PassportPasswordEditor, PassportProfileEditor } from './ProfileEditors';
 import { SliceViewModel } from './SliceViewModel';
 

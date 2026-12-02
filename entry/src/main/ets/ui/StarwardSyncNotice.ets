@@ -10,15 +10,32 @@ export struct StarwardSyncNotice {
   @Param nodePrefix: string = 'gameplay-sync-notice';
   @Param reducedMotion: boolean = true;
   @Param description: string = '当前页面和输入仍保留，连接恢复后会自动同步。';
+  @Param retryMessage: string = '';
+  @Param retryNodePrefix: string = 'sync-notice';
+  @Param retryEnabled: boolean = true;
+  @Event retry: () => void = () => {};
   @Event dismiss: () => void = () => {};
   @Local private swipeY: number = 0;
   private timer: number = -1;
 
-  aboutToAppear(): void {
-    this.timer = setTimeout(() => { this.dismiss(); }, NOTICE_TIMEOUT_MS);
+  aboutToAppear(): void { this.scheduleDismiss(); }
+
+  aboutToDisappear(): void { this.cancelDismiss(); }
+
+  @Monitor('retryMessage')
+  scheduleDismiss(): void {
+    this.cancelDismiss();
+    if (this.retryMessage.length === 0) {
+      this.timer = setTimeout(() => { this.dismiss(); }, NOTICE_TIMEOUT_MS);
+    }
   }
 
-  aboutToDisappear(): void { clearTimeout(this.timer); }
+  private cancelDismiss(): void {
+    if (this.timer !== -1) {
+      clearTimeout(this.timer);
+      this.timer = -1;
+    }
+  }
 
   private noticeTransition(): TransitionEffect {
     if (this.reducedMotion) { return TransitionEffect.IDENTITY; }
@@ -42,8 +59,15 @@ export struct StarwardSyncNotice {
       Column({ space: 3 }) {
         Text('同步暂时中断').id(this.nodePrefix + '-title').width('100%')
           .fontSize(16).lineHeight('24fp').fontWeight(FontWeight.Medium).fontColor($r('app.color.strong'))
-        Text(this.description).id(this.nodePrefix + '-description')
+        Text(this.retryMessage || this.description)
+          .id(this.retryMessage.length > 0 ? this.retryNodePrefix + '-error' : this.nodePrefix + '-description')
           .width('100%').fontSize(13).lineHeight('19.5fp').fontColor($r('app.color.muted'))
+        if (this.retryMessage.length > 0) {
+          Button('重新同步', { type: ButtonType.Capsule }).id(this.retryNodePrefix + '-retry')
+            .constraintSize({ minHeight: 44 }).fontSize(13).padding({ left: 10, right: 10 })
+            .fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
+            .enabled(this.retryEnabled).onClick(() => this.retry())
+        }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       Button({ type: ButtonType.Normal }) {
         Image($r('app.media.icon_close')).width(16).height(16).fillColor($r('app.color.subtle'))

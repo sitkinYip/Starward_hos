@@ -3,9 +3,10 @@ import { answerAutomaticClues, completionCombinations, entryAutomaticClues,
   isNarrativeClue } from '../business/GameplayClues';
 import { GameplayAnswerResult, GameplayClue, GameplayCompletionTarget, GameplayLevel,
   GameplaySnapshot } from '../business/GameplayModels';
-import { GameFailure, Player } from '../business/models';
+import { GameFailure, isPlayerSessionFailure, isTransientReadFailure, Player } from '../business/models';
 import { ReadCancellation } from '../business/ReadCancellation';
 import { createRequestIdentity } from '../platform/RequestIdentity';
+import { widgetResourceUnavailable } from './WidgetSync';
 
 const GAMEPLAY_POLL_INTERVAL_MS: number = 5000;
 const MANUAL_BURST_IDLE_MS: number = 3000;
@@ -126,7 +127,8 @@ export class GameplayViewModel {
   private readonly accepted: (snapshot: GameplaySnapshot) => void;
   private readonly authenticationFailed: (message: string) => void;
   private readonly requestIdentity: () => string;
-  private readonly playerAccepted: (player: Player) => void;
+  private readonly playerAccepted: (player: Player, rewardGranted: boolean) => void;
+  private readonly assignmentLost: (id: string) => void;
   private readonly currentPlayer: () => Player | null;
   private owner: string = '';
   private epoch: number = 0;
@@ -160,13 +162,15 @@ export class GameplayViewModel {
 
   constructor(repository: GameRepository, accepted: (snapshot: GameplaySnapshot) => void = () => {},
     authenticationFailed: (message: string) => void = () => {}, requestIdentity: () => string = createRequestIdentity,
-    playerAccepted: (player: Player) => void = () => {}, currentPlayer: () => Player | null = () => null) {
+    playerAccepted: (player: Player, rewardGranted: boolean) => void = () => {},
+    currentPlayer: () => Player | null = () => null, assignmentLost: (id: string) => void = () => {}) {
     this.repository = repository;
     this.accepted = accepted;
     this.authenticationFailed = authenticationFailed;
     this.requestIdentity = requestIdentity;
     this.playerAccepted = playerAccepted;
     this.currentPlayer = currentPlayer;
+    this.assignmentLost = assignmentLost;
   }
 
   bindOwner(playerId: string): void {
@@ -238,18 +242,14 @@ export class GameplayViewModel {
     if (error instanceof GameFailure && (error.status === 401 || error.code === 'ACCOUNT_DISABLED' ||
       error.code === 'PASSWORD_CHANGE_REQUIRED')) {
       this.authenticationFailed(this.error);
+    } else if (widgetResourceUnavailable(error) || (error instanceof GameFailure && error.code === 'SESSION_OFFLINE')) {
+      this.assignmentLost(this.assignmentId);
     }
   }
 
   transientRefreshFailure(error: Object): boolean {
-    if (!(error instanceof GameFailure) || error.code === 'CONTRACT_ERROR' ||
-      error.code === 'ACCOUNT_DISABLED' || error.code === 'PASSWORD_CHANGE_REQUIRED' ||
-      error.code === 'SESSION_OFFLINE' || error.status === 401 || error.status === 403 ||
-      error.status === 404 || error.status === 410) {
-      return false;
-    }
-    return error.code === 'NETWORK_ERROR' || error.code === 'TIMEOUT' || error.status === 408 ||
-      error.status === 429 || (error.status >= 500 && error.status < 600);
+    return error instanceof GameFailure && !isPlayerSessionFailure(error) && error.code !== 'SESSION_OFFLINE' &&
+      error.status !== 403 && error.status !== 404 && error.status !== 410 && isTransientReadFailure(error);
   }
 
   setPlayerSyncFailed(failed: boolean): void {
@@ -813,7 +813,10 @@ export class GameplayViewModel {
   private reportRefreshFailure(error: Object, manual: boolean): void {
     if (this.transientRefreshFailure(error)) {
       this.setAssignmentSyncFailed(true);
-      if (manual) { this.refreshError = error instanceof Error ? error.message : '同步失败，请稍后重试。'; }
+      if (manual && error instanceof GameFailure) {
+        this.refreshError = error.code === 'TLS_ERROR' ? '安全连接失败，请稍后重试。' :
+          error.message || '同步失败，请稍后重试。';
+      }
       return;
     }
     this.clearRefreshFacts();
@@ -1014,7 +1017,7 @@ export class GameplayViewModel {
         throw new GameFailure('CONTRACT_ERROR', '服务返回的答题身份不一致，请确认原请求结果。');
       }
       this.accept(result.assignment);
-      this.playerAccepted(result.player);
+      this.playerAccepted(result.player, result.rewardIds.length > 0);
       if (!this.current(epoch, revision, id)) {
         return;
       }

@@ -3,7 +3,7 @@ import { GameplayClue } from '../business/GameplayModels';
 import { ReadCancellation } from '../business/ReadCancellation';
 import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail, SessionClueEntry, StarLetterEntry }
   from '../business/StarLetters';
-import { GameFailure, isPlayerSessionFailure } from '../business/models';
+import { GameFailure, isPlayerSessionFailure, isTransientReadFailure } from '../business/models';
 
 @ObservedV2
 export class MailboxCategoryState<T> {
@@ -98,8 +98,10 @@ export class StarLettersViewModel {
   }
 
   hideEntry(assignmentId: string, contentId: string): void {
-    this.letters.entries = this.letters.entries.filter((entry: StarLetterEntry) =>
+    const remaining: StarLetterEntry[] = this.letters.entries.filter((entry: StarLetterEntry) =>
       entry.assignmentId !== assignmentId || entry.contentId !== contentId);
+    if (this.letters.entries.length > 0 && remaining.length === 0) { this.letters.clear(); }
+    else { this.letters.entries = remaining; }
   }
 
   cancelOpenCombination(): void {
@@ -125,8 +127,9 @@ export class StarLettersViewModel {
       this.combinationOpenError = '这条线索已更新，请刷新后查看。';
       return null;
     } catch (error) {
-      if (this.combinationOpening !== attempt || this.endExpiredSession(error as Object)) { return null; }
-      if (!this.transientReadFailure(error as Object)) { this.removeClue(entry); }
+      if (this.combinationOpening !== attempt || this.endExpiredSession(error as Object) ||
+        (error instanceof GameFailure && error.code === 'CANCELLED')) { return null; }
+      if (!isTransientReadFailure(error as Object)) { this.removeClue(entry); }
       this.combinationOpenError = this.message(error as Object, '场次线索暂时无法读取，请稍后重试。');
       return null;
     } finally {
@@ -137,23 +140,24 @@ export class StarLettersViewModel {
     }
   }
 
-  refresh(category: MailboxArchiveCategory): Promise<void> { return this.readCategory(category, false); }
+  /** Returns feedback only when a transient refresh failure leaves a usable result in place. */
+  refresh(category: MailboxArchiveCategory): Promise<string> { return this.readCategory(category, false); }
 
-  loadMore(category: MailboxArchiveCategory): Promise<void> { return this.readCategory(category, true); }
+  async loadMore(category: MailboxArchiveCategory): Promise<void> { await this.readCategory(category, true); }
 
-  private readCategory(category: MailboxArchiveCategory, append: boolean): Promise<void> {
+  private readCategory(category: MailboxArchiveCategory, append: boolean): Promise<string> {
     if (category === 'star_letters') {
       return this.readArchive(this.letters, category, append, (page: MailboxArchivePage) => page.letters);
     }
-    if (this.combinationOpening !== null) { return Promise.resolve(); }
+    if (this.combinationOpening !== null) { return Promise.resolve(''); }
     this.combinationOpenError = '';
     return this.readArchive(this.clues, category, append, (page: MailboxArchivePage) => page.clues);
   }
 
   private async readArchive<T>(state: MailboxCategoryState<T>, category: MailboxArchiveCategory, append: boolean,
-    items: (page: MailboxArchivePage) => T[]): Promise<void> {
+    items: (page: MailboxArchivePage) => T[]): Promise<string> {
     if (this.owner.length === 0 || state.pending !== null ||
-      (append && (state.nextCursor === null || state.error.length > 0))) { return; }
+      (append && (state.nextCursor === null || state.error.length > 0))) { return ''; }
     const attempt: ReadCancellation = new ReadCancellation();
     const cursor: string | null = append ? state.nextCursor : null;
     state.pending = attempt;
@@ -163,18 +167,20 @@ export class StarLettersViewModel {
     state.pageError = '';
     try {
       const page: MailboxArchivePage = await this.repository.mailboxArchive(category, cursor, attempt);
-      if (state.pending !== attempt) { return; }
+      if (state.pending !== attempt) { return ''; }
       if (page.category !== category) {
         throw new GameFailure('CONTRACT_ERROR', '服务返回的归档分类不一致。');
       }
       state.accept(items(page), page.nextCursor, cursor);
     } catch (error) {
-      if (state.pending !== attempt || this.endExpiredSession(error as Object)) { return; }
+      if (state.pending !== attempt || this.endExpiredSession(error as Object) ||
+        (error instanceof GameFailure && error.code === 'CANCELLED')) { return ''; }
       const fallback: string = category === 'star_letters' ? '信笺暂时无法读取，请稍后重试。' :
         '场次线索暂时无法读取，请稍后重试。';
       const message: string = this.message(error as Object, fallback);
-      if (this.transientReadFailure(error as Object)) {
+      if (isTransientReadFailure(error as Object)) {
         if (append) { state.pageError = message; }
+        else if (state.ready) { return message; }
         else { state.error = message; }
       } else {
         state.clear();
@@ -183,10 +189,13 @@ export class StarLettersViewModel {
     } finally {
       if (state.pending === attempt) { state.finish(); }
     }
+    return '';
   }
 
   private removeClue(entry: SessionClueEntry): void {
-    this.clues.entries = this.clues.entries.filter((item: SessionClueEntry) => item.id !== entry.id);
+    const remaining: SessionClueEntry[] = this.clues.entries.filter((item: SessionClueEntry) => item.id !== entry.id);
+    if (remaining.length === 0) { this.clues.clear(); }
+    else { this.clues.entries = remaining; }
   }
 
   private endExpiredSession(error: Object): boolean {
@@ -194,11 +203,6 @@ export class StarLettersViewModel {
     this.bindOwner('');
     this.expireSession(this.message(error, '请重新登录。'));
     return true;
-  }
-
-  private transientReadFailure(error: Object): boolean {
-    return error instanceof GameFailure && (error.code === 'NETWORK_ERROR' || error.code === 'TIMEOUT' ||
-      error.code === 'TLS_ERROR' || error.status === 408 || error.status === 429 || error.status >= 500);
   }
 
   private message(error: Object, fallback: string): string {

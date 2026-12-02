@@ -197,6 +197,31 @@ export default function viewModelTests(): void {
       expect(viewModel.detailBusy).assertFalse();
     });
 
+    it('briefingTlsFailurePreservesOnlyTheExistingAuthorizedSnapshot', 0, async () => {
+      const repository: MockGameRepository = new MockGameRepository(0);
+      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      await enterHome(viewModel);
+      repository.nextFailure = new GameFailure('TLS_ERROR', '证书校验失败');
+      await viewModel.openAssignment('assignment1');
+      expect(viewModel.detail.id).assertEqual('');
+      expect(viewModel.detailError.length > 0).assertTrue();
+      await viewModel.openAssignment('assignment1');
+      const previousTitle: string = viewModel.detail.title;
+      viewModel.setBriefingPolling('assignment1');
+      try {
+        repository.nextFailure = new GameFailure('TLS_ERROR', '证书校验失败');
+        await viewModel.openAssignment('assignment1');
+        expect(viewModel.detail.id).assertEqual('assignment1');
+        expect(viewModel.detail.title).assertEqual(previousTitle);
+        expect(viewModel.detailError).assertEqual('');
+        expect(viewModel.play.syncEpisode > 0).assertTrue();
+        await viewModel.openAssignment('assignment1');
+        expect(viewModel.play.syncEpisode).assertEqual(0);
+      } finally {
+        viewModel.stopBriefingSync();
+      }
+    });
+
     it('briefingReadResumesRemoteStartWithoutPlayingEntryEffects', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
       const viewModel: SliceViewModel = new SliceViewModel(repository);

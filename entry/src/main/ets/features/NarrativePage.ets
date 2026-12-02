@@ -1,5 +1,5 @@
 import { ImmersiveSurfaces } from '../platform/ImmersiveSurfaces';
-import { ErrorNotice } from '../ui/ErrorMessages';
+import { ReadFailureCard } from '../ui/ErrorMessages';
 import { StarwardBlessExperience } from '../ui/StarwardBlessExperience';
 import { StarwardLoadingStage } from '../ui/StarwardLoadingStage';
 import { StarwardNarrativeLetter } from '../ui/StarwardNarrativeLetter';
@@ -39,6 +39,15 @@ export struct NarrativePage {
     }
   }
 
+  private failureReturnLabel(): string {
+    switch (this.model.route?.source) {
+      case 'star-letters': return '返回星海信笺';
+      case 'quest-clue': return '返回答题';
+      case 'journey': return '返回上一页';
+      default: return '回到首页';
+    }
+  }
+
   build() {
     Stack() {
       if (this.model.content?.letter) {
@@ -65,11 +74,11 @@ export struct NarrativePage {
         })
       } else if (this.model.error.length > 0) {
         Scroll() {
-          ErrorNotice({ message: this.model.error, retryable: this.model.retryable, topMargin: 8, showReturn: true,
-            returnLabel: this.model.route?.source === 'star-letters' ? '返回星海信笺' :
-              this.model.route?.source === 'quest-clue' ? '返回答题' : '回到首页',
-            retry: () => this.model.retry(), returnHome: () => this.returnHome() })
-            .id('narrative-error')
+          Column() {
+            ReadFailureCard({ message: this.model.error, nodeId: 'narrative-error', retryable: this.model.retryable,
+              showReturn: true, returnLabel: this.failureReturnLabel(),
+              retry: () => this.model.retry(), returnHome: () => this.returnHome() })
+          }.width('100%').constraintSize({ maxWidth: 440 }).padding({ left: 16, right: 16, top: 8 })
         }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
       }
     }.id('narrative-page').width('100%').height('100%').backgroundColor($r('app.color.canvas'))

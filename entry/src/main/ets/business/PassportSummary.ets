@@ -1,4 +1,4 @@
-import { AssignmentSummary } from '../business/models';
+import { AssignmentSummary } from './models';
 
 export interface PassportSummary {
   solved: number | null;

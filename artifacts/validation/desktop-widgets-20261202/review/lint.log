@@ -1,0 +1,4 @@
+Summary: Issues: 1 | Errors: 0 | Warnings: 0 | Suggestions: 1 | Files checked: 1
+Full report: artifacts/validation/desktop-widgets-20261202/review/lint.json
+
+New version 1.3.1-stable available, run `devecocli update` to upgrade

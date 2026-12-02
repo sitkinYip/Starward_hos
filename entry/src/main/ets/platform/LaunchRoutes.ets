@@ -1,4 +1,43 @@
+import { widgetFormId, widgetTargetId } from '../business/WidgetSnapshot';
+
 export const PUSH_OPEN_ACTION: string = 'com.sitkin.starward.action.PUSH_OPEN';
+
+export type WidgetRouteKind = 'login' | 'journey' | 'assignment' | 'rewards' | 'inbox' | 'passport' | 'progress';
+
+export class WidgetRoute {
+  readonly kind: WidgetRouteKind;
+  readonly target: string;
+
+  constructor(kind: WidgetRouteKind, target: string) {
+    this.kind = kind;
+    this.target = target;
+  }
+}
+
+function parseWidgetRoute(params: Object | undefined): WidgetRoute | null {
+  if (typeof params !== 'string' || params.length > 256) { return null; }
+  try {
+    const value: Record<string, Object> = JSON.parse(params) as Record<string, Object>;
+    if (Object.keys(value).length !== 2 || value['starwardWidgetVersion'] !== '1') { return null; }
+    const intent: Object = value['intent'];
+    if (typeof intent !== 'string') { return null; }
+    switch (intent) {
+      case 'login':
+      case 'journey':
+      case 'rewards':
+      case 'inbox':
+      case 'passport':
+        return new WidgetRoute(intent, '');
+    }
+    const parts: string[] = intent.split(':');
+    const kind: string = parts[0];
+    if (parts.length !== 2 || (kind !== 'assignment' && kind !== 'progress') ||
+      !widgetTargetId(parts[1], kind === 'progress')) { return null; }
+    return new WidgetRoute(kind, parts[1]);
+  } catch {
+    return null;
+  }
+}
 
 export class PushRoute {
   readonly kind: string;
@@ -19,6 +58,7 @@ export class LaunchRoutes {
   static pending: string = '';
   private static listeners: Set<(id: string) => void> = new Set();
   private static push: PushRoute | null = null;
+  private static widget: WidgetRoute | null = null;
   private static processed: string[] = [];
 
   static receive(uri: string): boolean {
@@ -29,6 +69,7 @@ export class LaunchRoutes {
     const id: string = match[1];
     LaunchRoutes.pending = id;
     LaunchRoutes.push = null;
+    LaunchRoutes.widget = null;
     LaunchRoutes.listeners.forEach((listener: (id: string) => void) => listener(id));
     return true;
   }
@@ -52,11 +93,31 @@ export class LaunchRoutes {
       (LaunchRoutes.push !== null && LaunchRoutes.key(LaunchRoutes.push) === LaunchRoutes.key(route))) { return false; }
     LaunchRoutes.pending = '';
     LaunchRoutes.push = route;
+    LaunchRoutes.widget = null;
     LaunchRoutes.listeners.forEach((listener: (id: string) => void) => listener(''));
     return true;
   }
 
   static nextPush(): PushRoute | null { return LaunchRoutes.push; }
+
+  static receiveWidget(formId: Object | undefined, params: Object | undefined): boolean {
+    if (widgetFormId(formId).length === 0) { return false; }
+    const route: WidgetRoute | null = parseWidgetRoute(params);
+    if (route === null) { return false; }
+    LaunchRoutes.pending = '';
+    LaunchRoutes.push = null;
+    LaunchRoutes.widget = route;
+    LaunchRoutes.listeners.forEach((listener: (id: string) => void) => listener(''));
+    return true;
+  }
+
+  static nextWidget(): WidgetRoute | null { return LaunchRoutes.widget; }
+
+  static consumeWidget(route: WidgetRoute): boolean {
+    if (LaunchRoutes.widget !== route) { return false; }
+    LaunchRoutes.widget = null;
+    return true;
+  }
 
   static consumePush(route: PushRoute): boolean {
     if (LaunchRoutes.push !== route) { return false; }
@@ -77,6 +138,7 @@ export class LaunchRoutes {
   static clear(): void {
     LaunchRoutes.pending = '';
     LaunchRoutes.push = null;
+    LaunchRoutes.widget = null;
     LaunchRoutes.processed = [];
   }
 

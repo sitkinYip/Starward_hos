@@ -1,0 +1,49 @@
+{
+  "forms": [
+    {
+      "name": "journey",
+      "displayName": "$string:widget_journey_name",
+      "description": "$string:widget_journey_description",
+      "src": "./ets/widget/pages/JourneyCard.ets",
+      "uiSyntax": "arkts",
+      "isDynamic": true,
+      "isDefault": true,
+      "colorMode": "auto",
+      "renderingMode": "fullColor",
+      "updateEnabled": false,
+      "resizable": true,
+      "defaultDimension": "2*2",
+      "supportDimensions": ["2*2", "2*4"]
+    },
+    {
+      "name": "passport",
+      "displayName": "$string:widget_passport_name",
+      "description": "$string:widget_passport_description",
+      "src": "./ets/widget/pages/PassportCard.ets",
+      "uiSyntax": "arkts",
+      "isDynamic": true,
+      "isDefault": false,
+      "colorMode": "auto",
+      "renderingMode": "fullColor",
+      "updateEnabled": false,
+      "resizable": true,
+      "defaultDimension": "2*2",
+      "supportDimensions": ["2*2", "2*4"]
+    },
+    {
+      "name": "companion",
+      "displayName": "$string:widget_companion_name",
+      "description": "$string:widget_companion_description",
+      "src": "./ets/widget/pages/CompanionCard.ets",
+      "uiSyntax": "arkts",
+      "isDynamic": true,
+      "isDefault": false,
+      "colorMode": "auto",
+      "renderingMode": "fullColor",
+      "updateEnabled": false,
+      "resizable": true,
+      "defaultDimension": "2*2",
+      "supportDimensions": ["2*2", "2*4"]
+    }
+  ]
+}

@@ -80,6 +80,13 @@ export function isPlayerSessionFailure(error: Object): boolean {
     error.code === 'PASSWORD_CHANGE_REQUIRED');
 }
 
+/** A failed read can leave a previous, same-scope snapshot on screen. */
+export function isTransientReadFailure(error: Object): boolean {
+  return error instanceof GameFailure && error.code !== 'CONTRACT_ERROR' && error.code !== 'CANCELLED' &&
+    (error.code === 'NETWORK_ERROR' || error.code === 'TIMEOUT' || error.code === 'TLS_ERROR' ||
+      error.status === 408 || error.status === 429 || (error.status >= 500 && error.status < 600));
+}
+
 export function utf8Length(value: string): number {
   let bytes: number = 0;
   for (let i: number = 0; i < value.length; i++) {

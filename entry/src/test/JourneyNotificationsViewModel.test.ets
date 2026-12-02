@@ -16,6 +16,7 @@ class NotificationRepository extends MockGameRepository {
   entries: GameNotification[] = [];
   readIds: string[] = [];
   writeError: GameFailure | null = null;
+  readError: GameFailure | null = null;
   delayedRead: ((result: GameNotification[]) => void) | null = null;
   lastCancellation: ReadCancellation | undefined;
   holdNextRead: boolean = false;
@@ -26,6 +27,7 @@ class NotificationRepository extends MockGameRepository {
   async notifications(cancellation?: ReadCancellation): Promise<GameNotification[]> {
     this.notificationReads++;
     this.lastCancellation = cancellation;
+    if (this.readError !== null) { throw this.readError; }
     if (this.holdNextRead) {
       this.holdNextRead = false;
       return new Promise<GameNotification[]>((resolve) => { this.delayedRead = resolve; });
@@ -58,6 +60,40 @@ class BatchNotificationRepository extends NotificationRepository {
 
 export default function journeyNotificationsViewModelTests(): void {
   describe('JourneyNotificationsViewModel', () => {
+    it('keepsConfirmedSnapshotsOnTransientReadFailureAndClearsRevokedMail', 0, async () => {
+      const repository = new NotificationRepository();
+      const model = new JourneyNotificationsViewModel(repository, () => {});
+      model.bindOwner('owner');
+      repository.readError = new GameFailure('TLS_ERROR', '连接暂时不可用');
+      expect(await model.refresh()).assertEqual('');
+      expect(model.error).assertEqual('连接暂时不可用');
+      expect(model.ready).assertFalse();
+
+      repository.readError = null;
+      await model.refresh();
+      expect(model.ready).assertTrue();
+      expect(model.entries.length).assertEqual(0);
+      repository.readError = new GameFailure('SERVER_ERROR', '服务暂时不可用', 503);
+      expect(await model.refresh()).assertEqual('服务暂时不可用');
+      expect(model.error).assertEqual('');
+      expect(model.ready).assertTrue();
+
+      repository.readError = null;
+      repository.entries = [note('one')];
+      await model.refresh();
+      model.open('one');
+      repository.readError = new GameFailure('TIMEOUT', '读取超时', 408);
+      expect(await model.refresh()).assertEqual('读取超时');
+      expect(model.current?.id).assertEqual('one');
+
+      repository.readError = new GameFailure('FORBIDDEN', '来信已撤回', 403);
+      expect(await model.refresh()).assertEqual('');
+      expect(model.ready).assertFalse();
+      expect(model.entries.length).assertEqual(0);
+      expect(model.current).assertNull();
+      expect(model.error).assertEqual('来信已撤回');
+    });
+
     it('clearsSnapshotInOneBatchAndRejectsAnOverlappingStaleHomeFeed', 0, async () => {
       const repository: BatchNotificationRepository = new BatchNotificationRepository();
       repository.entries = [note('first'), note('second'), note('history', READ_AT)];

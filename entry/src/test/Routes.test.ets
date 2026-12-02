@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { LaunchRoutes, PUSH_OPEN_ACTION, PushRoute } from '../main/ets/platform/LaunchRoutes';
+import { LaunchRoutes, PUSH_OPEN_ACTION, PushRoute, WidgetRoute } from '../main/ets/platform/LaunchRoutes';
 
 export default function routeTests(): void {
   describe('Routes', () => {
@@ -60,6 +60,39 @@ export default function routeTests(): void {
       parameters['starwardPushVersion'] = 1;
       expect(LaunchRoutes.receivePush(PUSH_OPEN_ACTION, parameters)).assertFalse();
       expect(LaunchRoutes.nextPush()).assertNull();
+    });
+
+    it('acceptsOnlyTheWidgetRouterEnvelopeAndAllowlistedBusinessTargets', 0, () => {
+      LaunchRoutes.clear();
+      const formId: string = '12400633174999288';
+      const allowed: string[] = ['login', 'journey', 'rewards', 'inbox', 'passport', 'assignment:a_-19',
+        'progress:progresswatch01'];
+      for (const intent of allowed) {
+        expect(LaunchRoutes.receiveWidget(formId, JSON.stringify({ starwardWidgetVersion: '1', intent }))).assertTrue();
+        const route: WidgetRoute | null = LaunchRoutes.nextWidget();
+        expect(route?.kind).assertEqual(intent.split(':')[0]);
+        expect(route?.target).assertEqual(intent.split(':')[1] ?? '');
+        if (route !== null) {
+          expect(LaunchRoutes.consumeWidget(route)).assertTrue();
+          expect(LaunchRoutes.consumeWidget(route)).assertFalse();
+        }
+      }
+      LaunchRoutes.clear();
+    });
+
+    it('rejectsForeignPathsExtraFieldsAndMalformedWidgetIds', 0, () => {
+      LaunchRoutes.clear();
+      const formId: string = '12400633174999288';
+      for (const intent of ['https://example.com', 'assignment:..', 'assignment:a?endpoint=x', 'assignment:a/b',
+        'assignment:a\n', 'assignment:a%2fb', 'progress:too_short', 'inbox:arbitrary', 'assignment:' + 'x'.repeat(101)]) {
+        expect(LaunchRoutes.receiveWidget(formId, JSON.stringify({ starwardWidgetVersion: '1', intent }))).assertFalse();
+      }
+      expect(LaunchRoutes.receiveWidget(formId, '{"starwardWidgetVersion":"2","intent":"journey"}')).assertFalse();
+      expect(LaunchRoutes.receiveWidget(formId, '{"starwardWidgetVersion":"1","intent":"journey","url":"x"}')).assertFalse();
+      const unencoded: Record<string, Object> = { 'starwardWidgetVersion': '1', 'intent': 'journey' };
+      expect(LaunchRoutes.receiveWidget(formId, unencoded)).assertFalse();
+      expect(LaunchRoutes.receiveWidget('not-an-id', '{"starwardWidgetVersion":"1","intent":"journey"}')).assertFalse();
+      expect(LaunchRoutes.nextWidget()).assertNull();
     });
   });
 }

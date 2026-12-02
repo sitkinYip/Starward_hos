@@ -11,6 +11,12 @@
     {
       "name": "EntryAbility_label",
       "value": "赴星之约"
-    }
+    },
+    { "name": "widget_journey_name", "value": "星途动态" },
+    { "name": "widget_journey_description", "value": "继续当前场次，查看待赴、待领收藏和未读来信。" },
+    { "name": "widget_passport_name", "value": "星途护照" },
+    { "name": "widget_passport_description", "value": "查看等级、经验和解题、场次、收藏统计。" },
+    { "name": "widget_companion_name", "value": "同行星轨" },
+    { "name": "widget_companion_description", "value": "查看获授权且已开启的场次进度订阅。" }
   ]
 }

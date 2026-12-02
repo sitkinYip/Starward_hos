@@ -1,5 +1,6 @@
 import { ProgressAttempt, ProgressWatch } from '../business/ProgressWatch';
-import { InlineError } from '../ui/ErrorMessages';
+import { InlineError, ReadFailureCard } from '../ui/ErrorMessages';
+import { StarwardErrorToast } from '../ui/StarwardErrorToast';
 import { StarwardRefresh } from '../ui/StarwardRefresh';
 import { StarwardGlassDialog } from '../ui/StarwardGlassDialog';
 import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
@@ -26,18 +27,23 @@ export struct ProgressWatchPage {
   @Param reducedMotion: boolean = true;
   @Event openSystemSettings: () => void = () => {};
   @Local private confirmation: ProgressWatch | null = null;
+  private readonly errorToast: StarwardErrorToast = new StarwardErrorToast();
 
   aboutToAppear(): void {
     this.model.openPage(this.active);
   }
 
   aboutToDisappear(): void {
+    this.errorToast.dismiss();
     this.model.closePage();
   }
 
   @Monitor('active')
   private activeChanged(): void {
-    if (!this.active) { this.confirmation = null; }
+    if (!this.active) {
+      this.confirmation = null;
+      this.errorToast.dismiss();
+    }
     this.model.setPageActive(this.active);
   }
 
@@ -56,6 +62,14 @@ export struct ProgressWatchPage {
 
   private selectedIndex(): number {
     return this.model.items.findIndex((item: ProgressWatch) => item.id === this.model.selectedId);
+  }
+
+  private async refresh(): Promise<void> {
+    const selection: string = this.model.selectedId;
+    const message: string = await this.model.refresh();
+    if (this.active && this.model.selectedId === selection) {
+      this.errorToast.show(this.getUIContext(), message, this.bottomInset);
+    }
   }
 
   private confirmNotifications(): void {
@@ -227,6 +241,12 @@ export struct ProgressWatchPage {
           this.subscription()
           this.saveFeedback()
           this.attempts()
+        } else if (this.model.readError.length > 0) {
+          ReadFailureCard({ message: this.model.readError, nodeId: 'progress-watch-error',
+            messageId: 'progress-watch-read-error', retryId: 'progress-watch-retry',
+            retry: () => { void this.refresh(); } })
+        } else if (this.model.confirmedEmpty) {
+          Text('暂无可查看的场次进度。').fontSize(14).fontColor($r('app.color.muted'))
         } else if (this.model.loading) {
           Row({ space: 10 }) {
             LoadingProgress().width(23).height(23).color($r('app.color.accent')).accessibilityLevel('no')
@@ -234,12 +254,6 @@ export struct ProgressWatchPage {
           }.width('100%').constraintSize({ minHeight: 44 })
         } else {
           this.saveFeedback()
-        }
-        if (this.model.readError.length > 0) {
-          InlineError({ message: this.model.readError, fieldId: 'progress-watch-read-error' })
-          Button('重新加载', { type: ButtonType.Capsule }).id('progress-watch-retry')
-            .constraintSize({ minHeight: 44 }).backgroundColor($r('app.color.accent_faint'))
-            .fontColor($r('app.color.accent_text')).onClick(() => { void this.model.refresh(); })
         }
       }.width('100%').constraintSize({ maxWidth: 480 }).alignItems(HorizontalAlign.Start)
         .padding({ left: 20 + this.leftInset, right: 20 + this.rightInset, top: 20, bottom: 24 + this.bottomInset })
@@ -249,7 +263,7 @@ export struct ProgressWatchPage {
   build() {
     Stack() {
       StarwardRefresh({ refreshEnabled: !this.model.saving && !this.model.retryPending,
-        request: () => this.model.refresh(), content: () => { this.content() } })
+        request: () => this.refresh(), content: () => { this.content() } })
       StarwardGlassDialog({ visible: this.canConfirmNotifications,
         panelWidth: this.panelWidth, reducedMotion: this.reducedMotion, dismissOnTapOutside: true,
         content: () => { this.notificationConsent() }, back: () => { this.confirmation = null; },

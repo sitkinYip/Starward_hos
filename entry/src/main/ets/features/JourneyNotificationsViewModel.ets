@@ -1,7 +1,7 @@
 import { GameNotification } from '../business/GameNotification';
 import { GameRepository } from '../business/GameRepository';
 import { ReadCancellation } from '../business/ReadCancellation';
-import { GameFailure } from '../business/models';
+import { GameFailure, isTransientReadFailure } from '../business/models';
 
 const POLL_MS: number = 5000;
 const READ_BATCH_LIMIT: number = 200;
@@ -44,22 +44,27 @@ export class JourneyNotificationsViewModel {
   private inboxPolling: boolean = false;
   private homeFeedActive: boolean = false;
   private readRevision: number = 0;
-  private hasBaseline: boolean = false;
+  @Trace private hasBaseline: boolean = false;
   private readonly seenIds: Set<string> = new Set<string>();
   private readonly pendingUnreadIds: Set<string> = new Set<string>();
   private readonly repository: GameRepository;
   private readonly expireSession: (message: string) => void;
   private readonly questDelayMs: number;
+  private readonly widgetUnreadChanged: (count: number) => void;
 
-  constructor(repository: GameRepository, expireSession: (message: string) => void, questDelayMs: number = POLL_MS) {
+  constructor(repository: GameRepository, expireSession: (message: string) => void, questDelayMs: number = POLL_MS,
+    widgetUnreadChanged: (count: number) => void = () => {}) {
     this.repository = repository;
     this.expireSession = expireSession;
     this.questDelayMs = Math.max(0, questDelayMs);
+    this.widgetUnreadChanged = widgetUnreadChanged;
   }
 
   get unreadCount(): number {
     return this.unreadEntries.length;
   }
+
+  get ready(): boolean { return this.hasBaseline; }
 
   get unreadEntries(): GameNotification[] {
     return this.entries.filter((note: GameNotification) => note.readAt.length === 0);
@@ -261,9 +266,7 @@ export class JourneyNotificationsViewModel {
     this.automaticDismissedRevision++;
   }
 
-  async refresh(): Promise<void> {
-    await this.load(true);
-  }
+  refresh(): Promise<string> { return this.load(true); }
 
   async markRead(id: string): Promise<boolean> {
     if (this.clearingUnread) { return false; }
@@ -355,21 +358,20 @@ export class JourneyNotificationsViewModel {
     });
     receipts.forEach((_readAt: string, id: string) => this.pendingUnreadIds.delete(id));
     this.newUnreadCount = this.pendingUnreadIds.size;
+    this.widgetUnreadChanged(this.unreadCount);
     if (this.unreadCount === 0) { this.unreadClearedRevision++; }
   }
 
-  private async load(manual: boolean): Promise<void> {
-    if (this.owner.length === 0 || this.pending !== null || this.readingId.length > 0 || this.clearingUnread) { return; }
+  private async load(manual: boolean): Promise<string> {
+    if (this.owner.length === 0 || this.pending !== null || this.readingId.length > 0 || this.clearingUnread) { return ''; }
     const attempt: ReadCancellation = new ReadCancellation();
     this.pending = attempt;
     this.readRevision++;
-    if (manual) {
-      this.loading = true;
-      this.error = '';
-    }
+    if (manual || (!this.hasBaseline && this.error.length === 0)) { this.loading = true; }
+    if (manual) { this.error = ''; }
     try {
       const entries: GameNotification[] = await this.repository.notifications(attempt);
-      if (this.pending !== attempt) { return; }
+      if (this.pending !== attempt) { return ''; }
       this.acceptEntries(entries);
       this.error = '';
       if (!manual && this.questPolling && this.timer !== -1) {
@@ -379,15 +381,32 @@ export class JourneyNotificationsViewModel {
       if (this.activeNotificationId.length > 0 &&
         !entries.some((note: GameNotification) => note.id === this.activeNotificationId)) { this.close(); }
     } catch (error) {
-      if (this.pending === attempt && !this.endExpiredSession(error as Object) && manual) {
-        this.error = this.message(error as Object, '来信暂时无法读取，请重试。');
+      if (this.pending !== attempt || this.endExpiredSession(error as Object) ||
+        (error instanceof GameFailure && error.code === 'CANCELLED')) { return ''; }
+      const message: string = this.message(error as Object, '来信暂时无法读取，请重试。');
+      if (isTransientReadFailure(error as Object)) {
+        if (this.hasBaseline) { return manual ? message : ''; }
+      } else {
+        this.entries = [];
+        this.hasBaseline = false;
+        this.seenIds.clear();
+        this.readErrorId = '';
+        this.readErrorMessage = '';
+        this.dismissNewUnread();
+        this.close();
+        this.clearRouteArchive();
+        this.questReadReady = false;
+        this.publishQuestReadiness();
+        this.widgetUnreadChanged(0);
       }
+      this.error = message;
     } finally {
       if (this.pending === attempt) {
         this.pending = null;
         this.loading = false;
       }
     }
+    return '';
   }
 
   private acceptEntries(entries: GameNotification[]): void {
@@ -409,6 +428,7 @@ export class JourneyNotificationsViewModel {
     this.hasBaseline = true;
     this.entries = entries;
     this.newUnreadCount = this.pendingUnreadIds.size;
+    this.widgetUnreadChanged(this.unreadCount);
     if (newUnread) { this.newUnreadRevision++; }
   }
 

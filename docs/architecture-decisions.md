@@ -124,6 +124,20 @@
 
 正式模式在设备注册、业务事件入队和提交华为前都检查当前范围。全部开放只覆盖已授权、已绑定且符合事件资格的设备，不为历史场次或来信补发通知；缩小范围后，未发送的范围外任务不得提交，华为已接收的消息无法撤回。范围配置变化不改变已有业务数据、原生权限检查或点击回源，也无需重打客户端包。验收见 [F02a](feature-acceptance-matrix.md#f02a-正式-push-发送范围)。
 
+2026-12-02 桌面卡片实施采用单 `entry` 的独立 `FormExtensionAbility`。本机 API 26 声明确认 `onAddForm`、`onUpdateForm`、`onRemoveForm`、`createFormBindingData`、`updateForm` 和 `postCardAction` 起于 API 9，`onSizeChanged` 起于 API 20。卡片 V2 从 API 23 支持按 `@Local` 字段名接收绑定。配置使用 `2*2` 和 `2*4`（行×列），保留任务书要求的 `colorMode: "auto"`。API 26 ArkTS 卡片由系统跟随深浅主题并解析 `base` / `dark` 资源。 [配置](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-ui-widget-configuration) · [V2 绑定](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-v1-v2-migration-card)
+
+业务层只投影场次标题和进度、公开展示名和等级、汇总计数、有效订阅的公开显示字段及判题结果。应用沙箱中的当前摘要由打包端点、CA 和账号摘要键约束。卡片实例登记 Form ID、种类、尺寸及创建阶段，用于更新正式实例和淘汰不存在的实例。App 消费已通过账号代次检查的业务结果。主进程与扩展进程在同一文件锁下提交和刷新，扩展只发送当前卡片种类的绑定数据。账号失效先清本地状态和持久摘要，再向已登记的正式卡片发送兜底绑定。卡片点击解析版本化白名单，沿用 ADR-004 的隐私同意、登录、改密、玩家和目标回源。
+
+同行默认使用服务端列表中首个仍有效且已开启的订阅，优先保留当前卡片目标。取消订阅、回源撤权或已知到期时清理。应用运行时使用单次到期任务，桌面通过 Form Kit 预约一次更新，并在初次显示与绑定变化时检查到期。同行最近一次判题使用本机绝对时间。卡片宿主决定可见性与刷新时机。当前后端标准通知的桌面到达和远端撤权没有 Form 刷新事件。本轮在前台恢复、收到已支持的点击及订阅读取时回源。停用期间的远端即时失效依赖后端和系统投递能力。 [卡片刷新](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-ui-widget-passive-refresh) · [F01 逐状态验收](feature-acceptance-matrix.md#f01-桌面卡片逐状态验收2026-12-02)
+
+桌面真机复审发现宽卡的自绘圆角描边与系统裁切形成双重轮廓。卡片改为提交直角背景，由宿主统一裁切。徽标、胶囊和分隔线沿用卡内主题资源。 [HarmonyOS 卡片圆角规范](https://developer.huawei.com/consumer/cn/doc/design-guides/system-features-service-widget-0000002087671904/)
+
+星途护照的头像沿用 ADR-016 的受保护读取和账号代次检查。App 登录或续登、回源发现新头像、资料保存成功后，使用 `GameRepository` 取回并通过当前账号检查的二进制。仅为桌面卡片在 App 沙箱保留一份 JPEG、PNG 或 WebP 头像，上限为 2 MiB。环境作用域由打包端点、CA 和隐私模式派生，再与玩家身份生成缓存所有者摘要。护照 DTO 和 IPC JSON 的图像字段只允许 `av_` 加 32 位小写十六进制的随机版本键。受保护文件 URL、文件凭据和缓存文件路径留在各自的 App 读取或平台存储边界。
+
+App 和卡片扩展在同一跨进程锁下写入、读取和清理。Form Kit 通过 `formImages` 接收版本键和只读 FD，仅护照实例绑定 `memory://` 图片。每次头像读回使用新版本键，避免沿用系统的旧图缓存。`updateForm` Promise 完成或拒绝后关闭 FD。扩展的同步 `onAddForm` 返回兜底，正式实例随后走与 `onUpdateForm`、`onSizeChanged` 共用的异步读盘刷新路径。文件缺失、发送失败或解码失败时显示原徽章。 [卡片数据绑定 API](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-app-form-formbindingdata/) · [卡片图片刷新](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-ui-widget-image-update/)
+
+退出、切号、会话失效、强制改密和隐私撤回清理当前摘要及头像缓存，随后发送兜底。后端删除头像在 App 下次确认资料时清理文件及图片绑定，并保留其余护照数据。托管隐私模式下，提供方刷新时也核对当前签署状态。App 收到头像清理或账号失效后，迟到的旧读请求不能恢复图片。远端变更通过现有前台回源获知。 [星途护照头像逐状态验收](feature-acceptance-matrix.md#星途护照头像复验)
+
 ## ADR-011：可复现的原生 HTTPS 隔离联调
 
 **问题：** 验证真实网络、改密及权限撤回需要真实服务端事务；现有玩家及生产环境不适合故障注入。

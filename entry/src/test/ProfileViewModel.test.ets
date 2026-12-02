@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { AssignmentSummary, AvatarImage, AvatarUpload, GameFailure, Player } from '../main/ets/business/models';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
-import { PassportSummary, summarizePassport } from '../main/ets/features/PassportSummary';
+import { PassportSummary, summarizePassport } from '../main/ets/business/PassportSummary';
 import { SliceViewModel } from '../main/ets/features/SliceViewModel';
 
 const INITIAL_PASSWORD: string = 'Starward1234';

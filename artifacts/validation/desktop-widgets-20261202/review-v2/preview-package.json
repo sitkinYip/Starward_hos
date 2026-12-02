@@ -1,0 +1,40 @@
+{
+  "fixedPreview": {
+    "bundle": "com.sitkin.starward.preview",
+    "versionCode": 1,
+    "versionName": "0.1.0",
+    "debug": true,
+    "matchedEnvironment": true,
+    "formNames": [
+      "journey",
+      "passport",
+      "companion"
+    ],
+    "dimensions": [
+      "2*2",
+      "2*4"
+    ],
+    "autoColor": true,
+    "widgetSourceSha256": "292895882a6e600649f80223c5ecde0476b8e852595432292e2dfd1ee318d617",
+    "signedHapSha256": "eeb0ac916b55e897df68a507b95494d01c08c50a219a44394760ccf89754affd"
+  },
+  "isolatedCompanion": {
+    "bundle": "com.sitkin.starward.preview",
+    "versionCode": 1,
+    "versionName": "0.1.0",
+    "debug": true,
+    "matchedEnvironment": true,
+    "formNames": [
+      "journey",
+      "passport",
+      "companion"
+    ],
+    "dimensions": [
+      "2*2",
+      "2*4"
+    ],
+    "autoColor": true,
+    "widgetSourceSha256": "292895882a6e600649f80223c5ecde0476b8e852595432292e2dfd1ee318d617",
+    "signedHapSha256": "60fadf0b6dc093a385280d1bb46591a1de355c89e6592c09cfa640e16473736d"
+  }
+}

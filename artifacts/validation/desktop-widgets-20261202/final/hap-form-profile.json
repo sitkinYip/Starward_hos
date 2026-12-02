@@ -1,0 +1,62 @@
+{
+  "bundleName": "com.sitkin.starward",
+  "formExtension": "EntryFormAbility",
+  "forms": [
+    {
+      "uiSyntax": "arkts",
+      "isDynamic": true,
+      "src": "./ets/widget/pages/JourneyCard.ets",
+      "resizable": true,
+      "displayName": "$string:16777405",
+      "description": "$string:16777404",
+      "colorMode": "auto",
+      "supportDimensions": [
+        "2*2",
+        "2*4"
+      ],
+      "isDefault": true,
+      "renderingMode": "fullColor",
+      "defaultDimension": "2*2",
+      "name": "journey",
+      "updateEnabled": false
+    },
+    {
+      "uiSyntax": "arkts",
+      "isDynamic": true,
+      "src": "./ets/widget/pages/PassportCard.ets",
+      "resizable": true,
+      "displayName": "$string:16777407",
+      "description": "$string:16777406",
+      "colorMode": "auto",
+      "supportDimensions": [
+        "2*2",
+        "2*4"
+      ],
+      "isDefault": false,
+      "renderingMode": "fullColor",
+      "defaultDimension": "2*2",
+      "name": "passport",
+      "updateEnabled": false
+    },
+    {
+      "uiSyntax": "arkts",
+      "isDynamic": true,
+      "src": "./ets/widget/pages/CompanionCard.ets",
+      "resizable": true,
+      "displayName": "$string:16777403",
+      "description": "$string:16777402",
+      "colorMode": "auto",
+      "supportDimensions": [
+        "2*2",
+        "2*4"
+      ],
+      "isDefault": false,
+      "renderingMode": "fullColor",
+      "defaultDimension": "2*2",
+      "name": "companion",
+      "updateEnabled": false
+    }
+  ],
+  "widgetsABCBytes": 180392,
+  "sha256": "9b62eef6b6a9799e665ade051ac46c3f438f16eaa75a1bc5faa39a8eab4502e1"
+}

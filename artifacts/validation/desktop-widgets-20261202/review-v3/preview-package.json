@@ -1,0 +1,48 @@
+{
+  "fixedPreview": {
+    "bundle": "com.sitkin.starward.preview",
+    "versionCode": 1,
+    "versionName": "0.1.0",
+    "debug": true,
+    "sourceMatchesWorkspace": true,
+    "isolatedCaVerified": true,
+    "dimensions": [
+      "2*2",
+      "2*4"
+    ],
+    "autoColor": true,
+    "formNames": [
+      "companion",
+      "journey",
+      "passport"
+    ],
+    "bytecode": {
+      "ets/modules.abc": "a3e3d0c05017309596ef62b8eba74dd44f909e0e563d9d5bdfdbdad68c8d4d79",
+      "ets/widgets.abc": "ff5505c12cc5b6a138032f9ee04e7d9288470bc160a352bbf6ccabfda61741a9"
+    },
+    "signedHapSha256": "cdf8e77442f46a66740677d0b0bce135923ac6df39bfc1c7be8728624806f1cb"
+  },
+  "isolatedAvatar": {
+    "bundle": "com.sitkin.starward.preview",
+    "versionCode": 1,
+    "versionName": "0.1.0",
+    "debug": true,
+    "sourceMatchesWorkspace": true,
+    "isolatedCaVerified": true,
+    "dimensions": [
+      "2*2",
+      "2*4"
+    ],
+    "autoColor": true,
+    "formNames": [
+      "companion",
+      "journey",
+      "passport"
+    ],
+    "bytecode": {
+      "ets/modules.abc": "a3e3d0c05017309596ef62b8eba74dd44f909e0e563d9d5bdfdbdad68c8d4d79",
+      "ets/widgets.abc": "ff5505c12cc5b6a138032f9ee04e7d9288470bc160a352bbf6ccabfda61741a9"
+    },
+    "signedHapSha256": "24af04a4e77ee2dd2160c681c38eefa98a7156bdf18b40a9fbade9ab419725b1"
+  }
+}

@@ -23,7 +23,6 @@ import { GameplayHintSheet } from './GameplayQuestionOverlays';
 import { JourneyNotificationsViewModel } from './JourneyNotificationsViewModel';
 import { isLegacyInternalLink, LegacyRichBlock, LegacyRichSpan, legacyImageSources,
   legacyRichBlocks } from '../business/LegacyRichContent';
-import { InlineError } from '../ui/ErrorMessages';
 import { StarwardAssignmentRequest } from '../ui/StarwardAssignmentRequest';
 import { STARWARD_ANSWER_BAR_HEIGHT, STARWARD_ANSWER_BAR_VERTICAL_PADDING, StarwardAnswerDock,
   StarwardAnswerDockLayout } from '../ui/StarwardAnswerDock';
@@ -2203,14 +2202,6 @@ export struct GameplayPage {
             .fontSize(14).fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
             .onClick(() => this.leave())
         } else if (this.play.snapshot !== null && this.play.snapshot.detail.id.length > 0) {
-          if (this.play.refreshError.length > 0) {
-            Column({ space: 6 }) {
-              InlineError({ message: this.play.refreshError, fieldId: 'gameplay-refresh-error' })
-              Button('重新同步', { type: ButtonType.Capsule }).id('gameplay-refresh-retry').height(44)
-                .fontSize(13).fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
-                .enabled(this.play.canRefresh()).onClick(() => { this.refreshQuestion(); })
-            }.width('100%').alignItems(HorizontalAlign.Start)
-          }
           if (this.play.snapshot.detail.totalLevels > 1) {
             this.questionNavigation()
           }
@@ -2331,7 +2322,9 @@ export struct GameplayPage {
       if (this.foreground && this.play.syncEpisode > 0 && this.play.syncEpisode !== this.play.dismissedSyncEpisode &&
         this.play.error.length === 0) {
         Column() {
-          StarwardSyncNotice({ reducedMotion: this.reducedMotion, dismiss: () => this.play.dismissSyncNotice() })
+          StarwardSyncNotice({ reducedMotion: this.reducedMotion, retryMessage: this.play.refreshError,
+            retryNodePrefix: 'gameplay-refresh', retryEnabled: this.play.canRefresh(),
+            retry: () => { this.refreshQuestion(); }, dismiss: () => this.play.dismissSyncNotice() })
         }.width('100%').align(Alignment.Top).alignItems(HorizontalAlign.Center)
           .padding({ top: this.readingTopInset(),
             left: 16 + this.leftInset, right: 16 + this.rightInset })

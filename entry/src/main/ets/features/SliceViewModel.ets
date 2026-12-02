@@ -1,7 +1,7 @@
 import { GameRepository } from '../business/GameRepository';
 import { isRestoredSessionInvalid } from '../business/CredentialStore';
 import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, GameFailure, Player,
-  validateDisplayName, validatePasswordChange } from '../business/models';
+  isPlayerSessionFailure, validateDisplayName, validatePasswordChange } from '../business/models';
 import { GameplayPresentation, GameplaySnapshot } from '../business/GameplayModels';
 import { GameplayViewModel } from './GameplayViewModel';
 import { NarrativeViewModel } from './NarrativeViewModel';
@@ -15,6 +15,11 @@ import { PushSubscriptionsViewModel } from './PushSubscriptionsViewModel';
 import { ProgressWatchViewModel } from './ProgressWatchViewModel';
 import { LobbyFeed } from '../business/LobbyFeed';
 import { LobbyUnread } from './LobbyUnread';
+import { GameReward } from '../business/GameReward';
+import { ProgressWatchDetail } from '../business/ProgressWatch';
+import { eligibleWidgetWatch, WidgetSnapshot } from '../business/WidgetSnapshot';
+import { WidgetRoute } from '../platform/LaunchRoutes';
+import { WidgetSync, widgetResourceUnavailable } from './WidgetSync';
 
 const ASSIGNMENT_SYNC_INTERVAL_MS: number = 5000;
 
@@ -104,6 +109,9 @@ export class SliceViewModel {
   private lobbyPlayerReadFailed: boolean = false;
   private lobbyListReadFailed: boolean = false;
   private readonly lobbySyncIntervalMs: number;
+  private widgets: WidgetSync | null = null;
+  private widgetClear: Promise<void> | null = null;
+  private rejectedWidgetGeneration: number = -1;
 
   constructor(repository: GameRepository,
     lobbySyncIntervalMs: number = ASSIGNMENT_SYNC_INTERVAL_MS) {
@@ -121,8 +129,9 @@ export class SliceViewModel {
     this.journey = new JourneyNotificationsViewModel(repository, (message: string) => {
       this.logout();
       this.error = message;
-    });
-    this.rewards = new RewardsViewModel(repository, (error: Object) => this.rejectPlayerSession(error));
+    }, undefined, (count: number) => this.widgets?.acceptUnread(count));
+    this.rewards = new RewardsViewModel(repository, (error: Object) => this.rejectPlayerSession(error),
+      (rewards: GameReward[] | null) => this.widgets?.acceptRewards(rewards));
     this.pushSubscriptions = new PushSubscriptionsViewModel(repository, (error: Object) => this.rejectPlayerSession(error));
     this.progressWatches = new ProgressWatchViewModel(repository, (error: Object) => this.rejectPlayerSession(error));
     this.onboardingSubscriptions = new PushSubscriptionsViewModel(repository, (error: Object) => this.rejectPlayerSession(error));
@@ -133,15 +142,56 @@ export class SliceViewModel {
     }, (message: string) => {
       this.logout();
       this.error = message;
-    }, createRequestIdentity, (player: Player) => {
+    }, createRequestIdentity, (player: Player, rewardGranted: boolean) => {
       if (this.gate === 'home' && player.id === this.player.id) {
         // A full answer settlement supersedes an older in-flight player read.
         this.profileRevision++;
         this.interruptPlayerPoll();
         this.acceptPlayer(player);
+        if (rewardGranted) { void this.widgets?.refreshRewards(); }
         this.schedulePlayerPoll();
       }
-    }, () => this.gate === 'home' ? this.player : null);
+    }, () => this.gate === 'home' ? this.player : null, (id: string) => this.widgets?.removeAssignment(id));
+  }
+
+  attachWidgets(owner: (id: string) => string,
+    publish: (snapshot: WidgetSnapshot | null, avatarData?: ArrayBuffer | null) => Promise<void>,
+    avatarVersion?: () => string): void {
+    if (this.widgets !== null) { return; }
+    const widgets: WidgetSync = new WidgetSync(this.repository, owner, publish,
+      (error: Object) => this.rejectPlayerSession(error), avatarVersion);
+    this.widgets = widgets;
+    this.progressWatches.attachWidgets(widgets);
+    this.repository.observeSessionLoss?.(() => {
+      this.rejectedWidgetGeneration = this.generation;
+      void this.clearWidgets().catch(() => {});
+    });
+    if (this.pushSyncOwner().length > 0 && this.rejectedWidgetGeneration !== this.generation) {
+      widgets.acceptPlayer(this.player);
+      if (this.avatarImage !== null) { this.publishWidgetAvatar(this.avatarImage); }
+      if (this.lobbyHasList) { widgets.refreshAssignments(this.items); }
+      if (this.rewards.loaded) { widgets.acceptRewards(this.rewards.entries); }
+      widgets.acceptUnread(this.journey.unreadCount);
+      this.refreshCompanionWidget();
+    }
+  }
+
+  refreshCompanionWidget(): void {
+    if (this.pushSyncOwner().length > 0) { void this.widgets?.refreshCompanion(); }
+  }
+
+  detachWidgets(): void {
+    this.widgets?.suspend();
+    this.widgets = null;
+  }
+
+  private clearWidgets(): Promise<void> {
+    if (this.widgets === null) { return Promise.resolve(); }
+    if (this.widgetClear !== null) { return this.widgetClear; }
+    this.widgetClear = this.widgets.clear().catch(() => {
+      throw new GameFailure('WIDGET_CLEAR_ERROR', '桌面卡片摘要清理失败，请重试。');
+    }).finally(() => { this.widgetClear = null; });
+    return this.widgetClear;
   }
 
   private message(error: Object): string {
@@ -152,7 +202,7 @@ export class SliceViewModel {
   }
 
   private sessionExpired(error: Object): boolean {
-    return error instanceof GameFailure && error.status === 401;
+    return isPlayerSessionFailure(error);
   }
 
   private fatalPlayer(error: Object): boolean {
@@ -176,13 +226,15 @@ export class SliceViewModel {
     return this.message(error);
   }
 
-  private acceptPlayer(player: Player): void {
+  private acceptPlayer(player: Player, avatarReplaced: boolean = false): void {
     const identityChanged: boolean = this.player.id !== player.id;
-    const avatarChanged: boolean = identityChanged || this.player.avatar !== player.avatar;
+    const avatarChanged: boolean = avatarReplaced || identityChanged || this.player.avatar !== player.avatar;
     this.player = player;
     if (identityChanged || !this.profileDirty) {
       this.profileName = player.displayName;
     }
+    if (player.mustChangePassword) { void this.clearWidgets().catch(() => {}); }
+    else if (this.rejectedWidgetGeneration !== this.generation) { this.widgets?.acceptPlayer(player, avatarReplaced); }
     this.gate = player.mustChangePassword ? 'password' : 'home';
     this.play.bindOwner(player.mustChangePassword ? '' : player.id);
     this.play.setPlayerSyncFailed(false);
@@ -194,7 +246,7 @@ export class SliceViewModel {
     this.pushSubscriptions.bindOwner(player.mustChangePassword ? '' : player.id);
     this.progressWatches.bindOwner(player.mustChangePassword ? '' : player.id);
     this.onboardingSubscriptions.bindOwner(player.mustChangePassword ? '' : player.id);
-    if (avatarChanged) {
+    if (avatarChanged || player.mustChangePassword) {
       this.avatarRequest++;
       this.avatarImage = null;
       this.avatarBusy = false;
@@ -211,7 +263,7 @@ export class SliceViewModel {
       this.detailError = '';
     } else if (player.avatar.length > 0 && this.avatarImage === null && !this.avatarBusy &&
       this.avatarError.length === 0) {
-      this.loadAvatar();
+      void this.loadAvatar(avatarReplaced);
     }
   }
 
@@ -275,8 +327,14 @@ export class SliceViewModel {
       this.profileError = '头像预览失败，请重新选择照片。';
     } else if (image === this.avatarImage) {
       this.avatarImage = null;
+      this.publishWidgetAvatar(null);
       this.avatarError = '头像读取失败，请重试。';
     }
+  }
+
+  private publishWidgetAvatar(image: AvatarImage | null): void {
+    if (this.widgets === null || this.rejectedWidgetGeneration === this.generation) { return; }
+    this.widgets.acceptAvatar(this.player, image?.data ?? null);
   }
 
   async loadAvatar(forceRefresh: boolean = false): Promise<void> {
@@ -291,8 +349,9 @@ export class SliceViewModel {
     try {
       const image: AvatarImage | null = await this.repository.avatar(forceRefresh);
       if (generation === this.generation && request === this.avatarRequest && avatar === this.player.avatar &&
-        this.gate === 'home') {
+        this.gate === 'home' && !this.securityUnconfirmed) {
         this.avatarImage = image;
+        this.publishWidgetAvatar(image);
         this.avatarError = '';
       }
     } catch (error) {
@@ -302,6 +361,8 @@ export class SliceViewModel {
           this.logout();
           this.error = message;
         } else {
+          this.avatarImage = null;
+          this.publishWidgetAvatar(null);
           this.avatarError = '头像读取失败，请重试。';
         }
       }
@@ -330,11 +391,12 @@ export class SliceViewModel {
     this.profileError = '';
     this.profileSaved = false;
     try {
-      const player: Player = await this.repository.updateProfile(this.profileName.trim(), this.profileUpload);
+      const upload: AvatarUpload | null = this.profileUpload;
+      const player: Player = await this.repository.updateProfile(this.profileName.trim(), upload);
       if (generation !== this.generation) {
         return;
       }
-      this.acceptPlayer(player);
+      this.acceptPlayer(player, upload !== null);
       this.profileName = player.displayName;
       this.profileDirty = false;
       this.profileUpload = null;
@@ -417,6 +479,7 @@ export class SliceViewModel {
           this.securityError = message;
           this.securityUnconfirmed = error instanceof GameFailure && (error.code === 'NETWORK_ERROR' ||
             error.code === 'TIMEOUT' || error.code === 'CONTRACT_ERROR' || error.status >= 500);
+          if (this.securityUnconfirmed) { void this.clearWidgets().catch(() => {}); }
         }
       }
     } finally {
@@ -443,18 +506,25 @@ export class SliceViewModel {
       const player: Player | null = await this.repository.restoreSession(read);
       if (generation !== this.generation) { return; }
       if (player === null) {
+        await this.clearWidgets().catch(() => {});
+        if (generation !== this.generation) { return; }
         this.gate = 'login';
         return;
       }
       this.acceptPlayer(player);
-      if (!player.mustChangePassword) { await this.refreshHome(false); }
+      if (!player.mustChangePassword) {
+        this.refreshCompanionWidget();
+        await this.refreshHome(false);
+      }
     } catch (error) {
       if (generation === this.generation) {
         this.errorCode = error instanceof GameFailure ? error.code : 'UNKNOWN_ERROR';
         if (this.errorCode === 'CREDENTIAL_CLEAR_ERROR') {
+          void this.clearWidgets().catch(() => {});
           this.gate = 'signout-error';
           this.error = this.message(error as Object);
         } else if (isRestoredSessionInvalid(error as Object)) {
+          void this.clearWidgets().catch(() => {});
           this.gate = 'login';
           this.error = '登录已失效，请重新登录。';
         } else {
@@ -485,6 +555,8 @@ export class SliceViewModel {
     this.error = '';
     this.errorCode = '';
     try {
+      if (this.widgets !== null) { await this.clearWidgets(); }
+      if (generation !== this.generation) { return; }
       const player: Player = await this.repository.login(account, password);
       if (generation !== this.generation) {
         return;
@@ -498,6 +570,7 @@ export class SliceViewModel {
       }
       this.acceptPlayer(player);
       if (!player.mustChangePassword) {
+        this.refreshCompanionWidget();
         await this.refresh();
       }
     } catch (error) {
@@ -547,6 +620,7 @@ export class SliceViewModel {
       this.listBusy = false;
       this.acceptPlayer(player);
       if (!player.mustChangePassword) {
+        this.refreshCompanionWidget();
         await this.refresh();
       }
     } catch (error) {
@@ -749,6 +823,7 @@ export class SliceViewModel {
     this.lobbyHasList = true;
     this.listError = '';
     if (JSON.stringify(items) !== JSON.stringify(this.items)) { this.items = items; }
+    this.widgets?.refreshAssignments(items);
   }
 
   private failLobbyRead(read: LobbyRead, player: boolean, error: Object): void {
@@ -841,6 +916,7 @@ export class SliceViewModel {
       this.serverOffset = serverTime - Date.now();
     }
     this.tick();
+    this.widgets?.acceptAssignment(detail, this.serverOffset);
   }
 
   private clearDetail(): void {
@@ -949,8 +1025,7 @@ export class SliceViewModel {
 
   private acceptAssignmentError(id: string, error: Object): void {
     if (error instanceof GameFailure && error.code === 'CANCELLED') { return; }
-    if (this.sessionExpired(error) || (error instanceof GameFailure &&
-      (error.code === 'ACCOUNT_DISABLED' || error.code === 'PASSWORD_CHANGE_REQUIRED'))) {
+    if (this.sessionExpired(error)) {
       this.rejectPlayerSession(error);
       return;
     }
@@ -959,6 +1034,9 @@ export class SliceViewModel {
       return;
     }
     this.play.setAssignmentSyncFailed(false);
+    if (widgetResourceUnavailable(error) || (error instanceof GameFailure && error.code === 'SESSION_OFFLINE')) {
+      this.widgets?.removeAssignment(id);
+    }
     this.clearDetail();
     this.detailError = this.message(error);
   }
@@ -991,17 +1069,64 @@ export class SliceViewModel {
     return await this.repository.matchesPushProfile?.(profileId) ?? false;
   }
 
+  async confirmWidgetRoute(route: WidgetRoute): Promise<boolean> {
+    const owner: string = this.pushSyncOwner();
+    if (owner.length === 0) { return false; }
+    let checkingPlayer: boolean = true;
+    try {
+      const player: Player = await this.repository.me();
+      if (this.pushSyncOwner() !== owner || player.id !== this.player.id) { return false; }
+      this.acceptPlayer(player);
+      if (this.pushSyncOwner() !== owner) { return false; }
+      checkingPlayer = false;
+      if (route.kind === 'assignment') {
+        const detail: AssignmentDetail = await this.repository.assignment(route.target);
+        if (this.pushSyncOwner() !== owner) { return false; }
+        if (detail.id !== route.target || detail.player !== player.id || detail.status === 'cancelled') {
+          throw new GameFailure('WIDGET_TARGET_UNAVAILABLE', '场次当前不可用。', 404);
+        }
+        this.widgets?.acceptAssignment(detail, this.serverOffset);
+      } else if (route.kind === 'progress') {
+        if (this.repository.progressWatch === undefined) {
+          throw new GameFailure('WIDGET_TARGET_UNAVAILABLE', '该场次的进度授权已失效。', 404);
+        }
+        const observation: number = this.widgets?.beginWatchRead() ?? 0;
+        const detail: ProgressWatchDetail = await this.repository.progressWatch(route.target);
+        if (this.pushSyncOwner() !== owner) { return false; }
+        if (detail.watch.id !== route.target || !eligibleWidgetWatch(detail.watch, Date.now())) {
+          throw new GameFailure('WIDGET_TARGET_UNAVAILABLE', '该场次的进度授权已失效。', 404);
+        }
+        this.widgets?.observeWatchDetail(observation, detail);
+      }
+      return true;
+    } catch (error) {
+      if (this.pushSyncOwner() !== owner) { return false; }
+      if (isPlayerSessionFailure(error as Object) || (checkingPlayer && this.fatalPlayer(error as Object))) {
+        this.rejectPlayerSession(error as Object);
+        return false;
+      }
+      if (widgetResourceUnavailable(error as Object)) {
+        if (route.kind === 'assignment') { this.widgets?.removeAssignment(route.target); }
+        if (route.kind === 'progress' && this.widgets !== null) {
+          this.widgets.observeWatchLoss(this.widgets.beginWatchRead(), route.target);
+        }
+      }
+      throw error as Error;
+    }
+  }
+
   /** Discard live account state and requests without forgetting the last saved login. */
-  suspendSession(): void {
+  suspendSession(privacySuspended: boolean = true): void {
     if (this.gate === 'signout' || this.gate === 'signout-error') { return; }
     this.repository.suspendSession?.();
+    if (privacySuspended) { void this.clearWidgets().catch(() => {}); }
     this.gate = 'login';
     this.clearSessionState();
   }
 
   logout(): void {
     if (this.gate === 'signout') { return; }
-    const clearing: Promise<void> = this.repository.logout();
+    const clearing: Promise<void> = Promise.all([this.clearWidgets(), this.repository.logout()]).then(() => {});
     this.gate = this.mode === 'https' ? 'signout' : 'login';
     const generation: number = this.clearSessionState();
     void this.finishLogout(clearing, generation);

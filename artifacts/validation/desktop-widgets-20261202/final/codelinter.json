@@ -1,0 +1,1 @@
+[{"filePath":"/Users/sitkin/my_code/starward_hm/entry/src/main/ets/ui/StarwardNarrativeLetter.ets","messages":[{"line":231,"column":11,"severity":"suggestion","message":"Suggestion Use effectKit.createEffect to create a blur effect","rule":"@performance/hp-arkui-suggest-use-effectkit-blur"}]}]

@@ -8,7 +8,7 @@ import { decodeGameplay, decodeGameplayAnswer } from './GameplayDecoder';
 import { decodeMailboxArchive, decodeMailboxClue } from './MailboxDecoder';
 import { decodeNarrative } from './NarrativeDecoder';
 import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, avatarMimeType, GameFailure, Player,
-  validateAvatarUpload, validateDisplayName, validatePasswordChange } from '../business/models';
+  isPlayerSessionFailure, validateAvatarUpload, validateDisplayName, validatePasswordChange } from '../business/models';
 import { HttpTransport, NativeHttpTransport, TransportPart, TransportRequest, TransportResponse } from '../platform/HttpTransport';
 import { ReadCancellation } from '../business/ReadCancellation';
 import { GameNotification } from '../business/GameNotification';
@@ -92,6 +92,7 @@ export class HttpsGameRepository implements GameRepository {
   private fileToken: string = '';
   private fileTokenExpires: number = 0;
   private push: PushRegistration | null = null;
+  private sessionLoss: () => void = () => {};
 
   constructor(baseUrl: string, transport: HttpTransport = new NativeHttpTransport(), probeBoundary: boolean = false,
     credentials: CredentialStore | null = null) {
@@ -157,14 +158,20 @@ export class HttpsGameRepository implements GameRepository {
   }
 
   private rejectResponse(response: TransportResponse, clearUnauthorized: boolean = true): void {
+    const failure: GameFailure = decodeApiFailure(response.body, response.status);
+    if (clearUnauthorized && this.playerId.length > 0 && isPlayerSessionFailure(failure)) {
+      this.sessionLoss();
+    }
     if (response.status === 401 && clearUnauthorized) {
       // Invalidate memory immediately. The caller handles the 401 without waiting for the asset service.
       void this.logout().catch(() => {
         // The sign-out flow waits for durable deletion and offers a retry if it fails.
       });
     }
-    throw decodeApiFailure(response.body, response.status);
+    throw failure;
   }
+
+  observeSessionLoss(listener: () => void): void { this.sessionLoss = listener; }
 
   private async request(path: string, method: string, body: string, token: string,
     generation: number, cancellation?: ReadCancellation, clearUnauthorized: boolean = true): Promise<string> {

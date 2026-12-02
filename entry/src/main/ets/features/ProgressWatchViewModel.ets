@@ -1,10 +1,11 @@
 import { GameRepository } from '../business/GameRepository';
-import { GameFailure, isPlayerSessionFailure } from '../business/models';
+import { GameFailure, isPlayerSessionFailure, isTransientReadFailure } from '../business/models';
 import {
   PROGRESS_EVENT_KINDS, ProgressWatch, ProgressWatchCommand, ProgressWatchDetail, ProgressWatchList
 } from '../business/ProgressWatch';
 import { ReadCancellation } from '../business/ReadCancellation';
 import { createRequestIdentity } from '../platform/RequestIdentity';
+import { WidgetSync, widgetResourceUnavailable } from './WidgetSync';
 
 const GRANT_UNAVAILABLE: string = '该场次的进度授权已失效。';
 const MAX_TIMEOUT: number = 2147483647;
@@ -34,6 +35,7 @@ export class ProgressWatchViewModel {
   @Trace saving: boolean = false;
   @Trace retryPending: boolean = false;
   @Trace readError: string = '';
+  @Trace confirmedEmpty: boolean = false;
   @Trace writeError: string = '';
   private owner: string = '';
   private generation: number = 0;
@@ -48,11 +50,14 @@ export class ProgressWatchViewModel {
   private selectedExpiresAt: number | null = null;
   private readonly repository: GameRepository;
   private readonly rejectSession: (error: Object) => void;
+  private widgets: WidgetSync | null = null;
 
   constructor(repository: GameRepository, rejectSession: (error: Object) => void) {
     this.repository = repository;
     this.rejectSession = rejectSession;
   }
+
+  attachWidgets(widgets: WidgetSync): void { this.widgets = widgets; }
 
   hasUnsavedSelection(): boolean {
     const watch: ProgressWatch | undefined = this.detail?.watch;
@@ -79,9 +84,11 @@ export class ProgressWatchViewModel {
   }
 
   private async checkAccess(read: ReadCancellation): Promise<void> {
+    const observation: number = this.widgets?.beginWatchRead() ?? 0;
     try {
       const list: ProgressWatchList | undefined = await this.repository.progressWatches?.(read);
       if (this.accessRead === read) {
+        if (list !== undefined) { this.widgets?.observeWatchList(observation, list); }
         let expiresAt: number = 0;
         for (const item of list?.items ?? []) {
           const expiry: number = Date.parse(item.expiresAt);
@@ -90,8 +97,9 @@ export class ProgressWatchViewModel {
         this.watchSettingsExpiry(expiresAt);
       }
     } catch (error) {
-      if (this.accessRead === read && isPlayerSessionFailure(error as Object)) {
-        this.rejectSession(error as Object);
+      if (this.accessRead === read) {
+        if (isPlayerSessionFailure(error as Object)) { this.rejectSession(error as Object); }
+        else if (widgetResourceUnavailable(error as Object)) { this.widgets?.observeWatchLoss(observation); }
       }
     } finally {
       if (this.accessRead === read) { this.accessRead = null; }
@@ -123,6 +131,7 @@ export class ProgressWatchViewModel {
       this.cancelRead();
       this.detail = null;
       this.items = [];
+      this.confirmedEmpty = false;
       this.watchPageExpiry();
     }
   }
@@ -132,6 +141,7 @@ export class ProgressWatchViewModel {
     this.pageActive = false;
     this.cancelRead();
     this.items = [];
+    this.confirmedEmpty = false;
     this.pushedTarget = '';
     this.clearSelection();
     clearTimeout(this.pageExpiryTimer);
@@ -171,56 +181,85 @@ export class ProgressWatchViewModel {
     void this.loadSelection();
   }
 
-  async refresh(): Promise<void> {
-    if (this.pending === null) { await this.loadSelection(); }
+  async refresh(): Promise<string> {
+    return this.pending === null ? this.loadSelection(true) : '';
   }
 
-  private async loadSelection(): Promise<void> {
-    if (!this.pageActive || this.owner.length === 0 || this.loading || this.saving) { return; }
+  private async loadSelection(manual: boolean = false): Promise<string> {
+    if (!this.pageActive || this.owner.length === 0 || this.loading || this.saving) { return ''; }
     this.watchPageExpiry();
     if (this.repository.progressWatches === undefined || this.repository.progressWatch === undefined) {
       this.readError = '当前服务暂未提供进度订阅。';
-      return;
+      return '';
     }
     const read: ReadCancellation = new ReadCancellation();
     this.read = read;
     this.loading = true;
     this.readError = '';
+    const observation: number = this.widgets?.beginWatchRead() ?? 0;
+    let target: string = '';
     try {
       const list: ProgressWatchList = await this.repository.progressWatches(read);
-      if (this.read !== read) { return; }
+      if (this.read !== read) { return ''; }
+      this.widgets?.observeWatchList(observation, list);
       const now: number = Date.now();
       this.items = list.items.filter((item: ProgressWatch) => Date.parse(item.expiresAt) > now);
       const selected: ProgressWatch | undefined = this.selectedId.length > 0 ?
         this.items.find((item: ProgressWatch) => item.id === this.selectedId) : this.items[0];
+      this.confirmedEmpty = this.selectedId.length === 0 && this.items.length === 0;
       if (selected === undefined) {
-        this.clearExpiredSelection();
+        if (!this.confirmedEmpty) { this.clearExpiredSelection(); }
         this.watchPageExpiry();
-        return;
+        return '';
       }
       this.selectedId = selected.id;
-      this.selectedExpiresAt = Date.parse(selected.expiresAt);
+      target = selected.id;
+      const expiresAt: number = Date.parse(selected.expiresAt);
+      const previous: ProgressWatch | undefined = this.detail?.watch;
+      if (previous !== undefined && (previous.id !== selected.id || previous.assignmentId !== selected.assignmentId ||
+        Date.parse(previous.expiresAt) !== expiresAt)) {
+        this.clearSelection();
+      }
+      this.selectedExpiresAt = expiresAt;
       this.watchPageExpiry();
-      if (this.read !== read) { return; }
+      if (this.read !== read) { return ''; }
       const detail: ProgressWatchDetail = await this.repository.progressWatch(selected.id, read);
-      if (this.read !== read) { return; }
+      if (this.read !== read) { return ''; }
       this.watchPageExpiry();
-      if (this.read === read) { this.accept(detail); }
+      if (this.read === read) {
+        this.widgets?.observeWatchDetail(observation, detail);
+        this.accept(detail);
+      }
     } catch (error) {
-      if (this.read !== read) { return; }
-      this.detail = null;
-      if (error instanceof GameFailure && error.status === 404) {
+      if (this.read !== read || (error instanceof GameFailure && error.code === 'CANCELLED')) { return ''; }
+      const failure: Object = error as Object;
+      const message: string = this.errorMessage(failure);
+      if (isPlayerSessionFailure(failure)) {
+        this.items = [];
+        this.confirmedEmpty = false;
+        this.clearSelection();
+        this.rejectSession(failure);
+      } else if (isTransientReadFailure(failure) && (this.detail !== null || this.confirmedEmpty)) {
+        return manual ? message : '';
+      } else if (widgetResourceUnavailable(failure)) {
+        this.widgets?.observeWatchLoss(observation, target);
+        if (target.length === 0) { this.items = []; }
+        this.confirmedEmpty = false;
         this.clearExpiredSelection();
         this.watchPageExpiry();
+      } else {
+        if (target.length === 0) { this.items = []; }
+        this.clearSelection();
+        this.confirmedEmpty = false;
       }
-      this.readError = this.errorMessage(error as Object);
-      if (isPlayerSessionFailure(error as Object)) { this.rejectSession(error as Object); }
+      this.readError = message;
     } finally {
       if (this.read === read) {
         this.read = null;
         this.loading = false;
       }
     }
+    return '';
   }
 
   private clearSelection(): void {
@@ -329,6 +368,7 @@ export class ProgressWatchViewModel {
       this.watchPageExpiry();
       if (this.pending !== write) { return; }
       this.pending = null;
+      if (this.widgets !== null) { this.widgets.observeWatchDetail(this.widgets.beginWatchRead(), detail); }
       if (this.pageActive) { this.accept(detail, write.resetDraft); }
       else if (write.resetDraft) { this.savedSelection = null; }
       reload = this.items.length === 0;
@@ -341,6 +381,9 @@ export class ProgressWatchViewModel {
       if (this.pending !== write) { return; }
       this.writeError = this.errorMessage(failure);
       const status: number = failure instanceof GameFailure ? failure.status : 0;
+      if (this.widgets !== null && widgetResourceUnavailable(failure)) {
+        this.widgets.observeWatchLoss(this.widgets.beginWatchRead(), id);
+      }
       this.retryPending = status === 0 || status >= 500;
       if (!this.retryPending) { this.pending = null; }
       if (status === 404) {

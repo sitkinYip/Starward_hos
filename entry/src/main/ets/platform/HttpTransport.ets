@@ -117,7 +117,7 @@ export class NativeHttpTransport implements HttpTransport {
       }
       const nativeCode: number = (error as BusinessError).code;
       if (nativeCode === 2300058 || nativeCode === 2300060 || nativeCode === 2300077) {
-        throw new GameFailure('TLS_ERROR', '安全连接验证失败，请检查测试环境证书。');
+        throw new GameFailure('TLS_ERROR', '暂时无法建立安全连接，请稍后重试。');
       }
       if (nativeCode === 2300028) {
         throw new GameFailure('TIMEOUT', '连接等待超时，请稍后重试');

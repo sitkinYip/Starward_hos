@@ -1,7 +1,7 @@
 import { curves, SegmentButtonV2Items, UIUtils } from '@kit.ArkUI';
 import { GameReward } from '../business/GameReward';
 import { QuestionImageCache } from '../platform/QuestionImageCache';
-import { InlineError } from '../ui/ErrorMessages';
+import { ReadFailureCard } from '../ui/ErrorMessages';
 import { StarwardModalBackdropState } from '../ui/StarwardGlassBackdrop';
 import { starwardListReveal } from '../ui/StarwardMotion';
 import { StarwardPageHeading } from '../ui/StarwardPageHeading';
@@ -229,13 +229,8 @@ export struct RewardsPage {
           }.id('rewards-loading').width('100%').accessibilityText('正在打开你的收藏…').accessibilityLevel('yes')
         }
         if (this.model.error.length > 0) {
-          Column({ space: 4 }) {
-            InlineError({ message: this.model.error, fieldId: 'rewards-error-message' })
-            Button('重新尝试', { type: ButtonType.Normal }).id('rewards-retry')
-              .constraintSize({ minHeight: 44 }).borderRadius(STARWARD_RADIUS_ROUND).padding({ left: 12, right: 12 })
-              .fontSize(13).fontColor($r('app.color.accent_text')).backgroundColor($r('app.color.accent_faint'))
-              .enabled(!this.model.loading).onClick(() => { void this.model.refresh(); })
-          }.id('rewards-error').width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: 12 })
+          ReadFailureCard({ message: this.model.error, nodeId: 'rewards-error', messageId: 'rewards-error-message',
+            retryId: 'rewards-retry', retryable: !this.model.loading, retry: () => { void this.model.refresh(); } })
         }
         if (this.categoryRewards(category).length > 0) {
           GridRow({ columns: 2, gutter: 12 }) {

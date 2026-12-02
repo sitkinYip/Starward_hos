@@ -1,5 +1,17 @@
 {
   "color": [
+    { "name": "widget_glass_top", "value": "#FCFDFE" },
+    { "name": "widget_glass_bottom", "value": "#F3F6FB" },
+    { "name": "widget_edge", "value": "#302F6BDB" },
+    { "name": "widget_reward_top", "value": "#FEFBF4" },
+    { "name": "widget_reward_bottom", "value": "#FAF6EA" },
+    { "name": "widget_reward_edge", "value": "#5EB5832A" },
+    { "name": "widget_gold_text", "value": "#925F14" },
+    { "name": "widget_on_gold", "value": "#FFFFFF" },
+    { "name": "widget_level_fill", "value": "#916620" },
+    { "name": "widget_crest_surface", "value": "#0E172D" },
+    { "name": "widget_crest_star", "value": "#B5D0FF" },
+    { "name": "widget_orbit_star", "value": "#2F6BDB" },
     {
       "name": "start_window_background",
       "value": "#F3F6FB"

@@ -1,6 +1,6 @@
 import { GameRepository } from '../business/GameRepository';
 import { GameReward } from '../business/GameReward';
-import { GameFailure } from '../business/models';
+import { GameFailure, isTransientReadFailure } from '../business/models';
 import { ReadCancellation } from '../business/ReadCancellation';
 
 const POLL_MS: number = 5000;
@@ -23,10 +23,13 @@ export class RewardsViewModel {
   private timer: number = -1;
   private readonly repository: GameRepository;
   private readonly rejectSession: (error: Object) => void;
+  private readonly summaryChanged: (rewards: GameReward[] | null) => void;
 
-  constructor(repository: GameRepository, rejectSession: (error: Object) => void) {
+  constructor(repository: GameRepository, rejectSession: (error: Object) => void,
+    summaryChanged: (rewards: GameReward[] | null) => void = () => {}) {
     this.repository = repository;
     this.rejectSession = rejectSession;
+    this.summaryChanged = summaryChanged;
   }
 
   bindOwner(owner: string): void {
@@ -162,6 +165,7 @@ export class RewardsViewModel {
     this.loaded = true;
     this.error = '';
     this.resolveSyncFailure();
+    this.summaryChanged(rewards);
   }
 
   private acceptError(error: Object): void {
@@ -175,7 +179,8 @@ export class RewardsViewModel {
       if (error.status === 403 || error.status === 404 || error.status === 410 ||
         error.code === 'REWARDS_SCOPE_MISMATCH') {
         this.clear();
-      } else if (this.loaded && this.transientFailure(error)) {
+        this.summaryChanged(null);
+      } else if (this.loaded && isTransientReadFailure(error)) {
         this.error = '';
         if (!this.syncFailed) {
           this.syncFailed = true;
@@ -186,11 +191,5 @@ export class RewardsViewModel {
     }
     this.resolveSyncFailure();
     this.error = error instanceof Error && error.message.length > 0 ? error.message : '暂时无法打开收藏。';
-  }
-
-  private transientFailure(error: GameFailure): boolean {
-    if (error.code === 'CONTRACT_ERROR') { return false; }
-    return error.code === 'NETWORK_ERROR' || error.code === 'TIMEOUT' || error.status === 408 ||
-      error.status === 429 || (error.status >= 500 && error.status < 600);
   }
 }

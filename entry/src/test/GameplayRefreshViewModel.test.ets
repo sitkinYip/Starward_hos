@@ -99,6 +99,32 @@ export default function gameplayRefreshViewModelTests(): void {
       expect(vm.syncEpisode).assertEqual(0);
     });
 
+    it('dismissingSyncNoticeKeepsTheSameOutageClosedUntilReadRecovery', 0, async () => {
+      const repository: RefreshRepository = new RefreshRepository();
+      const vm: GameplayViewModel = new GameplayViewModel(repository);
+      vm.bindOwner('playeralice');
+      await open(vm, repository);
+      const first: Promise<void> = vm.refresh();
+      repository.reads[1].fail(new GameFailure('NETWORK_ERROR', '连接中断'));
+      await first;
+      const episode: number = vm.syncEpisode;
+      expect(episode > 0).assertTrue();
+      vm.dismissSyncNotice();
+      const second: Promise<void> = vm.refresh();
+      repository.reads[2].fail(new GameFailure('TLS_ERROR', '证书校验失败'));
+      await second;
+      expect(vm.syncEpisode).assertEqual(episode);
+      expect(vm.dismissedSyncEpisode).assertEqual(episode);
+      expect(vm.canRefresh()).assertTrue();
+      const recovery: Promise<void> = vm.refresh();
+      repository.reads[3].succeed(snapshot());
+      await recovery;
+      expect(vm.syncEpisode).assertEqual(0);
+      vm.setPlayerSyncFailed(true);
+      expect(vm.syncEpisode > episode).assertTrue();
+      vm.leave();
+    });
+
     it('pullSupersedesAnInFlightPollAndIgnoresItsLateFatalResponse', 0, async () => {
       const repository: RefreshRepository = new RefreshRepository();
       let authenticationFailures: number = 0;
@@ -177,6 +203,7 @@ export default function gameplayRefreshViewModelTests(): void {
 
     it('temporaryReadFailureKeepsTrustedFactsAndAllowsAnExplicitGetRetry', 0, async () => {
       const failures: GameFailure[] = [new GameFailure('NETWORK_ERROR', '断网'), new GameFailure('TIMEOUT', '超时'),
+        new GameFailure('TLS_ERROR', '证书校验失败'),
         new GameFailure('REQUEST_TIMEOUT', '稍后再试', 408), new GameFailure('RATE_LIMITED', '稍后再试', 429),
         new GameFailure('UNAVAILABLE', '稍后再试', 503)];
       for (let i: number = 0; i < failures.length; i++) {
@@ -192,7 +219,8 @@ export default function gameplayRefreshViewModelTests(): void {
         expect(vm.snapshot === before).assertTrue();
         expect(vm.draftAnswer).assertEqual(' 未提交原文 ');
         expect(vm.error).assertEqual('');
-        expect(vm.refreshError).assertEqual(failures[i].message);
+        expect(vm.refreshError).assertEqual(failures[i].code === 'TLS_ERROR' ?
+          '安全连接失败，请稍后重试。' : failures[i].message);
         expect(vm.canRefresh()).assertTrue();
         expect(repository.reads.length).assertEqual(2);
         const retry: Promise<void> = vm.refresh();

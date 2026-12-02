@@ -77,6 +77,39 @@ async function turn(delay: number = 0): Promise<void> {
 
 export default function progressWatchesTests(): void {
   describe('ProgressWatches', () => {
+    it('keepsAuthorizedDetailWhenRefreshingFailsButClearsRevokedDetail', 0, async () => {
+      const repo = new ProgressRepository();
+      const model = new ProgressWatchViewModel(repo, () => {});
+      model.bindOwner('watcher');
+      model.openPage(true);
+      try {
+        await turn();
+        model.choose('correct', true);
+        repo.detailFailure = new GameFailure('TLS_ERROR', '安全连接暂时不可用');
+        expect(await model.refresh()).assertEqual('安全连接暂时不可用');
+        expect(model.readError).assertEqual('');
+        expect(model.detail?.watch.id).assertEqual(WATCH_ID);
+        expect(model.hasUnsavedSelection()).assertTrue();
+
+        repo.current = snapshot(WATCH_ID, '2099-01-02T00:00:00.000Z');
+        expect(await model.refresh()).assertEqual('');
+        expect(model.detail).assertNull();
+        expect(model.hasUnsavedSelection()).assertFalse();
+        expect(model.readError).assertEqual('安全连接暂时不可用');
+
+        repo.detailFailure = null;
+        await model.refresh();
+        expect(model.detail?.watch.id).assertEqual(WATCH_ID);
+        repo.detailFailure = new GameFailure('FORBIDDEN', '场次授权失效', 403);
+        expect(await model.refresh()).assertEqual('');
+        expect(model.detail).assertNull();
+        expect(model.hasUnsavedSelection()).assertFalse();
+        expect(model.readError).assertEqual('场次授权失效');
+      } finally {
+        model.closePage();
+      }
+    });
+
     it('keepsSettingsAvailableWhenOptionalProgressAccessFails', 0, async () => {
       const repo: ProgressRepository = new ProgressRepository();
       const rejected: Object[] = [];

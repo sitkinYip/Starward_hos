@@ -1,0 +1,86 @@
+{
+  "testedOnUsb": true,
+  "initialFailureTabs": 3,
+  "recoveredTabs": 3,
+  "retainedDataToastTabs": 3,
+  "tabs": {
+    "journey": {
+      "initialCardCount": 1,
+      "initialCardBoundsPx": [
+        84,
+        610,
+        1176,
+        979
+      ],
+      "retryButtonBoundsPx": [
+        139,
+        781,
+        398,
+        924
+      ],
+      "recoveredRows": 1,
+      "staleRetainedRows": 1,
+      "staleToastCount": 1,
+      "staleToastCloseBoundsPx": [
+        1078,
+        2096,
+        1182,
+        2200
+      ]
+    },
+    "stars": {
+      "initialCardCount": 1,
+      "initialCardBoundsPx": [
+        84,
+        609,
+        1176,
+        978
+      ],
+      "retryButtonBoundsPx": [
+        139,
+        780,
+        398,
+        923
+      ],
+      "recoveredRows": 1,
+      "staleRetainedRows": 1,
+      "staleToastCount": 1,
+      "staleToastCloseBoundsPx": [
+        1078,
+        2096,
+        1182,
+        2200
+      ]
+    },
+    "clues": {
+      "initialCardCount": 1,
+      "initialCardBoundsPx": [
+        84,
+        609,
+        1176,
+        978
+      ],
+      "retryButtonBoundsPx": [
+        139,
+        780,
+        398,
+        923
+      ],
+      "recoveredRows": 2,
+      "staleRetainedRows": 2,
+      "staleToastCount": 1,
+      "staleToastCloseBoundsPx": [
+        1078,
+        2096,
+        1182,
+        2200
+      ]
+    }
+  },
+  "fixedPreview": {
+    "active": "updated fixed preview",
+    "fixedAccountVerified": true,
+    "screen": "来信 > 场次线索",
+    "visibleRows": 2
+  }
+}

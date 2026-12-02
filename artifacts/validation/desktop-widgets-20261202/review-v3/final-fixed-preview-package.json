@@ -1,0 +1,26 @@
+{
+  "bundle": "com.sitkin.starward.preview",
+  "versionCode": 1,
+  "versionName": "0.1.0",
+  "debug": true,
+  "sourceMatchesWorkspace": true,
+  "isolatedCaVerified": true,
+  "dimensions": [
+    "2*2",
+    "2*4"
+  ],
+  "autoColor": true,
+  "formNames": [
+    "companion",
+    "journey",
+    "passport"
+  ],
+  "bytecode": {
+    "ets/modules.abc": "1ab4b821e3937e0c4697811d98f41f7c98ba821db3479e1bd7006749f3886047",
+    "ets/widgets.abc": "c4be39048f874f780c4bed520b3116610a1f052bfd07aa775e2e37cd55e30f4d"
+  },
+  "signedHapSha256": "a32a3c7b5d169a1de2eac7178fa603724b5a1c589c65856eee8ee32063e60d7a",
+  "sourceChangesSinceIsolatedRun": [
+    "widget/PassportWidget.ets"
+  ]
+}

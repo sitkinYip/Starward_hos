@@ -16,6 +16,7 @@
 import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
+import { formInfo } from '@kit.FormKit';
 import { AppLifecycle } from '../platform/AppLifecycle';
 import { AppEnvironment } from '../platform/AppEnvironment';
 import { AppTheme } from '../platform/AppTheme';
@@ -71,6 +72,8 @@ export default class EntryAbility extends UIAbility {
 
   private receiveLaunchRoute(want: Want): void {
     if (AppEnvironment.pushEnabled && LaunchRoutes.receivePush(want.action || '', want.parameters)) { return; }
+    if (LaunchRoutes.receiveWidget(want.parameters?.[formInfo.FormParam.IDENTITY_KEY],
+      want.parameters?.['params'])) { return; }
     LaunchRoutes.receive(want.uri || '');
   }
 

@@ -33,6 +33,7 @@ export interface GameRepository {
   readNotifications?(ids: string[]): Promise<Map<string, string>>;
   answerAssignment(id: string, sessionLevelId: string, rawAnswer: string, requestId: string): Promise<GameplayAnswerResult>;
   suspendSession?(): void;
+  observeSessionLoss?(listener: () => void): void;
   attachPush?(device: PushDevice): void;
   syncPush?(force: boolean): Promise<PushStatus>;
   matchesPushProfile?(profileId: string): Promise<boolean>;

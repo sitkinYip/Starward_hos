@@ -170,16 +170,36 @@ export default function starLettersViewModelTests(): void {
       await model.refresh('star_letters');
       await model.refresh('session_clues');
       repository.failures.set('star_letters:', new GameFailure('UNAVAILABLE', '服务暂不可用。', 503));
-      await model.refresh('star_letters');
+      expect(await model.refresh('star_letters')).assertEqual('服务暂不可用。');
       expect(model.canOpen('first', 'one')).assertTrue();
-      expect(model.letters.error).assertEqual('服务暂不可用。');
+      expect(model.letters.error).assertEqual('');
       repository.failures.set('star_letters:', new GameFailure('FORBIDDEN', '无法查看。', 403));
-      await model.refresh('star_letters');
+      expect(await model.refresh('star_letters')).assertEqual('');
       expect(model.letters.entries.length).assertEqual(0);
       expect(model.letters.ready).assertFalse();
       expect(model.letters.error).assertEqual('无法查看。');
       expect(model.clues.error).assertEqual('');
       expect(model.clues.entries.length).assertEqual(1);
+    });
+
+    it('reportsTheFirstFailureInlineAndPreservesAConfirmedEmptyListOnTransientRefresh', 0, async () => {
+      const repository: ArchiveRepository = new ArchiveRepository();
+      const timeout: GameFailure = new GameFailure('TIMEOUT', '连接超时，请重试。');
+      const model: StarLettersViewModel = new StarLettersViewModel(repository, () => {});
+      model.bindOwner('owner');
+      repository.failures.set('session_clues:', timeout);
+      expect(await model.refresh('session_clues')).assertEqual('');
+      expect(model.clues.ready).assertFalse();
+      expect(model.clues.error).assertEqual('连接超时，请重试。');
+      repository.failures.clear();
+      expect(await model.refresh('session_clues')).assertEqual('');
+      expect(model.clues.ready).assertTrue();
+      expect(model.clues.error).assertEqual('');
+      repository.failures.set('session_clues:', timeout);
+      expect(await model.refresh('session_clues')).assertEqual('连接超时，请重试。');
+      expect(model.clues.ready).assertTrue();
+      expect(model.clues.entries.length).assertEqual(0);
+      expect(model.clues.error).assertEqual('');
     });
 
     it('opensAnExactClueAndRemovesEntriesWhenTheGrantChangesOrDisappears', 0, async () => {
@@ -198,6 +218,7 @@ export default function starLettersViewModelTests(): void {
       repository.detail = null;
       expect(await model.openCombination(removed.item)).assertNull();
       expect(model.clues.entries.length).assertEqual(0);
+      expect(model.clues.ready).assertFalse();
       expect(model.combinationOpenError).assertEqual('场次线索暂不可查看。');
       expect(repository.detailRequests.join(',')).assertEqual('session,session,other');
       expect(repository.archiveRequests.join(',')).assertEqual('session_clues:');
@@ -216,7 +237,7 @@ export default function starLettersViewModelTests(): void {
       const reading: Promise<GameplayClue | null> = model.openCombination(privateClue.item);
       const page: DeferredResult<MailboxArchivePage> = new DeferredResult<MailboxArchivePage>();
       repository.deferredPage = page;
-      const loading: Promise<void> = model.refresh('star_letters');
+      const loading: Promise<string> = model.refresh('star_letters');
       model.bindOwner('new');
       expect(repository.detailCancellation?.cancelled).assertTrue();
       expect(repository.pageCancellation?.cancelled).assertTrue();
@@ -224,7 +245,7 @@ export default function starLettersViewModelTests(): void {
       page.resolve(repository.letters);
       detail.resolve(privateClue);
       expect(await reading).assertNull();
-      await loading;
+      expect(await loading).assertEqual('');
       expect(model.clues.entries.length).assertEqual(0);
       expect(model.letters.entries.length).assertEqual(0);
       expect(model.letters.loading).assertFalse();

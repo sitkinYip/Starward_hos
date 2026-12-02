@@ -32,7 +32,10 @@ import { HostedPrivacy, HostedPrivacyRequestResult, HostedPrivacyState } from '.
 import { AppTheme, ThemePreference, ThemeSelection } from '../platform/AppTheme';
 import { AnswerHapticsPreference } from '../platform/AnswerHapticsPreference';
 import { openSystemHapticsSettings } from '../platform/AnswerHaptics';
-import { LaunchRoutes, PushRoute } from '../platform/LaunchRoutes';
+import { LaunchRoutes, PushRoute, WidgetRoute } from '../platform/LaunchRoutes';
+import { WidgetForms } from '../platform/WidgetForms';
+import { WidgetStore } from '../platform/WidgetStore';
+import { WidgetSnapshot } from '../business/WidgetSnapshot';
 import { HarmonyPushDevice } from '../platform/HarmonyPush';
 import { PushOnboardingViewModel } from '../features/PushOnboardingViewModel';
 import { PushAction, PushPermissionFlow } from '../features/PushPermissionFlow';
@@ -40,7 +43,7 @@ import { createPushPermissionFlow } from '../features/createPushPermissionFlow';
 import { PushOnboardingPreference } from '../platform/PushOnboardingPreference';
 import { StarwardPushOnboarding } from '../features/StarwardPushOnboarding';
 import { LabeledInput } from '../ui/LabeledInput';
-import { ErrorNotice, InlineError } from '../ui/ErrorMessages';
+import { ErrorNotice, InlineError, ReadFailureCard } from '../ui/ErrorMessages';
 import { PrimaryAction } from '../ui/PrimaryAction';
 import { StarwardStarRingEmblem } from '../ui/StarwardStarRingEmblem';
 import { StarwardAssignmentRequest } from '../ui/StarwardAssignmentRequest';
@@ -233,6 +236,7 @@ struct Index {
   private privacyRevocationHandled: boolean = false;
   private unsubscribePrivacy: (() => void) | null = null;
   private readonly displayFont: string = 'sans-serif';
+  private widgetRouteInFlight: WidgetRoute | null = null;
   private lifecycle: (foreground: boolean) => void = (foreground: boolean) => {
     this.foreground = foreground;
     if (foreground && AppEnvironment.hostedPrivacy) { this.checkHostedPrivacy(); }
@@ -244,6 +248,7 @@ struct Index {
         this.dispatchPendingRoute();
         this.syncPushOnArrival();
         this.vm.refresh();
+        this.vm.refreshCompanionWidget();
         const destinations: string[] = this.paths.getAllPathName();
         if (destinations[destinations.length - 1] === 'assignment' && this.selectedId.length > 0 &&
           !this.vm.play.visible) {
@@ -280,6 +285,11 @@ struct Index {
       void this.dispatchPushRoute(push);
       return;
     }
+    const widget: WidgetRoute | null = LaunchRoutes.nextWidget();
+    if (widget !== null) {
+      if (widget !== this.widgetRouteInFlight) { void this.dispatchWidgetRoute(widget); }
+      return;
+    }
     const id: string = LaunchRoutes.take();
     if (id.length === 0) {
       return;
@@ -287,6 +297,50 @@ struct Index {
     this.vm.narrative.close();
     this.paths.clear(!this.motion.reduced);
     this.openAssignment(id);
+  }
+
+  private async dispatchWidgetRoute(route: WidgetRoute): Promise<void> {
+    this.widgetRouteInFlight = route;
+    const owner: string = this.vm.pushSyncOwner();
+    try {
+      if (!await this.vm.confirmWidgetRoute(route) || !this.privacyAllowed || !this.foreground ||
+        this.vm.pushSyncOwner() !== owner || !LaunchRoutes.consumeWidget(route)) { return; }
+      switch (route.kind) {
+        case 'assignment':
+          this.vm.narrative.close();
+          this.paths.clear(!this.motion.reduced);
+          void this.openAssignment(route.target);
+          break;
+        case 'progress':
+          if (this.topDestination() !== 'progress-watches') { this.goMain(3); }
+          this.openProgressWatches(route.target);
+          break;
+        case 'passport':
+          this.goMain(3);
+          break;
+        case 'inbox':
+          this.selectMailboxCategory(0);
+          this.goMain(2);
+          void this.vm.journey.refresh();
+          break;
+        case 'rewards':
+          this.goMain(1);
+          void this.vm.rewards.refresh();
+          break;
+        default:
+          this.history = false;
+          this.goMain(0);
+          break;
+      }
+    } catch (error) {
+      if (this.privacyAllowed && this.foreground && this.vm.pushSyncOwner() === owner &&
+        LaunchRoutes.consumeWidget(route)) {
+        const message: string = error instanceof GameFailure ? error.message : '暂时无法打开卡片内容，请稍后重试。';
+        StarwardFeedback.toast(this.getUIContext(), message);
+      }
+    } finally {
+      if (this.widgetRouteInFlight === route) { this.widgetRouteInFlight = null; }
+    }
   }
 
   private async dispatchPushRoute(route: PushRoute): Promise<void> {
@@ -362,12 +416,12 @@ struct Index {
     return false;
   }
 
-  private suspendPrivateSession(): void {
+  private suspendPrivateSession(privacySuspended: boolean = true): void {
     this.privacyAllowed = false;
     this.pushFlow?.reset();
     // An explicit signout already owns durable deletion; never start restoration behind it.
     this.privacyRestorePending = this.vm.gate !== 'signout' && this.vm.gate !== 'signout-error';
-    this.vm.suspendSession();
+    this.vm.suspendSession(privacySuspended);
     this.clearAccountContext();
   }
 
@@ -412,6 +466,11 @@ struct Index {
     if (context !== undefined) {
       this.answerHapticsEnabled = AnswerHapticsPreference.load(context);
       this.vm.lobbyUnread.attach(new LobbyUnreadPreference(context));
+      const store: WidgetStore = new WidgetStore(context.getApplicationContext().filesDir);
+      const forms: WidgetForms = new WidgetForms(store);
+      this.vm.attachWidgets((id: string) => store.owner(id),
+        (snapshot: WidgetSnapshot | null, avatarData?: ArrayBuffer | null) => forms.publish(snapshot, avatarData));
+      void forms.reconcile().catch(() => {});
     }
     this.getUIContext().setKeyboardAvoidMode(PageKeyboardAvoidMode.RESIZE);
     this.motion.start();
@@ -463,7 +522,8 @@ struct Index {
     this.privacyError = '';
     this.unsubscribePrivacy?.();
     this.unsubscribePrivacy = null;
-    if (AppEnvironment.hostedPrivacy && this.privacyAllowed) { this.suspendPrivateSession(); }
+    this.vm.detachWidgets();
+    if (AppEnvironment.hostedPrivacy && this.privacyAllowed) { this.suspendPrivateSession(false); }
     this.paths.setInterception({});
     this.vm.setHomeFeedActive(false);
     this.vm.setLobbyPolling(false);
@@ -600,6 +660,7 @@ struct Index {
     this.clearJourneyToast();
     this.clearPasswords();
     if (this.vm.gate !== 'home') {
+      if (this.vm.gate === 'signout' || this.vm.gate === 'signout-error') { LaunchRoutes.clear(); }
       this.pushFlow?.reset();
       this.atmosphere.release();
       this.paths.clear(false);
@@ -1339,7 +1400,7 @@ struct Index {
         if (this.vm.listBusy && !this.vm.lobbyHasList) {
           StarwardJourneyLoading({ animated: history === this.history && this.lobbyVisible() && !this.motion.reduced })
         } else if (!this.vm.lobbyHasList) {
-          ErrorNotice({ message: this.vm.listError, retryable: !this.vm.listBusy, retry: () => this.vm.refresh() })
+          ReadFailureCard({ message: this.vm.listError, retry: () => { void this.vm.refresh(); } })
         }
         if (this.vm.lobbyHasList && this.visibleItems(history).length === 0) {
           this.emptyState(history)

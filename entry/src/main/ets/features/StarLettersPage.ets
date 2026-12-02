@@ -3,14 +3,14 @@ import { GameNotification } from '../business/GameNotification';
 import { GameplayClue } from '../business/GameplayModels';
 import { journeyNotificationPreview } from '../business/JourneyNotificationContent';
 import { SessionClueEntry, StarLetterEntry } from '../business/StarLetters';
-import { ErrorNotice } from '../ui/ErrorMessages';
+import { ErrorNotice, ReadFailureCard } from '../ui/ErrorMessages';
 import { StarwardErrorToast } from '../ui/StarwardErrorToast';
 import { StarwardJourneyNotificationDialog } from '../ui/StarwardJourneyNotificationDialog';
 import { starwardListReveal } from '../ui/StarwardMotion';
 import { StarwardPageHeading } from '../ui/StarwardPageHeading';
 import { StarwardRefresh } from '../ui/StarwardRefresh';
 import { StarwardCapsuleSegment, StarwardPaneTabs } from '../ui/StarwardTabs';
-import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/StarwardRadii';
+import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
 import { JourneyNotificationsViewModel } from './JourneyNotificationsViewModel';
 import { SessionClueArchiveDialog } from './SessionClueArchiveDialog';
 import { StarLettersViewModel } from './StarLettersViewModel';
@@ -42,25 +42,6 @@ struct StarLettersSkeleton {
           });
         }
       })
-  }
-}
-
-@ComponentV2
-struct JourneyNotificationFailure {
-  @Require @Param message: string;
-  @Require @Param nodeId: string;
-  @Param retryable: boolean = true;
-  @Event retry: () => void = () => {};
-
-  build() {
-    Column({ space: 12 }) {
-      Text(this.message).fontSize(14).lineHeight('23.8fp').fontColor($r('app.color.danger_strong')).width('100%')
-      Button('重新尝试', { type: ButtonType.Normal }).id(this.nodeId + '-retry').constraintSize({ minHeight: 40 })
-        .fontSize(13).padding({ left: 14, right: 14 }).borderRadius(STARWARD_RADIUS_ROUND).fontColor($r('app.color.text'))
-        .backgroundColor($r('app.color.surface')).enabled(this.retryable).onClick(() => this.retry())
-    }.id(this.nodeId).width('100%').alignItems(HorizontalAlign.Start).padding(16)
-      .backgroundColor($r('app.color.danger_surface'))
-      .border({ width: 1, color: $r('app.color.danger_border'), radius: STARWARD_RADIUS_CONTROL })
   }
 }
 
@@ -148,11 +129,20 @@ export struct StarLettersPage {
     this.refreshToast.dismiss();
   }
 
-  private async refreshArchive(): Promise<void> {
-    if (!this.active || this.category === 0 || this.combinationClue !== null ||
-      (this.category === 2 && this.model.openingClueId.length > 0)) { return; }
+  private async refreshMailbox(category: number): Promise<void> {
+    if (!this.active || this.category !== category || this.combinationClue !== null) { return; }
+    if (category === 0 && (this.journey.loading || this.journey.readingId.length > 0 || this.journey.clearingUnread)) {
+      return;
+    }
+    if (category === 1 && this.model.letters.loading) { return; }
+    if (category === 2 && (this.model.clues.loading || this.model.openingClueId.length > 0)) { return; }
     this.clearRefreshToast();
-    await this.model.refresh(this.category === 2 ? 'session_clues' : 'star_letters');
+    const revision: number = this.refreshRevision;
+    const message: string = category === 0 ? await this.journey.refresh() :
+      await this.model.refresh(category === 2 ? 'session_clues' : 'star_letters');
+    if (message.length > 0 && this.active && this.category === category && revision === this.refreshRevision) {
+      this.refreshToast.show(this.getUIContext(), message, this.bottomClearance);
+    }
   }
 
   private async loadMore(combinations: boolean): Promise<void> {
@@ -160,12 +150,16 @@ export struct StarLettersPage {
     await this.model.loadMore(combinations ? 'session_clues' : 'star_letters');
   }
 
+  private selectedCombinationIsListed(): boolean {
+    const id: string = this.combinationEntry?.id ?? '';
+    return this.model.clues.entries.some((item: SessionClueEntry) => item.id === id);
+  }
+
   private async retryCombination(): Promise<void> {
-    if (this.combinationEntry !== null && this.model.clues.entries.some((item: SessionClueEntry) =>
-      item.id === this.combinationEntry?.id)) {
+    if (this.combinationEntry !== null && this.selectedCombinationIsListed()) {
       await this.openCombination(this.combinationEntry);
     } else {
-      await this.refreshArchive();
+      await this.refreshMailbox(2);
     }
   }
 
@@ -268,7 +262,8 @@ export struct StarLettersPage {
     if ((combinations ? this.model.clues.pageError : this.model.letters.pageError).length > 0) {
       Column() {
         ErrorNotice({ message: combinations ? this.model.clues.pageError : this.model.letters.pageError,
-          retryable: this.active && this.category === (combinations ? 2 : 1),
+          retryable: this.active && this.category === (combinations ? 2 : 1) &&
+            !(combinations ? this.model.clues.loading || this.model.openingClueId.length > 0 : this.model.letters.loading),
           retry: () => { void this.loadMore(combinations); } })
       }.id(combinations ? 'session-clues-page-error' : 'star-letters-page-error').width('100%')
     } else if ((combinations ? this.model.clues.nextCursor : this.model.letters.nextCursor) !== null &&
@@ -298,12 +293,10 @@ export struct StarLettersPage {
           this.loading(false)
         }
         if (this.model.letters.error.length > 0) {
-          Column() {
-            ErrorNotice({ message: this.model.letters.error, retryable: !this.model.letters.loading,
-              retry: () => { void this.refreshArchive(); } })
-          }.id('star-letters-error').width('100%')
-        }
-        if (this.model.letters.entries.length > 0) {
+          ReadFailureCard({ message: this.model.letters.error, nodeId: 'star-letters-error',
+            retryable: this.active && this.category === 1 && !this.model.letters.loading,
+            retry: () => { void this.refreshMailbox(1); } })
+        } else if (this.model.letters.entries.length > 0) {
           Column({ space: 12 }) {
             ForEach(this.model.letters.entries, (entry: StarLetterEntry, index: number) => {
               StarwardMailboxRow({ nodeId: `star-letter-${entry.id}`, sentAt: entry.sentAt,
@@ -315,7 +308,7 @@ export struct StarLettersPage {
                 } })
             }, (entry: StarLetterEntry) => JSON.stringify(entry))
           }.width('100%')
-        } else if (this.model.letters.ready && this.model.letters.error.length === 0) {
+        } else if (this.model.letters.ready) {
           this.empty(false)
         }
         this.archiveContinuation(false)
@@ -351,10 +344,10 @@ export struct StarLettersPage {
   @Builder
   private journeyScroll() {
     List({ space: 12, scroller: this.journeyScroller }) {
-      if (this.journey.loading && this.journey.entries.length === 0) {
+      if (!this.journey.ready && this.journey.error.length === 0) {
         ListItem() {
           Column({ space: 16 }) {
-            if (this.active && !this.reducedMotion) {
+            if (this.active && this.category === 0 && !this.reducedMotion) {
               StarLettersSkeleton({ animated: true })
               StarLettersSkeleton({ animated: true })
             } else {
@@ -366,8 +359,10 @@ export struct StarLettersPage {
       }
       if (this.journey.error.length > 0) {
         ListItem() {
-          JourneyNotificationFailure({ message: this.journey.error, nodeId: 'journey-notifications-error',
-            retryable: !this.journey.loading, retry: () => { void this.journey.refresh(); } })
+          ReadFailureCard({ message: this.journey.error, nodeId: 'journey-notifications-error',
+            retryId: 'journey-notifications-error-retry', retryable: this.active && this.category === 0 &&
+              !this.journey.loading && this.journey.readingId.length === 0 && !this.journey.clearingUnread,
+            retry: () => { void this.refreshMailbox(0); } })
         }
       }
       ForEach(this.journey.entries, (note: GameNotification, index: number) => {
@@ -385,13 +380,15 @@ export struct StarLettersPage {
             edgeEffect: SwipeEdgeEffect.None })
         if (this.journey.readErrorId === note.id && this.journey.activeNotificationId !== note.id) {
           ListItem() {
-            JourneyNotificationFailure({ message: this.journey.readErrorMessage, nodeId: `journey-notification-error-${note.id}`,
-              retryable: this.journey.readingId.length === 0 && !this.journey.clearingUnread,
-              retry: () => { void this.journey.markRead(note.id); } })
+            Column() {
+              ErrorNotice({ message: this.journey.readErrorMessage, retryable: this.active && this.category === 0 &&
+                this.journey.readingId.length === 0 && !this.journey.clearingUnread,
+                retry: () => { if (this.active && this.category === 0) { void this.journey.markRead(note.id); } } })
+            }.id(`journey-notification-error-${note.id}`).width('100%')
           }
         }
       }, (note: GameNotification) => JSON.stringify(note))
-      if (!this.journey.loading && this.journey.error.length === 0 && this.journey.entries.length === 0) {
+      if (this.journey.ready && this.journey.error.length === 0 && this.journey.entries.length === 0) {
         ListItem() { this.journeyEmpty() }
       }
       ListItem() { Column() {}.height(this.bottomClearance) }
@@ -401,14 +398,24 @@ export struct StarLettersPage {
 
   @Builder
   private journeyPane() {
-    StarwardRefresh({ refreshEnabled: this.active && this.category === 0 && !this.journey.loading,
-      request: async () => { await this.journey.refresh(); }, content: () => { this.journeyScroll() } })
+    StarwardRefresh({ refreshEnabled: this.active && this.category === 0 && !this.journey.loading &&
+      this.journey.readingId.length === 0 && !this.journey.clearingUnread,
+      request: () => this.refreshMailbox(0), content: () => { this.journeyScroll() } })
   }
 
   @Builder
   private archivePane() {
     StarwardRefresh({ refreshEnabled: this.active && this.category === 1 && !this.model.letters.loading,
-      request: async () => { await this.refreshArchive(); }, content: () => { this.scrollContent() } })
+      request: () => this.refreshMailbox(1), content: () => { this.scrollContent() } })
+  }
+
+  @Builder
+  private combinationOpenFailure() {
+    Column() {
+      ErrorNotice({ message: this.model.combinationOpenError, retryable: this.active && this.category === 2 &&
+        !this.model.clues.loading && this.model.openingClueId.length === 0,
+        retry: () => { void this.retryCombination(); } })
+    }.id('session-clues-open-error').width('100%')
   }
 
   @Builder
@@ -419,26 +426,28 @@ export struct StarLettersPage {
           this.loading(true)
         }
         if (this.model.clues.error.length > 0) {
-          Column() {
-            ErrorNotice({ message: this.model.clues.error, retryable: !this.model.clues.loading,
-              retry: () => { void this.refreshArchive(); } })
-          }.id('session-clues-error').width('100%')
+          ReadFailureCard({ message: this.model.clues.error, nodeId: 'session-clues-error',
+            retryable: this.active && this.category === 2 && !this.model.clues.loading,
+            retry: () => { void this.refreshMailbox(2); } })
         }
-        if (this.combinationEntry !== null && this.model.combinationOpenError.length > 0) {
-          Column() {
-            ErrorNotice({ message: this.model.combinationOpenError, retryable: !this.model.clues.loading,
-              retry: () => { void this.retryCombination(); } })
-          }.id('session-clues-open-error').width('100%')
+        if (this.combinationEntry !== null && this.model.combinationOpenError.length > 0 &&
+          !this.selectedCombinationIsListed()) {
+          this.combinationOpenFailure()
         }
         if (this.model.clues.entries.length > 0) {
           Column({ space: 12 }) {
             ForEach(this.model.clues.entries, (entry: SessionClueEntry, index: number) => {
-              StarwardMailboxRow({ nodeId: `session-clue-${entry.assignmentId}`, sentAt: entry.unlockedAt,
-                title: entry.sessionTitle, source: entry.title, icon: $r('app.media.icon_star_four'),
-                opening: this.active && this.category === 2 && this.combinationClue === null &&
-                  this.model.openingClueId === entry.id,
-                motionEnabled: this.active && this.category === 2 && !this.reducedMotion,
-                revealDelay: Math.min(120, index * 70), open: () => { void this.openCombination(entry); } })
+              Column({ space: 4 }) {
+                StarwardMailboxRow({ nodeId: `session-clue-${entry.assignmentId}`, sentAt: entry.unlockedAt,
+                  title: entry.sessionTitle, source: entry.title, icon: $r('app.media.icon_star_four'),
+                  opening: this.active && this.category === 2 && this.combinationClue === null &&
+                    this.model.openingClueId === entry.id,
+                  motionEnabled: this.active && this.category === 2 && !this.reducedMotion,
+                  revealDelay: Math.min(120, index * 70), open: () => { void this.openCombination(entry); } })
+                if (this.combinationEntry?.id === entry.id && this.model.combinationOpenError.length > 0) {
+                  this.combinationOpenFailure()
+                }
+              }.width('100%')
             }, (entry: SessionClueEntry) => JSON.stringify(entry))
           }.width('100%')
         } else if (this.model.clues.ready && this.model.clues.error.length === 0 &&
@@ -456,7 +465,7 @@ export struct StarLettersPage {
   private combinationPane() {
     StarwardRefresh({ refreshEnabled: this.active && this.category === 2 && !this.model.clues.loading &&
       this.model.openingClueId.length === 0 && this.combinationClue === null,
-      request: async () => { await this.refreshArchive(); }, content: () => { this.combinationContent() } })
+      request: () => this.refreshMailbox(2), content: () => { this.combinationContent() } })
   }
 
   build() {
