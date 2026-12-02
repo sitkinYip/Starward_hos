@@ -10,6 +10,10 @@ description: >-
 
 Available commands: `build`, `check`, `run`, `update`, `device`, `emulator`, `ui`, `skills`, `log`, `create`, `init`, `serve`, `docs`, `signature`, `auth`.
 
+Starward 项目使用连接的 USB 直板机验收。隔离验收从私有预览工程构建 `com.sitkin.starward.preview`，复用该包已有的调试签名。正式产物从 `com.sitkin.starward` 的发布配置独立构建。见 [真机预览与正式打包](../../../docs/toolchain-and-tools.md#真机预览与正式打包)。
+
+交给用户人工查看前，用当前源码恢复固定预览配置和 USB 映射，确认手机登录的是原固定账号 `starward_preview`，并停在要看的页面。
+
 **Sandbox Rule**: Commands tagged `[Outside sandbox]` must be run outside the sandbox.
 
 ## 1. Code → Build → Deploy → Run → Debug

@@ -1,7 +1,8 @@
 import { curves, SegmentButtonV2Items, UIUtils } from '@kit.ArkUI';
 import { GameNotification } from '../business/GameNotification';
+import { GameplayClue } from '../business/GameplayModels';
 import { journeyNotificationPreview } from '../business/JourneyNotificationContent';
-import { StarLetterEntry } from '../business/StarLetters';
+import { SessionClueEntry, StarLetterEntry } from '../business/StarLetters';
 import { ErrorNotice } from '../ui/ErrorMessages';
 import { StarwardErrorToast } from '../ui/StarwardErrorToast';
 import { StarwardJourneyNotificationDialog } from '../ui/StarwardJourneyNotificationDialog';
@@ -11,7 +12,8 @@ import { StarwardRefresh } from '../ui/StarwardRefresh';
 import { StarwardCapsuleSegment, StarwardPaneTabs } from '../ui/StarwardTabs';
 import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/StarwardRadii';
 import { JourneyNotificationsViewModel } from './JourneyNotificationsViewModel';
-import { StarLettersReadError, StarLettersViewModel } from './StarLettersViewModel';
+import { SessionClueArchiveDialog } from './SessionClueArchiveDialog';
+import { StarLettersViewModel } from './StarLettersViewModel';
 import { StarwardMailboxRow } from './StarwardMailboxRow';
 
 @ComponentV2
@@ -69,28 +71,61 @@ export struct StarLettersPage {
   @Require @Param playerId: string;
   @Require @Param displayFont: string;
   @Param bottomClearance: number = 112;
+  @Param combinationScopeActive: boolean = false;
+  @Param combinationPanelWidth: number = 0;
+  @Param combinationPanelHeight: number = 0;
   @Param reducedMotion: boolean = true;
   @Param active: boolean = true;
   @Param category: number = 0;
   @Event categoryChanged: (index: number) => void = () => {};
   @Event openLetter: (entry: StarLetterEntry) => void = () => {};
   @Event openInternalLink: (href: string) => boolean = () => false;
+  @Event combinationLinkHandoffChanged: (active: boolean) => void = () => {};
   @Local private revealed: boolean = false;
+  @Local private combinationClue: GameplayClue | null = null;
+  @Local private combinationEntry: SessionClueEntry | null = null;
   private readonly scroller: Scroller = new Scroller();
+  private readonly combinationScroller: Scroller = new Scroller();
   private readonly journeyScroller: ListScroller = new ListScroller();
   private readonly refreshToast: StarwardErrorToast = new StarwardErrorToast();
   private readonly sections: SegmentButtonV2Items = new SegmentButtonV2Items([
-    { text: '旅途来信', accessibilityText: '旅途来信' }, { text: '星海信笺', accessibilityText: '星海信笺' }
+    { text: '旅途来信', accessibilityText: '旅途来信' }, { text: '星海信笺', accessibilityText: '星海信笺' },
+    { text: '场次线索', accessibilityText: '场次线索' }
   ]);
   private refreshRevision: number = 0;
   private inboxReadingRevision: number = 0;
+  private combinationLinkHandoff: boolean = false;
 
   aboutToAppear(): void { this.updateUnreadTab(); }
 
-  aboutToDisappear(): void { this.clearRefreshToast(); this.inboxReadingRevision++; }
+  aboutToDisappear(): void {
+    this.clearRefreshToast();
+    this.inboxReadingRevision++;
+    this.clearCombinationPreview();
+  }
 
-  @Monitor('active', 'category', 'playerId')
-  refreshScopeChanged(): void { this.clearRefreshToast(); this.inboxReadingRevision++; }
+  @Monitor('active', 'category', 'playerId', 'combinationScopeActive')
+  refreshScopeChanged(changes: IMonitor): void {
+    this.clearRefreshToast();
+    this.inboxReadingRevision++;
+    if (!this.combinationScopeActive || this.category !== 2 || changes.dirty.includes('playerId') ||
+      (!this.active && !this.combinationLinkHandoff)) {
+      this.clearCombinationPreview();
+    }
+  }
+
+  private clearCombinationPreview(): void {
+    this.model.cancelOpenCombination();
+    this.combinationEntry = null;
+    this.combinationClue = null;
+    this.onCombinationLinkHandoff(false);
+  }
+
+  private onCombinationLinkHandoff(active: boolean): void {
+    if (active === this.combinationLinkHandoff) { return; }
+    this.combinationLinkHandoff = active;
+    this.combinationLinkHandoffChanged(active);
+  }
 
   @Monitor('journey.entries')
   private updateUnreadTab(): void {
@@ -100,7 +135,7 @@ export struct StarLettersPage {
   }
 
   private isFinale(entry: StarLetterEntry): boolean {
-    return entry.title === '旅途终章' && entry.sessionTitle.length > 0 && entry.description === entry.sessionTitle;
+    return entry.origin === 'finale' && entry.sessionTitle.length > 0;
   }
 
   private archiveSummary(entry: StarLetterEntry): string {
@@ -114,12 +149,46 @@ export struct StarLettersPage {
   }
 
   private async refreshArchive(): Promise<void> {
-    if (!this.active || this.category !== 1) { return; }
+    if (!this.active || this.category === 0 || this.combinationClue !== null ||
+      (this.category === 2 && this.model.openingClueId.length > 0)) { return; }
     this.clearRefreshToast();
+    await this.model.refresh(this.category === 2 ? 'session_clues' : 'star_letters');
+  }
+
+  private async loadMore(combinations: boolean): Promise<void> {
+    if (!this.active || this.category !== (combinations ? 2 : 1) || this.combinationClue !== null) { return; }
+    await this.model.loadMore(combinations ? 'session_clues' : 'star_letters');
+  }
+
+  private async retryCombination(): Promise<void> {
+    if (this.combinationEntry !== null && this.model.clues.entries.some((item: SessionClueEntry) =>
+      item.id === this.combinationEntry?.id)) {
+      await this.openCombination(this.combinationEntry);
+    } else {
+      await this.refreshArchive();
+    }
+  }
+
+  private async openCombination(entry: SessionClueEntry | null): Promise<void> {
+    if (entry === null || !this.active || this.category !== 2 || this.combinationClue !== null ||
+      this.model.openingClueId.length > 0 || this.model.clues.loading || this.combinationPanelWidth < 160 ||
+      this.combinationPanelHeight < 120) { return; }
     const revision: number = this.refreshRevision;
-    const message: string = await this.model.refresh();
-    if (message.length > 0 && revision === this.refreshRevision && this.active && this.category === 1) {
-      this.refreshToast.show(this.getUIContext(), message, this.bottomClearance);
+    this.combinationEntry = entry;
+    const clue: GameplayClue | null = await this.model.openCombination(entry);
+    if (this.active && this.category === 2 && revision === this.refreshRevision) {
+      this.combinationClue = clue;
+    }
+  }
+
+  private async revalidateCombinationAfterLink(): Promise<void> {
+    const entry: SessionClueEntry | null = this.combinationEntry;
+    const clue: GameplayClue | null = this.combinationClue;
+    if (!this.active || this.category !== 2 || entry === null || clue === null) { return; }
+    const authorized: GameplayClue | null = await this.model.openCombination(entry);
+    if (this.active && this.category === 2 && this.combinationEntry === entry && this.combinationClue === clue &&
+      (authorized === null || JSON.stringify(authorized) !== JSON.stringify(clue))) {
+      this.combinationClue = null;
     }
   }
 
@@ -158,12 +227,13 @@ export struct StarLettersPage {
 
   @Builder
   private heading() {
-    StarwardPageHeading({ title: '来信', nodeId: 'star-letters-heading', unreadCount: this.journey.unreadCount,
+    StarwardPageHeading({ title: '来信', nodeId: 'star-letters-heading',
+      unreadCount: this.category === 2 ? 0 : this.journey.unreadCount,
       clearingUnread: this.journey.clearingUnread, clearUnread: () => { void this.clearUnread(); } }).margin({ bottom: 16 })
   }
 
   @Builder
-  private loading() {
+  private loading(combinations: boolean) {
     Column({ space: 16 }) {
       if (this.active && !this.reducedMotion) {
         StarLettersSkeleton({ animated: true })
@@ -172,56 +242,83 @@ export struct StarLettersPage {
         StarLettersSkeleton()
         StarLettersSkeleton()
       }
-    }.id('star-letters-loading').width('100%').accessibilityText('正在收集旅途中的信笺…')
+    }.id(combinations ? 'session-clues-loading' : 'star-letters-loading').width('100%')
+      .accessibilityText(combinations ? '正在读取场次线索…' : '正在收集旅途中的信笺…')
   }
 
   @Builder
-  private empty() {
+  private empty(combinations: boolean) {
     Column({ space: 16 }) {
       Image($r('app.media.icon_compass_thin')).width(64).height(64)
         .objectFit(ImageFit.Contain).fillColor($r('app.color.accent_muted')).accessibilityLevel('no')
-      Text('还没有抵达的星海信笺').fontFamily(this.displayFont).fontSize(21).lineHeight('31.5fp')
+      Text(combinations ? '还没有可回看的场次线索' : '还没有抵达的星海信笺')
+        .fontFamily(this.displayFont).fontSize(21).lineHeight('31.5fp')
         .fontWeight(FontWeight.Medium).fontColor($r('app.color.strong')).textAlign(TextAlign.Center)
-      Text('在场次中获得的信件与祝福，会珍藏在这里。').fontSize(13).lineHeight('24.7fp')
+      Text(combinations ? '通关后，已解锁的本场线索会显示在这里。' : '在场次中获得的信件与祝福，会珍藏在这里。')
+        .fontSize(13).lineHeight('24.7fp')
         .fontColor($r('app.color.muted')).textAlign(TextAlign.Center)
-    }.id('star-letters-empty').width('100%').constraintSize({ minHeight: 280 })
+    }.id(combinations ? 'session-clues-empty' : 'star-letters-empty').width('100%').constraintSize({ minHeight: 280 })
       .padding({ top: 32, bottom: 32, left: 20, right: 20 }).justifyContent(FlexAlign.Center)
       .backgroundColor($r('app.color.glass_card_top'))
       .border({ width: 1, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.border') })
   }
 
   @Builder
+  private archiveContinuation(combinations: boolean) {
+    if ((combinations ? this.model.clues.pageError : this.model.letters.pageError).length > 0) {
+      Column() {
+        ErrorNotice({ message: combinations ? this.model.clues.pageError : this.model.letters.pageError,
+          retryable: this.active && this.category === (combinations ? 2 : 1),
+          retry: () => { void this.loadMore(combinations); } })
+      }.id(combinations ? 'session-clues-page-error' : 'star-letters-page-error').width('100%')
+    } else if ((combinations ? this.model.clues.nextCursor : this.model.letters.nextCursor) !== null &&
+      (combinations ? this.model.clues.error : this.model.letters.error).length === 0) {
+      Button((combinations ? this.model.clues.loadingMore : this.model.letters.loadingMore) ?
+        '正在加载…' : '加载更多', { type: ButtonType.Capsule })
+        .id(combinations ? 'session-clues-load-more' : 'star-letters-load-more')
+        .constraintSize({ minHeight: 44 }).width('100%').fontSize(14)
+        .fontColor($r('app.color.accent_text')).backgroundColor($r('app.color.accent_faint'))
+        .accessibilityText((combinations ? this.model.clues.loadingMore : this.model.letters.loadingMore) ?
+          '正在加载…' : combinations ? '加载更多场次线索' : '加载更多信笺')
+        .enabled(this.active && this.category === (combinations ? 2 : 1) &&
+          !(combinations ? this.model.clues.loading || this.model.openingClueId.length > 0 : this.model.letters.loading))
+        .onClick(() => { void this.loadMore(combinations); })
+    } else if ((combinations ? this.model.clues.reachedEnd : this.model.letters.reachedEnd) &&
+      (combinations ? this.model.clues.error : this.model.letters.error).length === 0) {
+      Text('没有更多了').id(combinations ? 'session-clues-end' : 'star-letters-end')
+        .width('100%').fontSize(13).fontColor($r('app.color.muted')).textAlign(TextAlign.Center).padding(10)
+    }
+  }
+
+  @Builder
   private scrollContent() {
     Scroll(this.scroller) {
       Column({ space: 10 }) {
-        if (this.model.loading && !this.model.archiveReady && this.model.entries.length === 0) {
-          this.loading()
+        if (this.model.letters.loading && !this.model.letters.ready) {
+          this.loading(false)
         }
-        if (this.model.error.length > 0) {
+        if (this.model.letters.error.length > 0) {
           Column() {
-            ErrorNotice({ message: this.model.error, retryable: !this.model.loading, topMargin: 0,
+            ErrorNotice({ message: this.model.letters.error, retryable: !this.model.letters.loading,
               retry: () => { void this.refreshArchive(); } })
           }.id('star-letters-error').width('100%')
         }
-        if (this.model.entries.length > 0) {
+        if (this.model.letters.entries.length > 0) {
           Column({ space: 12 }) {
-            ForEach(this.model.entries, (entry: StarLetterEntry, index: number) => {
+            ForEach(this.model.letters.entries, (entry: StarLetterEntry, index: number) => {
               StarwardMailboxRow({ nodeId: `star-letter-${entry.id}`, sentAt: entry.sentAt,
                 title: this.isFinale(entry) ? entry.sessionTitle : entry.title,
                 source: this.isFinale(entry) ? entry.title : entry.sessionTitle, summary: this.archiveSummary(entry),
                 icon: $r('app.media.icon_sparkle'), motionEnabled: this.active && !this.reducedMotion,
-                revealDelay: Math.min(120, index * 70), open: () => this.openLetter(entry) })
+                revealDelay: Math.min(120, index * 70), open: () => {
+                  if (this.active && this.category === 1) { this.openLetter(entry); }
+                } })
             }, (entry: StarLetterEntry) => JSON.stringify(entry))
           }.width('100%')
-        } else if (this.model.archiveReady && this.model.error.length === 0) {
-          this.empty()
+        } else if (this.model.letters.ready && this.model.letters.error.length === 0) {
+          this.empty(false)
         }
-        ForEach(this.model.detailErrors, (issue: StarLettersReadError) => {
-          Column() {
-            ErrorNotice({ message: issue.message, retryable: !this.model.loading, topMargin: 0,
-              retry: () => { void this.model.retryAssignment(issue.assignmentId); } })
-          }.id(`star-letters-detail-error-${issue.assignmentId}`).width('100%')
-        }, (issue: StarLettersReadError) => JSON.stringify(issue))
+        this.archiveContinuation(false)
       }.width('100%').padding({ top: 2, bottom: this.bottomClearance, left: 6, right: 6 })
     }.id('star-letters-scroll').width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
@@ -310,8 +407,56 @@ export struct StarLettersPage {
 
   @Builder
   private archivePane() {
-    StarwardRefresh({ refreshEnabled: this.active && this.category === 1 && !this.model.loading,
+    StarwardRefresh({ refreshEnabled: this.active && this.category === 1 && !this.model.letters.loading,
       request: async () => { await this.refreshArchive(); }, content: () => { this.scrollContent() } })
+  }
+
+  @Builder
+  private combinationContent() {
+    Scroll(this.combinationScroller) {
+      Column({ space: 10 }) {
+        if (this.model.clues.loading && !this.model.clues.ready) {
+          this.loading(true)
+        }
+        if (this.model.clues.error.length > 0) {
+          Column() {
+            ErrorNotice({ message: this.model.clues.error, retryable: !this.model.clues.loading,
+              retry: () => { void this.refreshArchive(); } })
+          }.id('session-clues-error').width('100%')
+        }
+        if (this.combinationEntry !== null && this.model.combinationOpenError.length > 0) {
+          Column() {
+            ErrorNotice({ message: this.model.combinationOpenError, retryable: !this.model.clues.loading,
+              retry: () => { void this.retryCombination(); } })
+          }.id('session-clues-open-error').width('100%')
+        }
+        if (this.model.clues.entries.length > 0) {
+          Column({ space: 12 }) {
+            ForEach(this.model.clues.entries, (entry: SessionClueEntry, index: number) => {
+              StarwardMailboxRow({ nodeId: `session-clue-${entry.assignmentId}`, sentAt: entry.unlockedAt,
+                title: entry.sessionTitle, source: entry.title, icon: $r('app.media.icon_star_four'),
+                opening: this.active && this.category === 2 && this.combinationClue === null &&
+                  this.model.openingClueId === entry.id,
+                motionEnabled: this.active && this.category === 2 && !this.reducedMotion,
+                revealDelay: Math.min(120, index * 70), open: () => { void this.openCombination(entry); } })
+            }, (entry: SessionClueEntry) => JSON.stringify(entry))
+          }.width('100%')
+        } else if (this.model.clues.ready && this.model.clues.error.length === 0 &&
+          this.model.combinationOpenError.length === 0) {
+          this.empty(true)
+        }
+        this.archiveContinuation(true)
+      }.width('100%').alignItems(HorizontalAlign.Start)
+        .padding({ top: 2, bottom: this.bottomClearance, left: 6, right: 6 })
+    }.id('session-clues-scroll').width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+  }
+
+  @Builder
+  private combinationPane() {
+    StarwardRefresh({ refreshEnabled: this.active && this.category === 2 && !this.model.clues.loading &&
+      this.model.openingClueId.length === 0 && this.combinationClue === null,
+      request: async () => { await this.refreshArchive(); }, content: () => { this.combinationContent() } })
   }
 
   build() {
@@ -321,7 +466,8 @@ export struct StarLettersPage {
         nodeId: 'mailbox-segment', selectionChanged: (index: number) => this.categoryChanged(index) }).margin({ bottom: 18 })
       StarwardPaneTabs({ selectedIndex: this.category, reducedMotion: this.reducedMotion, nodeId: 'mailbox-panes',
         selectionChanged: (index: number) => this.categoryChanged(index),
-        first: () => { this.journeyPane() }, second: () => { this.archivePane() }
+        first: () => { this.journeyPane() }, second: () => { this.archivePane() },
+        showThird: true, third: () => { this.combinationPane() }
       }).layoutWeight(1)
       StarwardJourneyNotificationDialog({ note: this.journey.current, playerId: this.playerId,
         active: this.active && this.category === 0,
@@ -332,6 +478,13 @@ export struct StarLettersPage {
           this.journey.current?.buttonText || '收下这封信', close: (id: string) => this.closeJourneyNote(id),
         acknowledge: (id: string) => { void this.acknowledgeJourneyNote(id); },
         openInternalLink: (href: string) => this.openInternalLink(href) })
+      SessionClueArchiveDialog({ clue: this.combinationClue,
+        ownerKey: `${this.playerId}:${this.combinationEntry?.id ?? ''}`, active: this.active && this.category === 2,
+        scopeActive: this.combinationScopeActive && this.category === 2,
+        panelWidth: this.combinationPanelWidth, maxHeight: this.combinationPanelHeight, reducedMotion: this.reducedMotion,
+        close: () => { this.combinationClue = null; },
+        linkHandoffChanged: (active: boolean) => this.onCombinationLinkHandoff(active),
+        revalidateAfterLink: () => { void this.revalidateCombinationAfterLink(); } })
     }.id('star-letters-page').width('100%').height('100%').padding({ left: 20, right: 20, top: 16 })
       .opacity(!this.active || this.reducedMotion || this.revealed ? 1 : 0)
       .translate({ y: !this.active || this.reducedMotion || this.revealed ? 0 : 14 })

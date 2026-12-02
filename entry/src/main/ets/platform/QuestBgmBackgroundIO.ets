@@ -3,25 +3,46 @@ import { avSession } from '@kit.AVSessionKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { image } from '@kit.ImageKit';
+import { media } from '@kit.MediaKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AppEnvironment } from './AppEnvironment';
+import { QuestBgmTrackMetadata, readQuestBgmTrack, releaseBgmArtwork } from './QuestBgmTrackMetadata';
+
+export type QuestBgmPlaybackState = 'playing' | 'paused' | 'buffering';
+
+export interface QuestBgmPlayback {
+  state: QuestBgmPlaybackState;
+  elapsedTime: number;
+  updateTime: number;
+  duration: number;
+}
+
+function nativePlaybackState(state: QuestBgmPlaybackState): avSession.PlaybackState {
+  switch (state) {
+    case 'playing': return avSession.PlaybackState.PLAYBACK_STATE_PLAY;
+    case 'paused': return avSession.PlaybackState.PLAYBACK_STATE_PAUSE;
+    case 'buffering': return avSession.PlaybackState.PLAYBACK_STATE_BUFFERING;
+  }
+}
 
 export interface QuestBgmBackgroundControls {
   play: () => void;
   pause: () => void;
   stop: () => void;
+  seek: (time: number) => void;
   interrupted: () => void;
 }
 
 export interface QuestBgmBackgroundSession {
   startTask(): Promise<number | undefined>;
   stopTask(taskId: number): Promise<void>;
-  setPlaying(playing: boolean): Promise<void>;
+  setPlayback(playback: QuestBgmPlayback): Promise<void>;
   destroy(): Promise<void>;
 }
 
 export interface QuestBgmBackgroundIO {
-  open(context: common.UIAbilityContext | undefined, controls: QuestBgmBackgroundControls,
+  open(context: common.UIAbilityContext | undefined, source: media.AVDataSrcDescriptor,
+    controls: QuestBgmBackgroundControls, isCurrent: () => boolean,
     cancelled: (taskId: number) => void): Promise<QuestBgmBackgroundSession | undefined>;
 }
 
@@ -29,10 +50,15 @@ export interface QuestBgmBackgroundIO {
 class NativeBgmBackgroundSession implements QuestBgmBackgroundSession {
   private readonly context: common.UIAbilityContext;
   private readonly controls: QuestBgmBackgroundControls;
+  private readonly isCurrent: () => boolean;
   private readonly cancelled: (taskId: number) => void;
   private session?: avSession.AVSession;
   private launch?: WantAgent;
   private artwork?: image.PixelMap;
+  private track?: QuestBgmTrackMetadata;
+  private duration: number = 0;
+  private seekRegistered: boolean = false;
+  private metadataWrites: Promise<void> = Promise.resolve();
   private taskId?: number;
   private startingTask: boolean = false;
   private cancelledDuringStart: number[] = [];
@@ -43,14 +69,15 @@ class NativeBgmBackgroundSession implements QuestBgmBackgroundSession {
     this.cancelled(info.id);
   };
 
-  constructor(context: common.UIAbilityContext, controls: QuestBgmBackgroundControls,
+  constructor(context: common.UIAbilityContext, controls: QuestBgmBackgroundControls, isCurrent: () => boolean,
     cancelled: (taskId: number) => void) {
     this.context = context;
     this.controls = controls;
+    this.isCurrent = isCurrent;
     this.cancelled = cancelled;
   }
 
-  async prepare(): Promise<boolean> {
+  async prepare(audioSource: media.AVDataSrcDescriptor): Promise<boolean> {
     try {
       const session: avSession.AVSession = await avSession.createAVSession(this.context, 'StarwardQuestBgm', 'audio');
       this.session = session;
@@ -67,10 +94,7 @@ class NativeBgmBackgroundSession implements QuestBgmBackgroundSession {
       } finally {
         await source.release();
       }
-      await session.setAVMetadata({
-        assetId: 'starward-quest-bgm', title: '赴星之约', subtitle: '答题背景音乐',
-        artist: '赴星之约', mediaImage: this.artwork
-      });
+      await this.publishMetadata(session, 0);
       session.on('play', this.controls.play);
       session.on('pause', this.controls.pause);
       session.on('stop', this.controls.stop);
@@ -78,14 +102,62 @@ class NativeBgmBackgroundSession implements QuestBgmBackgroundSession {
       this.listening = true;
       await session.setLaunchAbility(this.launch);
       await session.setBackgroundPlayMode(avSession.BackgroundPlayMode.ENABLE_BACKGROUND_PLAY);
+      if (!this.isCurrent()) { await this.destroy(); return false; }
       await session.activate();
       this.trace('sessionReady', 1);
+      void this.readTrack(audioSource);
       return true;
     } catch (error) {
       await this.destroy();
       hilog.warn(0x0000, 'StarwardBgmBackground', 'Native background media session was not created code=%{public}d',
         (error as BusinessError).code ?? 0);
       return false;
+    }
+  }
+
+  private publishMetadata(session: avSession.AVSession, duration: number, track?: QuestBgmTrackMetadata): Promise<void> {
+    const metadata: avSession.AVMetadata = {
+      assetId: session.sessionId,
+      title: track?.title ?? '赴星之约',
+      subtitle: track?.artist ?? '答题背景音乐',
+      artist: track?.artist ?? '赴星之约'
+    };
+    // AVSession validates the type of each supplied property.
+    if (track?.album !== undefined) { metadata.album = track.album; }
+    if (duration > 0) { metadata.duration = duration; }
+    const artwork: image.PixelMap | undefined = track?.artwork ?? this.artwork;
+    if (artwork !== undefined) { metadata.mediaImage = artwork; }
+    return session.setAVMetadata(metadata);
+  }
+
+  private updateMetadata(duration?: number, track?: QuestBgmTrackMetadata): Promise<boolean> {
+    const update: Promise<boolean> = this.metadataWrites.then(async () => {
+      const session: avSession.AVSession | undefined = this.session;
+      if (session === undefined || !this.isCurrent()) { return false; }
+      const nextDuration: number = duration ?? this.duration;
+      const nextTrack: QuestBgmTrackMetadata | undefined = track ?? this.track;
+      try {
+        await this.publishMetadata(session, nextDuration, nextTrack);
+        this.duration = nextDuration;
+        this.track = nextTrack;
+        return true;
+      } catch (error) {
+        hilog.warn(0x0000, 'StarwardBgmBackground', 'Native media metadata was not updated code=%{public}d',
+          (error as BusinessError).code ?? 0);
+        return false;
+      }
+    });
+    this.metadataWrites = update.then(() => {});
+    return update;
+  }
+
+  private async readTrack(source: media.AVDataSrcDescriptor): Promise<void> {
+    const track: QuestBgmTrackMetadata | undefined = await readQuestBgmTrack(source, this.isCurrent);
+    if (track === undefined || await this.updateMetadata(undefined, track)) { return; }
+    if (track.artwork !== undefined) {
+      await releaseBgmArtwork(track.artwork);
+      track.artwork = undefined;
+      if (track.title || track.artist || track.album) { await this.updateMetadata(undefined, track); }
     }
   }
 
@@ -137,11 +209,24 @@ class NativeBgmBackgroundSession implements QuestBgmBackgroundSession {
     }
   }
 
-  async setPlaying(playing: boolean): Promise<void> {
+  async setPlayback(playback: QuestBgmPlayback): Promise<void> {
+    const session: avSession.AVSession | undefined = this.session;
+    if (session === undefined) { return; }
+    if (playback.duration !== this.duration) { await this.updateMetadata(playback.duration); }
+    if (!this.isCurrent()) { return; }
+    if (this.duration > 0 && !this.seekRegistered) {
+      try {
+        session.on('seek', this.controls.seek);
+        this.seekRegistered = true;
+      } catch (error) {
+        hilog.warn(0x0000, 'StarwardBgmBackground', 'Native seek was not registered code=%{public}d',
+          (error as BusinessError).code ?? 0);
+      }
+    }
     try {
-      await this.session?.setAVPlaybackState({
-        state: playing ? avSession.PlaybackState.PLAYBACK_STATE_PLAY :
-          avSession.PlaybackState.PLAYBACK_STATE_PAUSE,
+      await session.setAVPlaybackState({
+        state: nativePlaybackState(playback.state),
+        position: { elapsedTime: playback.elapsedTime, updateTime: playback.updateTime },
         loopMode: avSession.LoopMode.LOOP_MODE_SINGLE,
         speed: 1
       });
@@ -159,6 +244,7 @@ class NativeBgmBackgroundSession implements QuestBgmBackgroundSession {
     }
     const session: avSession.AVSession | undefined = this.session;
     this.session = undefined;
+    await this.metadataWrites;
     if (session !== undefined) {
       try {
         await session.destroy();
@@ -168,9 +254,10 @@ class NativeBgmBackgroundSession implements QuestBgmBackgroundSession {
           (error as BusinessError).code ?? 0);
       }
     }
-    const artwork: image.PixelMap | undefined = this.artwork;
+    await releaseBgmArtwork(this.track?.artwork);
+    await releaseBgmArtwork(this.artwork);
+    this.track = undefined;
     this.artwork = undefined;
-    try { await artwork?.release(); } catch { /* Native image was already released. */ }
     this.launch = undefined;
   }
 
@@ -182,10 +269,11 @@ class NativeBgmBackgroundSession implements QuestBgmBackgroundSession {
 }
 
 export class NativeQuestBgmBackgroundIO implements QuestBgmBackgroundIO {
-  async open(context: common.UIAbilityContext | undefined, controls: QuestBgmBackgroundControls,
+  async open(context: common.UIAbilityContext | undefined, source: media.AVDataSrcDescriptor,
+    controls: QuestBgmBackgroundControls, isCurrent: () => boolean,
     cancelled: (taskId: number) => void): Promise<QuestBgmBackgroundSession | undefined> {
     if (context === undefined) { return undefined; }
-    const session: NativeBgmBackgroundSession = new NativeBgmBackgroundSession(context, controls, cancelled);
-    return await session.prepare() ? session : undefined;
+    const session: NativeBgmBackgroundSession = new NativeBgmBackgroundSession(context, controls, isCurrent, cancelled);
+    return await session.prepare(source) ? session : undefined;
   }
 }

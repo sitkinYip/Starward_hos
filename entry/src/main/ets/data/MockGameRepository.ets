@@ -5,6 +5,7 @@ import { GameplayAnswerResult, GameplayContentBlock, GameplayLevel, GameplayOpti
   GameplaySnapshot } from '../business/GameplayModels';
 import { NarrativeContent } from '../business/NarrativeModels';
 import { ReadCancellation } from '../business/ReadCancellation';
+import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail } from '../business/StarLetters';
 import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, GameFailure, Player, Rank,
   validateAvatarUpload, validateDisplayName, validatePasswordChange } from '../business/models';
 import { decodeAssignment } from './DtoDecoder';
@@ -327,6 +328,24 @@ export class MockGameRepository implements GameRepository {
     await this.pause('narrative', generation);
     if (cancellation?.cancelled) { throw new GameFailure('CANCELLED', '剧情读取已取消。'); }
     throw new GameFailure('NOT_FOUND', '内容尚未解锁', 404);
+  }
+
+  async mailboxArchive(category: MailboxArchiveCategory, cursor: string | null,
+    cancellation?: ReadCancellation): Promise<MailboxArchivePage> {
+    const generation: number = this.requireSession();
+    this.ensureChanged();
+    await this.pause('mailboxArchive', generation);
+    if (cancellation?.cancelled) { throw new GameFailure('CANCELLED', '归档读取已取消。'); }
+    if (cursor !== null) { throw new GameFailure('INVALID_CURSOR', '归档游标已失效，请重新加载。', 400); }
+    return new MailboxArchivePage(category);
+  }
+
+  async mailboxClue(_assignmentId: string, cancellation?: ReadCancellation): Promise<MailboxClueDetail> {
+    const generation: number = this.requireSession();
+    this.ensureChanged();
+    await this.pause('mailboxClue', generation);
+    if (cancellation?.cancelled) { throw new GameFailure('CANCELLED', '线索读取已取消。'); }
+    throw new GameFailure('NOT_FOUND', '场次线索暂不可查看。', 404);
   }
 
   private ensureDemoProgress(): void {

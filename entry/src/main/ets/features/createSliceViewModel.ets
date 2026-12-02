@@ -5,6 +5,7 @@ import { GameplayAnswerResult, GameplaySnapshot } from '../business/GameplayMode
 import { GameNotification } from '../business/GameNotification';
 import { GameReward } from '../business/GameReward';
 import { NarrativeContent } from '../business/NarrativeModels';
+import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail } from '../business/StarLetters';
 import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, GameFailure, Player } from '../business/models';
 import { AppEnvironment } from '../platform/AppEnvironment';
 import { AssetCredentialStore } from '../platform/AssetCredentialStore';
@@ -53,6 +54,14 @@ class UnavailableRepository implements GameRepository {
   }
 
   async narrative(assignmentId: string, contentId: string): Promise<NarrativeContent> {
+    throw new GameFailure('CONFIG_ERROR', this.reason);
+  }
+
+  async mailboxArchive(_category: MailboxArchiveCategory, _cursor: string | null): Promise<MailboxArchivePage> {
+    throw new GameFailure('CONFIG_ERROR', this.reason);
+  }
+
+  async mailboxClue(_assignmentId: string): Promise<MailboxClueDetail> {
     throw new GameFailure('CONFIG_ERROR', this.reason);
   }
 

@@ -264,15 +264,17 @@ export struct StarwardCapsuleSegment {
   }
 }
 
-/** ArkUI handles horizontal gestures between two independently scrollable categories. */
+/** ArkUI handles horizontal gestures between independently scrollable categories. */
 @ComponentV2
 export struct StarwardPaneTabs {
   @Param selectedIndex: number = 0;
   @Param reducedMotion: boolean = true;
   @Param nodeId: string = '';
+  @Param showThird: boolean = false;
   @Event selectionChanged: (index: number) => void = () => {};
   @BuilderParam first: () => void;
   @BuilderParam second: () => void;
+  @BuilderParam third: () => void = this.emptyPane;
   private readonly controller: TabsController = new TabsController();
   private readonly nativeIndex: NativeTabIndex = new NativeTabIndex();
 
@@ -283,10 +285,14 @@ export struct StarwardPaneTabs {
   @Monitor('selectedIndex')
   private applyOwnerIndex(): void { this.nativeIndex.sync(this.selectedIndex, this.controller); }
 
+  @Builder
+  private emptyPane() { Column() {} }
+
   build() {
     Tabs({ barPosition: BarPosition.Start, index: this.nativeIndex.index, controller: this.controller }) {
       TabContent() { this.first() }
       TabContent() { this.second() }
+      if (this.showThird) { TabContent() { this.third() } }
     }.id(this.nodeId).width('100%').height('100%').barHeight(0)
       .animationCurve(PANE_TRANSITION_CURVE)
       .animationDuration(this.reducedMotion ? 0 : STARWARD_PAGE_TRANSITION_MS)

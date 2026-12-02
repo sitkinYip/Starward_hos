@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-02",
+  "device": "USB phone",
+  "bundle": "com.sitkin.starward.preview",
+  "mode": "real isolated PocketBase over strict HTTPS",
+  "signedHapSha256": "ab862bcb3a8504870f2242f162e0fba2239bebf167b8b2bbf972728a4e4b9bb0",
+  "installedAndLaunched": true,
+  "archive": {
+    "completedRows": 2,
+    "activeRows": 0,
+    "usesLatestCombinationPerAssignment": true,
+    "nativeSwipeBothDirections": true,
+    "differentAccountEmpty": true,
+    "foreignAssignmentRejectedOnBackend": true
+  },
+  "reading": {
+    "dialogsOpened": 2,
+    "freshAuthenticatedAssignmentReads": 2,
+    "acknowledgeClose": true,
+    "systemBackClose": true,
+    "externalLinkLeftForeground": true,
+    "sameCombinationOnReturn": true,
+    "freshAuthenticatedAssignmentReadOnReturn": true,
+    "gameplayOrNotificationWrites": 0
+  },
+  "ordinaryLetter": {
+    "readOnIsolatedBackend": true,
+    "phoneReadVerified": false,
+    "phoneBlocker": "Existing isolated proxy blocks the narrative detail route"
+  },
+  "visual": {
+    "theme": "light",
+    "devicePixels": [1260, 2720],
+    "contentWidthsPixels": {
+      "segment": 1130,
+      "listViewport": 1130,
+      "dialog": 1130
+    },
+    "privateScreenshotSha256": {
+      "list": "1dd58ed84d3e7a9fbc29e2249f04386280e16d15bb754267b8886c5c09dc0aa3",
+      "firstDialog": "a337423712bc76fa722042f9fbfbf505f66c02bfeeec7dfb31359093f1c904ef",
+      "secondDialog": "f69b476446c03e27921c364aef2513efb2ff610ca6ae658433d2aec68038a14a",
+      "differentAccountEmpty": "7ef8651ad6528a42c35b0943a04f7074e6d688a94c7c0ebc2ffe45205a7f7600",
+      "afterLinkReturn": "5a2e4b61ee01d6d8cf2189d5e48125edbf56a3dfa9494a870f1f262aa76e424c",
+      "afterSwipeReturn": "bcbb583929b51f70f61f369e55443a8e47ed6b3e7e9aa4832faa383b903302f1"
+    }
+  }
+}

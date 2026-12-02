@@ -8,6 +8,7 @@ import { PushDevice, PushStatus } from './PushRegistration';
 import { JourneyPushSubscription, PushSubscriptionCommand } from './PushSubscription';
 import { LobbyFeed } from './LobbyFeed';
 import { ProgressWatchCommand, ProgressWatchDetail, ProgressWatchList } from './ProgressWatch';
+import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail } from './StarLetters';
 
 export interface GameRepository {
   readonly mode: string;
@@ -22,6 +23,9 @@ export interface GameRepository {
   startAssignment(id: string, requestId: string): Promise<GameplaySnapshot>;
   gameplay(id: string, cancellation?: ReadCancellation): Promise<GameplaySnapshot>;
   narrative(assignmentId: string, contentId: string, cancellation?: ReadCancellation): Promise<NarrativeContent>;
+  mailboxArchive(category: MailboxArchiveCategory, cursor: string | null,
+    cancellation?: ReadCancellation): Promise<MailboxArchivePage>;
+  mailboxClue(assignmentId: string, cancellation?: ReadCancellation): Promise<MailboxClueDetail>;
   rewards(cancellation?: ReadCancellation): Promise<GameReward[]>;
   notifications(cancellation?: ReadCancellation): Promise<GameNotification[]>;
   home?(cancellation?: ReadCancellation): Promise<LobbyFeed>;

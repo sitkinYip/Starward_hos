@@ -5,6 +5,7 @@ import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND }
 const LETTER_DATE = new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
 });
+const OPENING_HINT_DELAY_MS: number = 180;
 
 /** Shared card appearance. Each inbox owns loading, navigation and receipt writes. */
 @ComponentV2
@@ -17,12 +18,28 @@ export struct StarwardMailboxRow {
   @Param source: string = '';
   @Param unread: boolean = false;
   @Param reading: boolean = false;
+  @Param opening: boolean = false;
   @Param actionId: string = '';
   @Param motionEnabled: boolean = false;
   @Param revealDelay: number = 0;
   @Event open: () => void = () => {};
   @Event markRead: () => void = () => {};
   @Local private revealed: boolean = false;
+  @Local private openingHintVisible: boolean = false;
+  private openingHintTimer: number = -1;
+
+  aboutToAppear(): void { this.syncOpeningHint(); }
+
+  aboutToDisappear(): void { clearTimeout(this.openingHintTimer); }
+
+  @Monitor('opening')
+  private syncOpeningHint(): void {
+    clearTimeout(this.openingHintTimer);
+    this.openingHintVisible = false;
+    if (this.opening) {
+      this.openingHintTimer = setTimeout(() => { this.openingHintVisible = this.opening; }, OPENING_HINT_DELAY_MS);
+    }
+  }
 
   private dateLabel(): string {
     const date: Date = new Date(this.sentAt);
@@ -56,6 +73,14 @@ export struct StarwardMailboxRow {
           }.layoutWeight(1).constraintSize({ minWidth: 0 }).alignItems(HorizontalAlign.Start)
           if (this.unread) {
             Circle().width(8).height(8).fill($r('app.color.accent')).accessibilityText('未读')
+          } else if (this.opening && this.openingHintVisible) {
+            if (this.motionEnabled) {
+              LoadingProgress().id(`${this.nodeId}-opening`).width(16).height(16)
+                .color($r('app.color.muted')).accessibilityLevel('no')
+            } else {
+              Image($r('app.media.icon_dots_three')).id(`${this.nodeId}-opening`).width(16).height(16)
+                .objectFit(ImageFit.Contain).fillColor($r('app.color.muted')).accessibilityLevel('no')
+            }
           } else {
             Image($r('app.media.icon_arrow_right')).width(16).height(16).objectFit(ImageFit.Contain)
               .fillColor($r('app.color.muted')).accessibilityLevel('no')
@@ -63,7 +88,8 @@ export struct StarwardMailboxRow {
         }.width('100%').alignItems(VerticalAlign.Center)
           .padding({ top: 14, bottom: 14, left: 16, right: this.unread ? 52 : 16 })
       }.id(this.nodeId).width('100%').constraintSize({ minHeight: 76 }).padding(0).borderRadius(STARWARD_RADIUS_PANEL)
-        .backgroundColor(Color.Transparent).onClick(() => this.open())
+        .backgroundColor(Color.Transparent).accessibilityDescription(this.opening ? '正在打开线索' : '')
+        .onClick(() => { if (!this.opening) { this.open(); } })
       if (this.unread && this.actionId.length > 0) {
         Button({ type: ButtonType.Normal }) {
           Image($r('app.media.icon_dots_three')).width(22).height(22).objectFit(ImageFit.Contain)

@@ -220,6 +220,7 @@ struct Index {
   private avatarEditor: AvatarEditor = new AvatarEditor();
   private avatarPickRevision: number = 0;
   private starLettersInterrupted: boolean = false;
+  private mailboxCombinationLinkHandoff: boolean = false;
   private gameplayJourneyBack: (() => boolean) | null = null;
   private briefJourneyBack: (() => boolean) | null = null;
   private paths: NavPathStack = new NavPathStack();
@@ -249,7 +250,9 @@ struct Index {
           this.vm.openAssignment(this.selectedId);
         }
         if (this.mainIndex === 2 && this.paths.size() === 0 && !this.vm.securityUnconfirmed) {
-          this.refreshVisibleStarLetters();
+          if (this.mailboxCategory !== 2 || !this.mailboxCombinationLinkHandoff) {
+            this.refreshVisibleMailboxArchive();
+          }
           if (!this.vm.usesHomeFeed()) { this.vm.journey.refresh(); }
         }
       }
@@ -501,7 +504,11 @@ struct Index {
   }
 
   private mainTabsReading(): boolean {
-    return this.journeySessionReady() && !this.lobbyRouteTransitioning && this.paths.size() === 0 &&
+    return this.foreground && this.mainTabsReadScope();
+  }
+
+  private mainTabsReadScope(): boolean {
+    return this.journeySessionScope() && !this.lobbyRouteTransitioning && this.paths.size() === 0 &&
       this.vm.narrative.route === null;
   }
 
@@ -521,7 +528,11 @@ struct Index {
   }
 
   private journeySessionReady(): boolean {
-    return this.privacyAllowed && this.foreground && this.vm.gate === 'home' &&
+    return this.foreground && this.journeySessionScope();
+  }
+
+  private journeySessionScope(): boolean {
+    return this.privacyAllowed && this.vm.gate === 'home' &&
       this.vm.player.id.length > 0 && !this.vm.securityBusy && !this.vm.securityUnconfirmed;
   }
 
@@ -746,26 +757,24 @@ struct Index {
       this.mainIndex = index;
       this.lobbyVisibilityChanged();
       this.journeyScopeChanged();
-      if (index === 2) { this.refreshVisibleStarLetters(); }
+      if (index === 2) { this.refreshVisibleMailboxArchive(); }
     }
     if (index === 3) { this.vm.openProfile(); }
   }
 
   private selectMailboxCategory(index: number): void {
-    if ((index !== 0 && index !== 1) || this.mailboxCategory === index) { return; }
+    if ((index !== 0 && index !== 1 && index !== 2) || this.mailboxCategory === index) { return; }
+    this.vm.starLetters.suspend();
     this.mailboxCategory = index;
-    if (index === 1) { this.refreshVisibleStarLetters(); }
-    else { this.vm.starLetters.suspend(); }
-  }
-
-  private refreshVisibleStarLetters(): void {
-    if (this.mainIndex === 2 && this.mailboxCategory === 1 && this.mainTabsReading()) {
-      this.refreshStarLettersFromLobby();
+    if ((index === 1 && !this.vm.starLetters.letters.ready) || (index === 2 && !this.vm.starLetters.clues.ready)) {
+      this.refreshVisibleMailboxArchive();
     }
   }
 
-  private refreshStarLettersFromLobby(): void {
-    void this.vm.starLetters.refresh(this.vm.lobbyHasList ? this.vm.items : undefined);
+  private refreshVisibleMailboxArchive(): void {
+    if (this.mainIndex === 2 && this.mailboxCategory !== 0 && this.mainTabsReading()) {
+      void this.vm.starLetters.refresh(this.mailboxCategory === 2 ? 'session_clues' : 'star_letters');
+    }
   }
 
   private leaveGameplay(popPath: boolean = true): void {
@@ -794,10 +803,11 @@ struct Index {
 
   private openStarLetter(entry: StarLetterEntry): void {
     if (!this.foreground || this.vm.gate !== 'home' || this.vm.securityUnconfirmed || this.mainIndex !== 2 ||
-      this.paths.size() !== 0 || !this.vm.starLetters.canOpen(entry.assignmentId, entry.contentId)) { return; }
+      this.mailboxCategory !== 1 || this.paths.size() !== 0 ||
+      !this.vm.starLetters.canOpen(entry.assignmentId, entry.contentId)) { return; }
     const route: NarrativeRoute = new NarrativeRoute(entry.assignmentId, entry.contentId, 'star-letters');
     if (!this.vm.narrative.open(route)) { return; }
-    this.starLettersInterrupted = this.vm.starLetters.loading;
+    this.starLettersInterrupted = this.vm.starLetters.letters.loading && !this.vm.starLetters.letters.loadingMore;
     this.vm.starLetters.suspend();
     this.paths.pushPath({ name: 'narrative', param: route }, !this.motion.reduced);
   }
@@ -855,13 +865,7 @@ struct Index {
     this.paths.pop(!this.motion.reduced);
     if (route?.source === 'star-letters') {
       if (lost) { this.vm.starLetters.hideEntry(route.assignmentId, route.contentId); }
-      if (this.journeySessionReady() && this.mainIndex === 2 && this.mailboxCategory === 1) {
-        if (interrupted) {
-          this.refreshStarLettersFromLobby();
-        } else if (lost) {
-          this.vm.starLetters.retryAssignment(route.assignmentId);
-        }
-      }
+      if (interrupted || lost) { this.refreshVisibleMailboxArchive(); }
     } else if (route?.source === 'quest-clue' && lost && this.foreground && this.vm.gate === 'home') {
       this.vm.play.refresh();
     }
@@ -1446,8 +1450,12 @@ struct Index {
       StarLettersPage({ model: this.vm.starLetters, journey: this.vm.journey, playerId: this.vm.player.id,
         displayFont: this.displayFont, openInternalLink: (href: string) => this.openJourneyLink(href),
         bottomClearance: this.bottomContentClearance(), reducedMotion: this.motion.reduced,
+        combinationScopeActive: this.mainIndex === 2 && this.navigationDepth === 0 && this.mainTabsReadScope(),
+        combinationPanelWidth: Math.min(680, this.windowSize.width - this.safeLeft() - this.safeRight() - 40),
+        combinationPanelHeight: this.windowSize.height - this.safeTop() - this.safeBottom() - 48,
         category: this.mailboxCategory, categoryChanged: (index: number) => this.selectMailboxCategory(index),
-        active: this.foreground && this.mainIndex === 2 && this.vm.narrative.route === null && !this.vm.securityUnconfirmed,
+        active: this.mainIndex === 2 && this.mainTabsReading(),
+        combinationLinkHandoffChanged: (active: boolean) => { this.mailboxCombinationLinkHandoff = active; },
         openLetter: (entry: StarLetterEntry) => this.openStarLetter(entry) })
     }.width('100%').height('100%').padding({ top: this.safeTop(), left: this.safeLeft(), right: this.safeRight() })
   }

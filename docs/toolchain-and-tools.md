@@ -52,6 +52,21 @@ scripts/hm.sh run
 
 它调用官方 `devecocli run --module entry --product default --build-mode debug`，在本机有效签名配置与目标设备可用时执行构建、安装和启动。多设备场景应先明确目标，再使用CLI的设备选择选项；不要根据旧记录猜测在线设备。无本机签名配置时，自动复制样例只提供无凭据的工程结构，不意味着已取得签名能力。
 
+## 真机预览与正式打包
+
+2026-12-02 用户确认以下工作流。已在连接的直板机核对到调试包 `com.sitkin.starward.preview` 与 AppGallery 包 `com.sitkin.starward` 同时安装。本机已有对应预览包名的调试签名。
+
+| 用途 | 包名 | 工程和产物 |
+| --- | --- | --- |
+| USB 直板机隔离验收 | `com.sitkin.starward.preview` | 在 `artifacts/private/` 下的独立预览工程使用当前待验源码、已有预览签名、对应隔离配置及公开 CA。HAP 和安装记录归该轮验收。 |
+| 正式打包 | `com.sitkin.starward` | 从待发布源码和正式环境配置独立构建，使用正式签名及版本号。发布候选单独记录源码、打包配置和产物。 |
+
+1. 用 `scripts/hm.sh doctor` 确认连接的 USB 直板机。核对手机已装预览包和本机调试签名的包名，复用匹配的签名配置。
+2. 在独立预览工程运行 `scripts/hm.sh build`。检查 signed HAP 内 `module.json` 的包名、版本和调试模式，并核对打包的端点和 CA 对应该轮隔离环境。
+3. 用 `scripts/hm.sh run --skip-build` 将已核对的预览包安装并启动到直板机。设备命令和自动化脚本的启动、停止及包校验均使用预览包名。固定预览与一次性验收各自保留账号、数据库及 CA。如果复用 USB 端口，先核对并切换归属明确的映射。见 [隔离预览环境](isolated-preview-environment.md)。
+4. 交给用户查看时使用原固定账号 `starward_preview`。一次性验收后，用当前待看的源码、固定预览的端点和 CA 重建并安装同一预览包，恢复固定环境的本机 USB 映射。沿用原账号和数据库，在手机确认身份并停在用户要看的页面。
+5. 正式打包时核对正式包名、发行签名、版本和环境配置，并确认 `integration.json` 与 `integration-ca.pem` 仅出现在预览产物中。验收 HAP 与发行产物各有验证记录。
+
 ## 开始业务实现前的准备门槛
 
 2026-10-27 已完成：工具版本核验、官方知识查询链路、本地官方 Skill 安装、项目级 MCP 配置、AGENTS.md、10 项 ADR、功能逐状态验收表。源码基线是冻结的本地 Web 候选，线上版本 GET 403，发行基线核验仍待完成。后续切片可在 mock 模式推进；不得因此声称生产协议/视觉/真机已经验收。

@@ -1,0 +1,90 @@
+{
+  "status": "passed",
+  "date": "2026-12-02",
+  "device": {
+    "type": "USB straight phone",
+    "api": 26,
+    "previewBundle": "com.sitkin.starward.preview",
+    "previewVersion": "0.1.0",
+    "versionCode": 1,
+    "installedAndLaunched": true,
+    "appGalleryBundlePresent": true,
+    "signedHapSha256": "a1facffc151f8e8cf68330a6c19a8b998b205f1a53edc7e0800aa599c814d008"
+  },
+  "progress": {
+    "displayedDurations": [
+      "00:26",
+      "00:18"
+    ],
+    "loopedAtMs": 0,
+    "systemPause": {
+      "beforeMs": 15169,
+      "sliderAfterMs": 18754,
+      "sliderLaterMs": 18754,
+      "attempt": 1
+    },
+    "playingSeek": {
+      "beforeMs": 12550,
+      "requestedMs": 4992,
+      "confirmedMs": 4992,
+      "sliderAfterMs": 6835,
+      "sliderLaterMs": null,
+      "attempt": 1
+    },
+    "pausedSeek": {
+      "beforeMs": 18754,
+      "requestedMs": 5189,
+      "confirmedMs": 5189,
+      "sliderAfterMs": 5189,
+      "sliderLaterMs": 5189,
+      "attempt": 1
+    },
+    "systemResume": {
+      "beforeMs": 5189,
+      "sliderAfterMs": 6601,
+      "sliderLaterMs": 10059,
+      "attempt": 1
+    }
+  },
+  "trackInfo": {
+    "tagged": {
+      "title": "星海航行曲",
+      "artist": "隔离验收乐队",
+      "album": "星光试音",
+      "durationMs": 26044,
+      "embeddedArtworkVisuallyVerified": true,
+      "systemScreenshotSha256": "c0ed47309414a8a7b0dd95f1f020013f63b06e2f7bfcb1d8d49f942e5184427a"
+    },
+    "untagged": {
+      "title": "赴星之约",
+      "sessionSubtitle": "答题背景音乐",
+      "durationMs": 18050,
+      "brandArtworkVisuallyVerified": true,
+      "systemScreenshotSha256": "37f583448d12729f1e0cda6df58fbdd5b2640b9cc6fcc9e7295425b06281ec6e"
+    }
+  },
+  "lifecycle": {
+    "sameTrackSessionRetained": true,
+    "differentTrackReplacedSession": true,
+    "silentQuestionReleasedSessionAndPlayer": true,
+    "previewLeftOnTaggedTrack": true
+  },
+  "isolation": {
+    "strictHostTlsChecks": 11,
+    "mediaRequestsWithoutPlayerCredentials": true,
+    "deviceEntryAndAnswerWrites": 0
+  },
+  "hypium": {
+    "tests": 345,
+    "passed": 345,
+    "failed": 0,
+    "ignored": 0
+  },
+  "codelinter": {
+    "filesChecked": 1,
+    "issues": 1,
+    "errors": 0,
+    "warnings": 0,
+    "suggestions": 1
+  }
+}

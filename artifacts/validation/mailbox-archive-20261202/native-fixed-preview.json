@@ -1,0 +1,11 @@
+{
+  "bundle": "com.sitkin.starward.preview",
+  "standingAccountVerified": true,
+  "standingSessionRows": 2,
+  "serverStarLetterRows": 5,
+  "openedExistingImmersiveNarrative": true,
+  "openedMatchingCombination": true,
+  "returnedToArchiveList": true,
+  "leftOnStandingPreview": true,
+  "hapSha256": "8cb004d10e75bb48b3888ed890a8695ba4a6b934f82a634a0e928575bd9a654f"
+}

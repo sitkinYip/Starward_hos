@@ -1,0 +1,38 @@
+{
+  "device": "USB preview phone",
+  "bundle": "com.sitkin.starward.preview",
+  "candidateHapSha256": "87861fd755da9a82bb644d84d216da2765f695667b3c9188b8498a7d93bece5a",
+  "isolatedDetailDelayMs": 1800,
+  "baseline": {
+    "observedResponseMs": 1818,
+    "pendingSamples": 2,
+    "targetRowShiftPixels": 83,
+    "standalonePendingText": true
+  },
+  "candidate": {
+    "observedResponseMs": 1850,
+    "pendingSamples": 2,
+    "targetRowShiftPixels": 0,
+    "standalonePendingText": false,
+    "rowPendingIndicator": true,
+    "rowAnnouncesPending": true,
+    "normalReopens": 3,
+    "mediaNodes": 2,
+    "dialogBoundsPixels": [65, 232, 1195, 2487],
+    "bodyBoundsPixels": [146, 462, 1114, 2113],
+    "dialogAndBodyStableAcrossReopens": true,
+    "originalUsbMappingRestored": true,
+    "standingPreviewLeftOnArchive": true
+  },
+  "normalEntrance": {
+    "sampledImagePixels": [630, 1360],
+    "candidateOpens": 2,
+    "candidateFrames": 18,
+    "baselineFirstReadableTitleCenterY": 189,
+    "baselineSettledTitleCenterY": 179,
+    "candidateFirstReadableTitleCenterY": 179,
+    "candidateSettledTitleCenterY": 179,
+    "readablePanelTopY": 118,
+    "approximateSampleIntervalMs": [510, 530]
+  }
+}

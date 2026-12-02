@@ -1,49 +1,44 @@
-import { GameplayCompletionTarget, GameplaySnapshot } from './GameplayModels';
+import { GameplayClue } from './GameplayModels';
+
+export type MailboxArchiveCategory = 'star_letters' | 'session_clues';
+export type StarLetterOrigin = 'grant' | 'finale';
+export const MAILBOX_ARCHIVE_LIMIT: number = 24;
 
 export class StarLetterEntry {
-  readonly id: string;
-  readonly assignmentId: string;
-  readonly contentId: string;
-  readonly title: string;
-  readonly description: string;
-  readonly sessionTitle: string;
-  readonly sentAt: string;
-
-  constructor(snapshot: GameplaySnapshot, contentId: string, title: string, description: string, sentAt: string) {
-    this.assignmentId = snapshot.detail.id;
-    this.contentId = contentId;
-    this.id = `${this.assignmentId}:${contentId}`;
-    this.title = title;
-    this.description = description;
-    this.sessionTitle = snapshot.detail.title;
-    this.sentAt = sentAt;
-  }
+  id: string = '';
+  assignmentId: string = '';
+  contentId: string = '';
+  title: string = '';
+  description: string = '';
+  sessionTitle: string = '';
+  sentAt: string = '';
+  origin: StarLetterOrigin = 'grant';
 }
 
-/** Server-visible narrative clues contribute in the order granted by the server. */
-export function grantedStarLetters(snapshot: GameplaySnapshot): StarLetterEntry[] {
-  const entries: StarLetterEntry[] = [];
-  if (snapshot.detail.status === 'cancelled') { return entries; }
-  const seen: Set<string> = new Set<string>();
-  for (const clue of snapshot.clues) {
-    if ((clue.kind !== 'letter' && clue.kind !== 'bless') ||
-      clue.narrative.length === 0 || seen.has(clue.narrative)) { continue; }
-    seen.add(clue.narrative);
-    entries.push(new StarLetterEntry(snapshot, clue.narrative, clue.content.title || '星海信笺',
-      clue.content.description || clue.content.text, clue.unlockedAt));
-  }
-  return entries;
+export class SessionClueEntry {
+  id: string = '';
+  assignmentId: string = '';
+  clueId: string = '';
+  sessionTitle: string = '';
+  title: string = '';
+  unlockedAt: string = '';
 }
 
-/** The completed target contains a narrative ID without its content type. */
-export function starLetterFinale(snapshot: GameplaySnapshot): StarLetterEntry | null {
-  const target: GameplayCompletionTarget | null = snapshot.completionTarget;
-  if (snapshot.detail.status !== 'completed' || target?.kind !== 'narrative' || target.id.length === 0) {
-    return null;
-  }
-  return new StarLetterEntry(snapshot, target.id, '旅途终章', snapshot.detail.title, snapshot.detail.completedAt);
+export class MailboxArchivePage {
+  readonly category: MailboxArchiveCategory;
+  letters: StarLetterEntry[] = [];
+  clues: SessionClueEntry[] = [];
+  nextCursor: string | null = null;
+
+  constructor(category: MailboxArchiveCategory) { this.category = category; }
 }
 
-export function compareStarLetters(a: StarLetterEntry, b: StarLetterEntry): number {
-  return b.sentAt.localeCompare(a.sentAt) || a.id.localeCompare(b.id);
+export class MailboxClueDetail {
+  readonly item: SessionClueEntry;
+  readonly clue: GameplayClue;
+
+  constructor(item: SessionClueEntry, clue: GameplayClue) {
+    this.item = item;
+    this.clue = clue;
+  }
 }

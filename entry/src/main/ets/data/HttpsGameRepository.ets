@@ -3,7 +3,9 @@ import { CredentialStore, isRestoredSessionInvalid, SavedSession } from '../busi
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { GameplayAnswerResult, GameplayLevel, GameplaySnapshot } from '../business/GameplayModels';
 import { NarrativeContent } from '../business/NarrativeModels';
+import { MAILBOX_ARCHIVE_LIMIT, MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail } from '../business/StarLetters';
 import { decodeGameplay, decodeGameplayAnswer } from './GameplayDecoder';
+import { decodeMailboxArchive, decodeMailboxClue } from './MailboxDecoder';
 import { decodeNarrative } from './NarrativeDecoder';
 import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, avatarMimeType, GameFailure, Player,
   validateAvatarUpload, validateDisplayName, validatePasswordChange } from '../business/models';
@@ -561,6 +563,25 @@ export class HttpsGameRepository implements GameRepository {
       throw new GameFailure('CONTRACT_ERROR', '服务返回的剧情身份不一致。');
     }
     return content;
+  }
+
+  async mailboxArchive(category: MailboxArchiveCategory, cursor: string | null,
+    cancellation?: ReadCancellation): Promise<MailboxArchivePage> {
+    const generation: number = this.requireSession();
+    const path: string = `/api/questions/v1/mailbox/archive?category=${category}&limit=${MAILBOX_ARCHIVE_LIMIT}` +
+      (cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`);
+    const body: string = await this.request(path, 'GET', '', this.token, generation, cancellation);
+    return decodeMailboxArchive(body, category);
+  }
+
+  async mailboxClue(assignmentId: string, cancellation?: ReadCancellation): Promise<MailboxClueDetail> {
+    const generation: number = this.requireSession();
+    if (!/^[A-Za-z0-9_-]{1,100}$/.test(assignmentId)) {
+      throw new GameFailure('VALIDATION_ERROR', '缺少有效的场次，请返回后重试。');
+    }
+    const body: string = await this.request('/api/questions/v1/mailbox/session-clues/' + encodeURIComponent(assignmentId),
+      'GET', '', this.token, generation, cancellation);
+    return decodeMailboxClue(body, assignmentId);
   }
 
   async notifications(cancellation?: ReadCancellation): Promise<GameNotification[]> {

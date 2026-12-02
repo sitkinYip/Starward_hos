@@ -1,5 +1,7 @@
 # 专用隔离预览环境
 
+2026-12-02 起，USB 直板机使用独立的 `com.sitkin.starward.preview` 调试包。固定预览和一次性验收按各自 CA 配置独立预览工程。下文保留固定预览服务的准备、重启和登录记录。当前设备安装步骤见 [真机预览与正式打包](toolchain-and-tools.md#真机预览与正式打包)。
+
 2026-10-30，固定隔离预览已可使用：账号 `starward_preview`，口令仅保存在忽略的本机 `artifacts/private/profile-preview/login.json`。真实普通登录13项与3张原图静态审阅通过，第二次登录后已留在首页，无需首次改密。服务仍运行，依赖电脑保持唤醒、Docker运行与手机USB连接；仅供本机隔离审查。
 
 当前用户手验补充（2026-10-30）：用户在最终交付的 `c2fdc343…` 固定预览中，手动拖动浮栏启程↔护照并松手切换、打开头像侧栏，对“跟手光感、松手选中和侧栏进出方向是否符合预期”明确回复“符合预期”。来源见 `artifacts/validation/profile/native-ui-user-confirmation.json`。这三项从当前待验中移除；6a历史采集、静态及官方注入报告的原限制保留，不反向改写。此次没有新增自动化或Root动态目视，不扩展为触感、取消/中断、减少动画、双主题全覆盖、折叠、重启或主动改密通过。
@@ -55,7 +57,7 @@ STARWARD_PREVIEW_NODE=/Applications/DevEco-Studio.app/Contents/tools/node/bin/no
 
 `start` 返回后仍须检查 `status` 中的 `loginValidation` 为 `verified_direct_login`。如果口令被用户改过，工具只报告保存的口令不可用，不静默改回。初次初始化中断会保留 `initializing` 状态并拒绝重放写请求，须由操作者核验本预览目录后恢复，不能反复重试种子命令假定成功。
 
-旧环境关闭且清理完成后，操作者先显式移除旧打包配置，再配置预览并使用官方 CLI 安装：
+以下命令记录早期固定预览的安装方式。后续真机安装使用独立预览工程，配套的 `integration.json` 和公开 CA 放入该工程。
 
 ```sh
 python3 scripts/configure-integration.py

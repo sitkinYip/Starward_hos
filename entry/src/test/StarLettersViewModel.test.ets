@@ -1,278 +1,285 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { GameplayClue, GameplayCompletionTarget, GameplaySnapshot } from '../main/ets/business/GameplayModels';
-import { NarrativeBless, NarrativeContent, NarrativeLetter } from '../main/ets/business/NarrativeModels';
+import { GameplayClue } from '../main/ets/business/GameplayModels';
+import { GameFailure } from '../main/ets/business/models';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
-import { StarLetterEntry } from '../main/ets/business/StarLetters';
-import { AssignmentSummary, GameFailure } from '../main/ets/business/models';
+import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail, SessionClueEntry, StarLetterEntry }
+  from '../main/ets/business/StarLetters';
+import { decodeMailboxArchive, decodeMailboxClue } from '../main/ets/data/MailboxDecoder';
+import { HttpsGameRepository } from '../main/ets/data/HttpsGameRepository';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
 import { StarLettersViewModel } from '../main/ets/features/StarLettersViewModel';
+import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/HttpTransport';
+import { PLAYER_JSON } from './Contract.test';
 
-const FIRST_DAY: string = '2026-11-01T00:00:00Z';
-const SECOND_DAY: string = '2026-11-02T00:00:00Z';
+const UNLOCKED_AT: string = '2026-11-01T00:00:00Z';
 
-function clue(id: string, title: string, kind: string = 'letter'): GameplayClue {
-  const result: GameplayClue = new GameplayClue();
-  result.kind = kind;
-  result.narrative = id;
-  result.unlockedAt = FIRST_DAY;
-  result.content.title = title;
-  result.content.text = '来自获授权的场次线索。';
+function letter(assignment: string, id: string): StarLetterEntry {
+  const result: StarLetterEntry = new StarLetterEntry();
+  result.id = `${assignment}:${id}`;
+  result.assignmentId = assignment;
+  result.contentId = id;
+  result.title = '给旅人的信';
+  result.sessionTitle = '试炼';
+  result.sentAt = UNLOCKED_AT;
   return result;
 }
 
-function assignment(id: string, status: string, clues: GameplayClue[], target: string = '',
-  owner: string = 'owner'): GameplaySnapshot {
-  const result: GameplaySnapshot = new GameplaySnapshot();
-  result.detail.id = id;
-  result.detail.player = owner;
-  result.detail.title = `场次 ${id}`;
-  result.detail.status = status;
-  if (status === 'completed') { result.detail.completedAt = SECOND_DAY; }
-  result.clues = clues;
-  if (target.length > 0) {
-    const completion: GameplayCompletionTarget = new GameplayCompletionTarget();
-    completion.kind = 'narrative';
-    completion.id = target;
-    result.completionTarget = completion;
-  }
-  return result;
+function clueDetail(assignment: string, id: string): MailboxClueDetail {
+  const item: SessionClueEntry = new SessionClueEntry();
+  item.id = `${assignment}:${id}`;
+  item.assignmentId = assignment;
+  item.clueId = id;
+  item.title = '本场线索';
+  item.sessionTitle = '试炼';
+  item.unlockedAt = UNLOCKED_AT;
+  const clue: GameplayClue = new GameplayClue();
+  clue.id = id;
+  clue.trigger = 'session_completed';
+  clue.kind = 'text';
+  clue.unlockedAt = item.unlockedAt;
+  clue.content.title = item.title;
+  clue.content.text = '已经获授权的线索正文。';
+  return new MailboxClueDetail(item, clue);
 }
 
-function story(id: string, letter: boolean): NarrativeContent {
-  const result: NarrativeContent = new NarrativeContent();
-  result.id = id;
-  result.kind = letter ? 'letter' : 'bless';
-  if (letter) { result.letter = new NarrativeLetter(); }
-  else { result.bless = new NarrativeBless(); }
-  return result;
+class DeferredResult<T> {
+  resolve: (value: T) => void = (_value: T) => {};
+  readonly result: Promise<T> = new Promise<T>((resolve: (value: T) => void) => { this.resolve = resolve; });
 }
 
-class PendingNarrative {
-  readonly cancellation: ReadCancellation | undefined;
-  readonly resolve: (value: NarrativeContent) => void;
+class ArchiveRepository extends MockGameRepository {
+  letters: MailboxArchivePage = new MailboxArchivePage('star_letters');
+  clues: MailboxArchivePage = new MailboxArchivePage('session_clues');
+  readonly pages: Map<string, MailboxArchivePage> = new Map<string, MailboxArchivePage>();
+  readonly failures: Map<string, GameFailure> = new Map<string, GameFailure>();
+  readonly archiveRequests: string[] = [];
+  readonly detailRequests: string[] = [];
+  detail: MailboxClueDetail | null = null;
+  deferredPage: DeferredResult<MailboxArchivePage> | null = null;
+  deferredDetail: DeferredResult<MailboxClueDetail> | null = null;
+  pageCancellation?: ReadCancellation;
+  detailCancellation?: ReadCancellation;
 
-  constructor(cancellation: ReadCancellation | undefined, resolve: (value: NarrativeContent) => void) {
-    this.cancellation = cancellation;
-    this.resolve = resolve;
-  }
-}
-
-class StarLettersRepository extends MockGameRepository {
-  summaries: AssignmentSummary[] = [];
-  readonly snapshots = new Map<string, GameplaySnapshot>();
-  readonly snapshotFails = new Map<string, GameFailure>();
-  readonly narratives = new Map<string, NarrativeContent>();
-  readonly narrativeIds: string[] = [];
-  readonly detailIds: string[] = [];
-  holdNarrative: ((work: PendingNarrative) => void) | null = null;
-  listCalls: number = 0;
-  listFailure: GameFailure | null = null;
-
-  setup(snapshots: GameplaySnapshot[]): void {
-    this.summaries = snapshots.map((item: GameplaySnapshot) => item.detail);
-    this.snapshots.clear();
-    for (const snapshot of snapshots) { this.snapshots.set(snapshot.detail.id, snapshot); }
-  }
-
-  async assignments(_cancellation?: ReadCancellation): Promise<AssignmentSummary[]> {
-    this.listCalls++;
-    if (this.listFailure !== null) { throw this.listFailure; }
-    return this.summaries;
-  }
-
-  async gameplay(id: string, _cancellation?: ReadCancellation): Promise<GameplaySnapshot> {
-    this.detailIds.push(id);
-    const failure: GameFailure | undefined = this.snapshotFails.get(id);
+  async mailboxArchive(category: MailboxArchiveCategory, cursor: string | null,
+    cancellation?: ReadCancellation): Promise<MailboxArchivePage> {
+    const key: string = `${category}:${cursor ?? ''}`;
+    this.archiveRequests.push(key);
+    this.pageCancellation = cancellation;
+    if (this.deferredPage !== null) { return this.deferredPage.result; }
+    const failure: GameFailure | undefined = this.failures.get(key);
     if (failure !== undefined) { throw failure; }
-    const match: GameplaySnapshot | undefined = this.snapshots.get(id);
-    if (match === undefined) { throw new GameFailure('NOT_FOUND', '场次不存在。', 404); }
-    return match;
+    if (cursor !== null) {
+      const page: MailboxArchivePage | undefined = this.pages.get(key);
+      if (page === undefined) { throw new GameFailure('INVALID_CURSOR', '归档游标已失效。', 400); }
+      return page;
+    }
+    return category === 'star_letters' ? this.letters : this.clues;
   }
 
-  async narrative(assignmentId: string, contentId: string, cancellation?: ReadCancellation): Promise<NarrativeContent> {
-    const key: string = `${assignmentId}:${contentId}`;
-    this.narrativeIds.push(key);
-    const announced: ((work: PendingNarrative) => void) | null = this.holdNarrative;
-    this.holdNarrative = null;
-    if (announced !== null) {
-      return new Promise<NarrativeContent>((resolve: (value: NarrativeContent) => void) =>
-        announced(new PendingNarrative(cancellation, resolve)));
-    }
-    const match: NarrativeContent | undefined = this.narratives.get(key);
-    if (match === undefined) { throw new GameFailure('NOT_FOUND', '内容尚未解锁。', 404); }
-    return match;
+  async mailboxClue(assignmentId: string, cancellation?: ReadCancellation): Promise<MailboxClueDetail> {
+    this.detailRequests.push(assignmentId);
+    this.detailCancellation = cancellation;
+    if (this.deferredDetail !== null) { return this.deferredDetail.result; }
+    if (this.detail !== null) { return this.detail; }
+    throw new GameFailure('NOT_FOUND', '场次线索暂不可查看。', 404);
   }
+}
+
+class ArchiveTransport implements HttpTransport {
+  readonly requests: TransportRequest[] = [];
+  private readonly replies: TransportResponse[] = [];
+
+  reply(body: string, status: number = 200): void {
+    const response: TransportResponse = new TransportResponse();
+    response.status = status;
+    response.body = body;
+    this.replies.push(response);
+  }
+
+  async send(request: TransportRequest): Promise<TransportResponse> {
+    this.requests.push(request);
+    const response: TransportResponse | undefined = this.replies.shift();
+    if (response === undefined) { throw new GameFailure('TEST_REPLY_MISSING', 'Missing mailbox reply.'); }
+    return response;
+  }
+}
+
+function assertContractFailure(work: () => void): void {
+  let code: string = '';
+  try { work(); } catch (error) { code = (error as GameFailure).code; }
+  expect(code).assertEqual('CONTRACT_ERROR');
 }
 
 export default function starLettersViewModelTests(): void {
   describe('StarLettersViewModel', () => {
-    it('ReusesAnOwnedLobbyDirectoryAndReadsAFreshDirectoryForManualRefresh', 0, async () => {
-      const repository: StarLettersRepository = new StarLettersRepository();
-      const cached: GameplaySnapshot = assignment('cached', 'active', [clue('first', '缓存场次的信笺')]);
-      const latest: GameplaySnapshot = assignment('fresh', 'active', [clue('second', '新场次的信笺')]);
-      repository.setup([cached, latest]);
+    it('loadsOnlyTheSelectedCategoryAndKeepsTheServerOrderAndLetterOrigin', 0, async () => {
+      const repository: ArchiveRepository = new ArchiveRepository();
+      const first: StarLetterEntry = letter('z-first', 'story');
+      first.origin = 'finale';
+      repository.letters.letters = [first, letter('a-second', 'story')];
       const model: StarLettersViewModel = new StarLettersViewModel(repository, () => {});
+      await model.refresh('star_letters');
+      expect(repository.archiveRequests.length).assertEqual(0);
       model.bindOwner('owner');
-
-      await model.refresh([cached.detail]);
-      expect(repository.listCalls).assertEqual(0);
-      expect(repository.detailIds.join(',')).assertEqual('cached');
-      expect(model.canOpen('cached', 'first')).assertTrue();
-
-      await model.refresh();
-      expect(repository.listCalls).assertEqual(1);
-      expect(repository.detailIds.join(',')).assertEqual('cached,cached,fresh');
-      expect(model.canOpen('fresh', 'second')).assertTrue();
+      await model.refresh('star_letters');
+      expect(repository.archiveRequests.join(',')).assertEqual('star_letters:');
+      expect(repository.calls.length).assertEqual(0);
+      expect(repository.detailRequests.length).assertEqual(0);
+      expect(model.letters.entries[0].origin).assertEqual('finale');
+      expect(model.letters.entries.map((item: StarLetterEntry) => item.id).join(','))
+        .assertEqual('z-first:story,a-second:story');
+      expect(model.canOpen('a-second', 'story')).assertTrue();
+      expect(model.clues.ready).assertFalse();
+      await model.refresh('session_clues');
+      expect(model.clues.ready).assertTrue();
+      expect(model.clues.entries.length).assertEqual(0);
+      expect(model.letters.entries.length).assertEqual(2);
     });
 
-    it('TreatsAnOwnedEmptyLobbyAsReadyAndRejectsAForeignDirectory', 0, async () => {
-      const repository: StarLettersRepository = new StarLettersRepository();
-      const owned: GameplaySnapshot = assignment('owned', 'active', [clue('valid', '自己的信笺')]);
-      const foreign: GameplaySnapshot = assignment('foreign', 'active', [clue('private', '他人的信笺')], '', 'other');
-      repository.setup([owned]);
+    it('retriesAFailedPageWithTheSameCursorAndAppendsWithoutDuplicateRows', 0, async () => {
+      const repository: ArchiveRepository = new ArchiveRepository();
+      repository.letters.letters = [letter('first', 'one')];
+      repository.letters.nextCursor = 'opaque+/=';
+      repository.failures.set('star_letters:opaque+/=', new GameFailure('TIMEOUT', '连接超时。'));
       const model: StarLettersViewModel = new StarLettersViewModel(repository, () => {});
       model.bindOwner('owner');
-
-      await model.refresh([]);
-      expect(repository.listCalls).assertEqual(0);
-      expect(model.archiveReady).assertTrue();
-
-      await model.refresh([foreign.detail]);
-      expect(repository.listCalls).assertEqual(1);
-      expect(repository.detailIds.join(',')).assertEqual('owned');
-      expect(model.canOpen('owned', 'valid')).assertTrue();
-      expect(model.canOpen('foreign', 'private')).assertFalse();
+      await model.refresh('star_letters');
+      await model.loadMore('star_letters');
+      expect(model.letters.pageError).assertEqual('连接超时。');
+      expect(model.letters.entries.length).assertEqual(1);
+      expect(model.letters.nextCursor).assertEqual('opaque+/=');
+      repository.failures.clear();
+      const next: MailboxArchivePage = new MailboxArchivePage('star_letters');
+      next.letters = [letter('first', 'one'), letter('next', 'two')];
+      repository.pages.set('star_letters:opaque+/=', next);
+      await model.loadMore('star_letters');
+      await model.loadMore('star_letters');
+      expect(repository.archiveRequests.join(',')).assertEqual('star_letters:,star_letters:opaque+/=,star_letters:opaque+/=');
+      expect(model.letters.entries.map((item: StarLetterEntry) => item.id).join(',')).assertEqual('first:one,next:two');
+      expect(model.letters.pageError).assertEqual('');
+      expect(model.letters.nextCursor).assertNull();
+      expect(model.letters.reachedEnd).assertTrue();
     });
 
-    it('ProjectsGrantedLettersAndBlessingsAndOnlyAuthorizedFinalesInStableOrder', 0, async () => {
-      const repository: StarLettersRepository = new StarLettersRepository();
-      repository.setup([
-        assignment('z-same', 'active', [clue('shared', '另一场同信')], 'unearned'),
-        assignment('a-same', 'completed', [clue('shared', ''), clue('shared', '重复副本')], 'shared'),
-        assignment('finale', 'completed', [], 'finale-letter'),
-        assignment('blessing', 'completed', [clue('verse', '祝福', 'bless'), clue('verse', '重复祝福', 'bless')], 'verse'),
-        assignment('bless-finale', 'completed', [], 'finale-bless'),
-        assignment('locked', 'completed', [], 'locked-bless'),
-        assignment('cancelled', 'cancelled', [clue('hidden', '已取消')]),
-      ]);
-      repository.narratives.set('finale:finale-letter', story('finale-letter', true));
-      repository.narratives.set('bless-finale:finale-bless', story('finale-bless', false));
-      const model: StarLettersViewModel = new StarLettersViewModel(repository, () => {});
-      await model.refresh();
-      expect(repository.listCalls).assertEqual(0);
-      model.bindOwner('owner');
-      await model.refresh();
-      expect(model.entries.map((entry: StarLetterEntry) => entry.id).join(','))
-        .assertEqual('bless-finale:finale-bless,finale:finale-letter,a-same:shared,blessing:verse,z-same:shared');
-      expect(model.entries[0].title).assertEqual('旅途终章');
-      expect(model.entries[2].title).assertEqual('星海信笺');
-      expect(model.entries[2].description).assertEqual('来自获授权的场次线索。');
-      expect(model.entries[3].title).assertEqual('祝福');
-      expect(repository.detailIds.includes('cancelled')).assertFalse();
-      expect(repository.narrativeIds.length).assertEqual(3);
-      expect(repository.narrativeIds.includes('blessing:verse')).assertFalse();
-      expect(model.canOpen('blessing', 'verse')).assertTrue();
-      expect(model.canOpen('bless-finale', 'finale-bless')).assertTrue();
-      expect(model.canOpen('locked', 'locked-bless')).assertFalse();
-      expect(model.canOpen('z-same', 'unearned')).assertFalse();
-      expect(model.error).assertEqual('');
-      expect(model.detailErrors.length).assertEqual(1);
-      expect(model.detailErrors[0].assignmentId).assertEqual('locked');
-      expect(model.loading).assertFalse();
-    });
-
-    it('KeepsSuccessfulSourcesAndRetriesOnlyTheFailedAssignment', 0, async () => {
-      const repository: StarLettersRepository = new StarLettersRepository();
-      repository.setup([assignment('first', 'active', [clue('one', '一封')]),
-        assignment('second', 'active', [clue('two', '另一封')])]);
-      repository.snapshotFails.set('second', new GameFailure('UNAVAILABLE', '稍后重试。', 503));
+    it('keepsOldRowsOnlyForTransientRefreshAndClearsATerminalCategoryIndependently', 0, async () => {
+      const repository: ArchiveRepository = new ArchiveRepository();
+      repository.letters.letters = [letter('first', 'one')];
+      repository.clues.clues = [clueDetail('session', 'one').item];
       const model: StarLettersViewModel = new StarLettersViewModel(repository, () => {});
       model.bindOwner('owner');
-      await model.refresh();
-      expect(model.entries.length).assertEqual(1);
-      expect(model.detailErrors[0].assignmentId).assertEqual('second');
-      expect(model.error).assertEqual('');
-      repository.snapshotFails.delete('second');
-      await model.retryAssignment('second');
-      expect(repository.listCalls).assertEqual(1);
-      expect(repository.detailIds.join(',')).assertEqual('first,second,second');
-      expect(model.entries.length).assertEqual(2);
-      expect(model.detailErrors.length).assertEqual(0);
-      repository.snapshotFails.set('second', new GameFailure('NETWORK_ERROR', '连接中断。'));
-      expect(await model.refresh()).assertEqual('部分信笺暂未同步，请下拉重试。');
-      expect(model.detailErrors.length).assertEqual(0);
-      expect(model.canOpen('second', 'two')).assertTrue();
-      repository.snapshotFails.set('second', new GameFailure('NOT_FOUND', '场次暂不可访问。', 404));
-      expect(await model.refresh()).assertEqual('');
-      expect(model.canOpen('second', 'two')).assertFalse();
+      await model.refresh('star_letters');
+      await model.refresh('session_clues');
+      repository.failures.set('star_letters:', new GameFailure('UNAVAILABLE', '服务暂不可用。', 503));
+      await model.refresh('star_letters');
       expect(model.canOpen('first', 'one')).assertTrue();
-      expect(model.detailErrors[0].assignmentId).assertEqual('second');
+      expect(model.letters.error).assertEqual('服务暂不可用。');
+      repository.failures.set('star_letters:', new GameFailure('FORBIDDEN', '无法查看。', 403));
+      await model.refresh('star_letters');
+      expect(model.letters.entries.length).assertEqual(0);
+      expect(model.letters.ready).assertFalse();
+      expect(model.letters.error).assertEqual('无法查看。');
+      expect(model.clues.error).assertEqual('');
+      expect(model.clues.entries.length).assertEqual(1);
     });
 
-    it('DoesNotRestoreRevokedEntriesWithoutAConfirmedNarrativeRead', 0, async () => {
-      const repository: StarLettersRepository = new StarLettersRepository();
-      repository.setup([assignment('sender', 'active', [clue('letter', '信笺')])]);
+    it('opensAnExactClueAndRemovesEntriesWhenTheGrantChangesOrDisappears', 0, async () => {
+      const repository: ArchiveRepository = new ArchiveRepository();
+      const original: MailboxClueDetail = clueDetail('session', 'one');
+      const removed: MailboxClueDetail = clueDetail('other', 'three');
+      repository.clues.clues = [original.item, removed.item];
+      repository.detail = original;
       const model: StarLettersViewModel = new StarLettersViewModel(repository, () => {});
       model.bindOwner('owner');
-      await model.refresh();
-      expect(model.canOpen('sender', 'letter')).assertTrue();
-      model.hideEntry('sender', 'letter');
-      await model.retryAssignment('sender');
-      expect(model.canOpen('sender', 'letter')).assertFalse();
-      expect(model.detailErrors.length).assertEqual(1);
-      repository.narratives.set('sender:letter', story('letter', true));
-      await model.refresh();
-      expect(model.canOpen('sender', 'letter')).assertTrue();
-      expect(model.detailErrors.length).assertEqual(0);
+      await model.refresh('session_clues');
+      expect((await model.openCombination(original.item))?.id).assertEqual('one');
+      repository.detail = clueDetail('session', 'new');
+      expect(await model.openCombination(original.item)).assertNull();
+      expect(model.clues.entries.length).assertEqual(1);
+      repository.detail = null;
+      expect(await model.openCombination(removed.item)).assertNull();
+      expect(model.clues.entries.length).assertEqual(0);
+      expect(model.combinationOpenError).assertEqual('场次线索暂不可查看。');
+      expect(repository.detailRequests.join(',')).assertEqual('session,session,other');
+      expect(repository.archiveRequests.join(',')).assertEqual('session_clues:');
+      expect(repository.calls.length).assertEqual(0);
     });
 
-    it('CancelsPendingReadsAndDiscardsLatePrivateResultsAfterAccountSwitch', 0, async () => {
-      const repository: StarLettersRepository = new StarLettersRepository();
-      repository.setup([assignment('old', 'completed', [], 'old-letter')]);
+    it('cancelsAndDiscardsLateArchiveAndClueReadsAfterOwnerChanges', 0, async () => {
+      const repository: ArchiveRepository = new ArchiveRepository();
+      const privateClue: MailboxClueDetail = clueDetail('private', 'one');
+      repository.clues.clues = [privateClue.item];
       const model: StarLettersViewModel = new StarLettersViewModel(repository, () => {});
-      model.bindOwner('owner');
-      const requested: Promise<PendingNarrative> = new Promise<PendingNarrative>((resolve: (work: PendingNarrative) => void) => {
-        repository.holdNarrative = resolve;
-      });
-      const first: Promise<string> = model.refresh();
-      const old: PendingNarrative = await requested;
-      model.bindOwner('next');
-      expect(old.cancellation?.cancelled).assertTrue();
-      repository.setup([assignment('new', 'active', [clue('new-letter', '新信')], '', 'next')]);
-      await model.refresh();
-      old.resolve(story('old-letter', true));
-      await first;
-      expect(model.entries[0].id).assertEqual('new:new-letter');
-      expect(model.canOpen('old', 'old-letter')).assertFalse();
-      expect(model.loading).assertFalse();
+      model.bindOwner('old');
+      await model.refresh('session_clues');
+      const detail: DeferredResult<MailboxClueDetail> = new DeferredResult<MailboxClueDetail>();
+      repository.deferredDetail = detail;
+      const reading: Promise<GameplayClue | null> = model.openCombination(privateClue.item);
+      const page: DeferredResult<MailboxArchivePage> = new DeferredResult<MailboxArchivePage>();
+      repository.deferredPage = page;
+      const loading: Promise<void> = model.refresh('star_letters');
+      model.bindOwner('new');
+      expect(repository.detailCancellation?.cancelled).assertTrue();
+      expect(repository.pageCancellation?.cancelled).assertTrue();
+      repository.letters.letters = [letter('old', 'hidden')];
+      page.resolve(repository.letters);
+      detail.resolve(privateClue);
+      expect(await reading).assertNull();
+      await loading;
+      expect(model.clues.entries.length).assertEqual(0);
+      expect(model.letters.entries.length).assertEqual(0);
+      expect(model.letters.loading).assertFalse();
     });
 
-    it('ReportsAListFailureWithoutConfusingItWithAnEmptyArchive', 0, async () => {
-      const repository: StarLettersRepository = new StarLettersRepository();
+    it('clearsBothCategoriesAndNotifiesSessionExpiry', 0, async () => {
+      const repository: ArchiveRepository = new ArchiveRepository();
+      repository.letters.letters = [letter('first', 'one')];
+      repository.clues.clues = [clueDetail('session', 'one').item];
       let expired: string = '';
-      const model: StarLettersViewModel = new StarLettersViewModel(repository, (message: string) => { expired = message; });
+      const model: StarLettersViewModel = new StarLettersViewModel(repository,
+        (message: string) => { expired = message; });
       model.bindOwner('owner');
-      repository.listFailure = new GameFailure('UNAVAILABLE', '稍后重试。', 503);
-      expect(await model.refresh()).assertEqual('');
-      expect(model.error).assertEqual('稍后重试。');
-      expect(model.archiveReady).assertFalse();
-      repository.listFailure = null;
-      await model.refresh();
-      expect(model.error).assertEqual('');
-      expect(model.entries.length).assertEqual(0);
-      expect(model.archiveReady).assertTrue();
-      repository.listFailure = new GameFailure('UNAVAILABLE', '稍后重试。', 503);
-      expect(await model.refresh()).assertEqual('信笺暂时无法同步，请下拉重试。');
-      expect(model.error).assertEqual('');
-      expect(model.archiveReady).assertTrue();
-      repository.listFailure = new GameFailure('CONTRACT_ERROR', '数据暂不可读。');
-      expect(await model.refresh()).assertEqual('');
-      expect(model.error).assertEqual('数据暂不可读。');
-      repository.listFailure = new GameFailure('UNAUTHORIZED', '请重新登录。', 401);
-      await model.refresh();
+      await model.refresh('star_letters');
+      await model.refresh('session_clues');
+      repository.failures.set('session_clues:', new GameFailure('UNAUTHORIZED', '请重新登录。', 401));
+      await model.refresh('session_clues');
       expect(expired).assertEqual('请重新登录。');
-      expect(model.archiveReady).assertFalse();
-      expect(model.entries.length).assertEqual(0);
+      expect(model.letters.entries.length).assertEqual(0);
+      expect(model.clues.entries.length).assertEqual(0);
+    });
+
+    it('usesOnlyAuthenticatedMailboxRoutesAndEncodesTheOpaqueCursor', 0, async () => {
+      const transport: ArchiveTransport = new ArchiveTransport();
+      const repository: HttpsGameRepository = new HttpsGameRepository('https://isolated.example', transport);
+      transport.reply('{"token":"mailbox-test-token","record":{"id":"playeralice"}}');
+      transport.reply(PLAYER_JSON.replace('"mustChangePassword":true', '"mustChangePassword":false'));
+      await repository.login('alice', 'test-password');
+      const detail: MailboxClueDetail = clueDetail('session', 'one');
+      transport.reply(`{"category":"session_clues","items":[${JSON.stringify(detail.item)}],"nextCursor":"opaque+/="}`);
+      transport.reply('{"category":"session_clues","items":[],"nextCursor":null}');
+      transport.reply(JSON.stringify(detail));
+      const archive: MailboxArchivePage = await repository.mailboxArchive('session_clues', null);
+      await repository.mailboxArchive('session_clues', archive.nextCursor);
+      expect((await repository.mailboxClue('session')).clue.id).assertEqual('one');
+      expect(transport.requests.length).assertEqual(5);
+      expect(transport.requests[2].url)
+        .assertEqual('https://isolated.example/api/questions/v1/mailbox/archive?category=session_clues&limit=24');
+      expect(transport.requests[3].url).assertContain('&cursor=opaque%2B%2F%3D');
+      expect(transport.requests[4].url).assertEqual('https://isolated.example/api/questions/v1/mailbox/session-clues/session');
+      for (const request of transport.requests.slice(2)) {
+        expect(request.method).assertEqual('GET');
+        expect(request.token).assertEqual('mailbox-test-token');
+      }
+    });
+
+    it('rejectsMismatchedCategoriesCursorsAndClueIdentitiesAtTheDtoBoundary', 0, () => {
+      assertContractFailure(() => { decodeMailboxArchive('{"category":"star_letters","items":[],"nextCursor":null}',
+        'session_clues'); });
+      assertContractFailure(() => { decodeMailboxArchive('{"category":"star_letters","items":[],"nextCursor":42}',
+        'star_letters'); });
+      const detail: MailboxClueDetail = clueDetail('session', 'one');
+      assertContractFailure(() => { decodeMailboxClue(JSON.stringify(detail), 'other'); });
+      detail.clue.id = 'another';
+      assertContractFailure(() => { decodeMailboxClue(JSON.stringify(detail), 'session'); });
     });
   });
 }

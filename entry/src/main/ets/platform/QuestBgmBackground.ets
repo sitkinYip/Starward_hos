@@ -1,8 +1,10 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
+import { media } from '@kit.MediaKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
-  NativeQuestBgmBackgroundIO, QuestBgmBackgroundControls, QuestBgmBackgroundIO, QuestBgmBackgroundSession
+  NativeQuestBgmBackgroundIO, QuestBgmBackgroundControls, QuestBgmBackgroundIO, QuestBgmBackgroundSession,
+  QuestBgmPlayback
 } from './QuestBgmBackgroundIO';
 
 export { QuestBgmBackgroundControls } from './QuestBgmBackgroundIO';
@@ -10,6 +12,7 @@ export { QuestBgmBackgroundControls } from './QuestBgmBackgroundIO';
 class BgmBackgroundLease {
   readonly context?: common.UIAbilityContext;
   readonly owner: string;
+  readonly source: media.AVDataSrcDescriptor;
   session?: QuestBgmBackgroundSession;
   taskId?: number;
   startingTask: boolean = false;
@@ -19,9 +22,10 @@ class BgmBackgroundLease {
   callbacks: number = 0;
   available: boolean = false;
 
-  constructor(context: common.UIAbilityContext | undefined, owner: string) {
+  constructor(context: common.UIAbilityContext | undefined, owner: string, source: media.AVDataSrcDescriptor) {
     this.context = context;
     this.owner = owner;
+    this.source = source;
   }
 }
 
@@ -43,12 +47,13 @@ export class QuestBgmBackground {
       lease.completed === lease.requested;
   }
 
-  async start(context: common.UIAbilityContext | undefined, owner: string): Promise<boolean> {
+  async start(context: common.UIAbilityContext | undefined, owner: string,
+    source: media.AVDataSrcDescriptor): Promise<boolean> {
     if (owner.length === 0) { return false; }
     let lease: BgmBackgroundLease | undefined = this.lease;
     if (lease === undefined || lease.context !== context || lease.owner !== owner) {
       this.release();
-      lease = new BgmBackgroundLease(context, owner);
+      lease = new BgmBackgroundLease(context, owner, source);
       this.lease = lease;
     }
     const active: BgmBackgroundLease = lease;
@@ -85,17 +90,24 @@ export class QuestBgmBackground {
     return started && this.live(active) && revision === active.requested && this.isRunning;
   }
 
-  async setPlaying(playing: boolean): Promise<void> {
+  async pauseTask(): Promise<void> {
     const active: BgmBackgroundLease | undefined = this.lease;
     if (active === undefined) { return; }
-    if (!playing) { active.available = false; active.requested++; }
+    active.available = false;
+    active.requested++;
+    await this.enqueue(async () => {
+      if (this.live(active)) { await this.stopTask(active); }
+    });
+  }
+
+  async setPlayback(playback: QuestBgmPlayback): Promise<void> {
+    const active: BgmBackgroundLease | undefined = this.lease;
+    if (active === undefined) { return; }
     const revision: number = active.requested;
     await this.enqueue(async () => {
-      if (!this.live(active)) { return; }
-      if (!playing) { await this.stopTask(active); }
       // A queued playing update must not overwrite a subsequent pause or owner change.
       if (!this.live(active) || revision !== active.requested) { return; }
-      await active.session?.setPlaying(playing);
+      await active.session?.setPlayback(playback);
     });
   }
 
@@ -128,9 +140,10 @@ export class QuestBgmBackground {
       play: () => { if (valid()) { this.controls.play(); } },
       pause: () => { if (valid()) { this.controls.pause(); } },
       stop: () => { if (valid()) { this.controls.stop(); } },
+      seek: (time: number) => { if (valid()) { this.controls.seek(time); } },
       interrupted: () => { if (valid()) { this.controls.interrupted(); } }
     };
-    active.session = await this.io.open(active.context, controls, (taskId: number) => {
+    active.session = await this.io.open(active.context, active.source, controls, valid, (taskId: number) => {
       if (!valid()) { return; }
       if (active.taskId !== taskId) {
         if (active.startingTask) { active.cancelledDuringStart.push(taskId); }

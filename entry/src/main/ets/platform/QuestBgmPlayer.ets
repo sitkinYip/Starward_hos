@@ -6,6 +6,7 @@ import { http } from '@kit.NetworkKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AppEnvironment } from './AppEnvironment';
 import { QuestBgmBackground } from './QuestBgmBackground';
+import { QuestBgmPlaybackState } from './QuestBgmBackgroundIO';
 
 const WEB_ORIGIN: string = 'https://sitkin.top/';
 const FIXTURE_ORIGIN: string = 'https://127.0.0.1:18443';
@@ -84,8 +85,11 @@ class BgmAttempt {
   ready: boolean = false;
   command: BgmCommand = '';
   watchdog: number = -1;
+  duration: number = 0;
   lastTime: number = -1;
   lastBucket: number = -1;
+  seekTarget?: number;
+  seekTimer: number = -1;
   background: boolean = false;
   backgroundRequest?: Promise<boolean>;
   systemPlay: boolean = false;
@@ -98,7 +102,14 @@ class BgmAttempt {
     try { pending?.destroy(); } catch { /* An SDK error may contain the URL. */ }
   }
 
-  read(buffer: ArrayBuffer, length: number, position?: number): number {
+  dataSource(): media.AVDataSrcDescriptor {
+    return {
+      fileSize: this.bytes?.byteLength ?? 0,
+      callback: (buffer: ArrayBuffer, length: number, position?: number) => this.read(buffer, length, position)
+    };
+  }
+
+  private read(buffer: ArrayBuffer, length: number, position?: number): number {
     const input: Uint8Array | undefined = this.bytes;
     const offset: number = position ?? 0;
     if (input === undefined || !Number.isSafeInteger(offset) || offset < 0 ||
@@ -141,6 +152,7 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
     play: () => this.systemPlay(),
     pause: () => this.systemPause(),
     stop: () => { this.systemPause(); this.retire(); this.publish('paused'); },
+    seek: (time: number) => this.systemSeek(time),
     interrupted: () => this.backgroundInterrupted()
   });
 
@@ -184,6 +196,35 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
     }
     this.playbackRequested?.(false);
     this.reconcile();
+  }
+
+  private systemSeek(time: number): void {
+    const attempt: BgmAttempt | undefined = this.attempt;
+    const player: media.AVPlayer | undefined = attempt?.player;
+    if (!this.backgroundAllowed || !attempt?.ready || !player || attempt.duration <= 0 || !Number.isFinite(time) ||
+      (player.state !== 'playing' && player.state !== 'paused' && player.state !== 'prepared' &&
+        player.state !== 'completed')) { return; }
+    const target: number = Math.max(0, Math.min(attempt.duration, Math.round(time)));
+    clearTimeout(attempt.seekTimer);
+    attempt.seekTarget = target;
+    attempt.seekTimer = setTimeout(() => this.finishSystemSeek(attempt, player), 2000);
+    try {
+      player.seek(target);
+      this.trace(attempt, 'seekRequested', target);
+    } catch {
+      this.finishSystemSeek(attempt, player);
+    }
+  }
+
+  private finishSystemSeek(attempt: BgmAttempt, player: media.AVPlayer, confirmed?: number): void {
+    if (!this.live(attempt) || attempt.seekTarget === undefined ||
+      (confirmed !== undefined && confirmed !== attempt.seekTarget)) { return; }
+    clearTimeout(attempt.seekTimer);
+    attempt.seekTarget = undefined;
+    const elapsed: number = player.currentTime;
+    attempt.lastTime = elapsed;
+    this.syncSystemPlayback(attempt, player, elapsed);
+    if (confirmed !== undefined) { this.trace(attempt, 'seekDone', elapsed); }
   }
 
   private backgroundInterrupted(): void {
@@ -363,8 +404,10 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
     if (!this.canPlay()) {
       attempt.background = false;
       attempt.systemPlay = false;
-      attempt.backgroundRequest = undefined;
-      void this.background.setPlaying(false);
+      if (attempt.backgroundRequest !== undefined || this.background.isRunning) {
+        attempt.backgroundRequest = undefined;
+        void this.background.pauseTask();
+      }
       if (!this.foreground && this.spoken) {
         clearTimeout(attempt.watchdog);
         attempt.watchdog = -1;
@@ -377,8 +420,7 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
       return;
     }
     if (state === 'playing') {
-      if (this.foreground) { void this.acquireBackground(attempt); }
-      void this.background.setPlaying(true);
+      if (this.foreground) { void this.acquireBackground(attempt, player); }
       if (this.spoken && attempt.watchdog < 0) {
         this.voiceDeadline(attempt, player);
       }
@@ -453,18 +495,19 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
           this.reconcile();
         }
       });
-      if (AppEnvironment.probeTls) {
-        player.on('timeUpdate', (time: number) => this.position(attempt, player, time));
-        if (this.role === 'letter-music' || this.role === 'bless-music') {
-          player.on('volumeChange', (volume: number) => {
-            if (this.live(attempt)) { this.trace(attempt, 'volume', Math.round(volume * 100)); }
-          });
-        }
+      if (this.role === 'quest-music') {
+        player.on('durationUpdate', (duration: number) => this.updateDuration(attempt, player, duration));
+        player.on('seekDone', (time: number) => this.finishSystemSeek(attempt, player, time));
       }
-      player.dataSrc = {
-        fileSize: attempt.bytes.byteLength,
-        callback: (buffer: ArrayBuffer, length: number, position?: number) => attempt.read(buffer, length, position)
-      };
+      if (this.role === 'quest-music' || AppEnvironment.probeTls) {
+        player.on('timeUpdate', (time: number) => this.position(attempt, player, time));
+      }
+      if (AppEnvironment.probeTls && (this.role === 'letter-music' || this.role === 'bless-music')) {
+        player.on('volumeChange', (volume: number) => {
+          if (this.live(attempt)) { this.trace(attempt, 'volume', Math.round(volume * 100)); }
+        });
+      }
+      player.dataSrc = attempt.dataSource();
     } catch {
       this.fail(attempt);
     }
@@ -485,6 +528,7 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
         player.audioInterruptMode = audio.InterruptMode.SHARE_MODE;
         player.loop = !this.spoken;
         this.applyVolume(player);
+        this.updateDuration(attempt, player, player.duration);
         attempt.ready = true;
         this.trace(attempt, 'duration', player.duration);
       } else if (state === 'playing' && this.spoken && this.canPlay()) {
@@ -504,6 +548,9 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
         return;
       }
       this.reconcile();
+      if (state === 'paused' || (state === 'playing' && this.canPlay())) {
+        this.syncSystemPlayback(attempt, player);
+      }
     } catch {
       this.fail(attempt);
     }
@@ -516,10 +563,15 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
     attempt.watchdog = setTimeout(() => this.fail(attempt), Math.min(2000000000, remaining + 10000));
   }
 
-  private acquireBackground(attempt: BgmAttempt): Promise<boolean> {
+  private acquireBackground(attempt: BgmAttempt, player: media.AVPlayer): Promise<boolean> {
     if (!this.backgroundAllowed || this.backgroundContext === undefined) { return Promise.resolve(false); }
     if (attempt.backgroundRequest === undefined) {
-      attempt.backgroundRequest = this.background.start(this.backgroundContext, `${this.owner}:${attempt.number}`);
+      attempt.backgroundRequest = this.background.start(this.backgroundContext, `${this.owner}:${attempt.number}`,
+        attempt.dataSource()).then((acquired: boolean) => {
+        // Entering gameplay can open the system session for an already playing briefing track.
+        if (player.state === 'playing' && this.canPlay()) { this.syncSystemPlayback(attempt, player); }
+        return acquired;
+      });
     }
     return attempt.backgroundRequest;
   }
@@ -531,10 +583,11 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
         await player.prepare();
       } else if (command === 'play') {
         if (this.role === 'quest-music' && this.backgroundAllowed && this.backgroundContext !== undefined) {
-          const acquired: boolean = await this.acquireBackground(attempt);
+          const acquired: boolean = await this.acquireBackground(attempt, player);
           attempt.systemPlay = false;
           // A task/session request can complete after leaving, pausing, or going to the background.
           if (!this.live(attempt) || (!this.foreground && !acquired) || !this.canPlay()) { return; }
+          this.syncSystemPlayback(attempt, player, player.currentTime, 'buffering');
         }
         await player.play();
       } else {
@@ -551,6 +604,9 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
         (command !== 'play' || player.state === 'playing' || !this.canPlay()) &&
         (command !== 'pause' || player.state !== 'playing' || this.canPlay())) {
         this.reconcile();
+        if (command === 'play' && player.state !== 'playing' && !this.canPlay()) {
+          this.syncSystemPlayback(attempt, player);
+        }
       }
     }
   }
@@ -583,16 +639,42 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
   }
 
   private position(attempt: BgmAttempt, player: media.AVPlayer, time: number): void {
-    if (!this.live(attempt) || player.state !== 'playing' || !this.canPlay() || !Number.isFinite(time) || time < 0) {
+    if (!this.live(attempt) || player.state !== 'playing' || !this.canPlay() || attempt.seekTarget !== undefined ||
+      !Number.isFinite(time) || time < 0) {
       return;
     }
-    if (attempt.lastTime - time > 500) { this.trace(attempt, 'loop', time); }
-    attempt.lastTime = time;
-    const bucket: number = Math.floor(time / 1000);
-    if (bucket !== attempt.lastBucket) {
-      attempt.lastBucket = bucket;
-      this.trace(attempt, 'position', time);
+    if (time < attempt.lastTime) {
+      if (attempt.lastTime - time > 500) { this.trace(attempt, 'loop', time); }
+      this.syncSystemPlayback(attempt, player, time);
     }
+    attempt.lastTime = time;
+    if (AppEnvironment.probeTls) {
+      const bucket: number = Math.floor(time / 1000);
+      if (bucket !== attempt.lastBucket) {
+        attempt.lastBucket = bucket;
+        this.trace(attempt, 'position', time);
+      }
+    }
+  }
+
+  private updateDuration(attempt: BgmAttempt, player: media.AVPlayer, duration: number): void {
+    if (!this.live(attempt) || !Number.isSafeInteger(duration) || duration <= 0 || duration === attempt.duration) {
+      return;
+    }
+    attempt.duration = duration;
+    this.syncSystemPlayback(attempt, player);
+  }
+
+  private syncSystemPlayback(attempt: BgmAttempt, player: media.AVPlayer, time: number = player.currentTime,
+    state: QuestBgmPlaybackState = player.state === 'playing' ? 'playing' : 'paused'): void {
+    if (!this.backgroundAllowed || !this.live(attempt) || !attempt.ready) { return; }
+    const elapsed: number = Number.isFinite(time) ? Math.max(0, Math.floor(time)) : 0;
+    void this.background.setPlayback({
+      state,
+      elapsedTime: attempt.duration > 0 ? Math.min(elapsed, attempt.duration) : elapsed,
+      updateTime: Date.now(),
+      duration: attempt.duration
+    });
   }
 
   private fail(attempt: BgmAttempt): void {
@@ -610,6 +692,7 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
     this.attempt = undefined;
     attempt.cancelRequest();
     clearTimeout(attempt.watchdog);
+    clearTimeout(attempt.seekTimer);
     this.retired = this.retired.then(async (alreadyQuiet: boolean) => {
       let quiet: boolean = true;
       try {

@@ -6,6 +6,8 @@ import { StarwardVideoViewerState } from './StarwardVideoViewer';
 import { clueRevealAnimation, StarwardClueDialogDecoration } from './StarwardClueMotion';
 import { STARWARD_RADIUS_PANEL } from './StarwardRadii';
 
+const PANEL_BORDER_WIDTH: number = 1;
+
 /** Only the reading viewport shrinks when the dialog reaches its height limit. */
 @ComponentV2
 export struct StarwardCombinationDialog {
@@ -19,6 +21,7 @@ export struct StarwardCombinationDialog {
   @Require @Param maxHeight: number;
   @Param reducedMotion: boolean = true;
   @Param motionEnabled: boolean = false;
+  @Param archiveReading: boolean = false;
   @Event acknowledge: () => void = () => {};
   @Event openImage: (partIndex: number) => void = () => {};
   @Event openVideo: (partIndex: number) => void = () => {};
@@ -27,8 +30,9 @@ export struct StarwardCombinationDialog {
   @Local private panelHeight: number = 0;
   @Local private revealed: boolean = true;
 
-  aboutToAppear(): void { this.revealed = !this.motionEnabled; }
+  aboutToAppear(): void { this.revealed = !this.revealMotion(); }
 
+  private revealMotion(): boolean { return this.motionEnabled && !this.archiveReading; }
   private compact(): boolean { return this.panelWidth + 40 <= 620; }
   private bodyPadding(): number { return Math.max(24, Math.min(44, (this.panelWidth + 40) * 0.05)); }
   private footerPadding(): number { return Math.max(20, Math.min(44, (this.panelWidth + 40) * 0.05)); }
@@ -59,13 +63,16 @@ export struct StarwardCombinationDialog {
             .fontWeight(FontWeight.Bold).fontColor($r('app.color.strong'))
             .opacity(this.revealed ? 1 : 0).translate({ y: this.revealed ? 0 : 28 })
             .scale({ x: this.revealed ? 1 : 0.98, y: this.revealed ? 1 : 0.98 })
-            .animation(clueRevealAnimation(this.motionEnabled, 70))
+            .animation(clueRevealAnimation(this.revealMotion(), 70))
           Column() {
             StarwardRichContent({ content: this.clue.content.text, nodeId: 'gameplay-combination',
               ownerKey: this.ownerKey, ownerIsCurrent: this.ownerIsCurrent, imageCache: this.imageCache,
               inlineVideo: this.inlineVideo, inlineVideoSlot: this.inlineVideoSlot,
               color: $r('app.color.text'), clueBody: true, textSize: 15, lineHeight: '27.75fp',
               maxMediaHeight: Math.min(640, (this.maxHeight + 40) * 0.58),
+              availableWidth: this.archiveReading ?
+                Math.max(0, this.panelWidth - 2 * (this.bodyPadding() + PANEL_BORDER_WIDTH)) : 0,
+              reserveImageSpace: this.archiveReading,
               mediaMargin: 16, reducedMotion: this.reducedMotion,
               openImage: (index: number) => this.openImage(index),
               openVideo: (index: number) => this.openVideo(index), playVideo: (index: number) => this.playVideo(index),
@@ -73,7 +80,7 @@ export struct StarwardCombinationDialog {
           }.id('gameplay-combination-content').width('100%').alignItems(HorizontalAlign.Start).margin({ top: 18 })
             .opacity(this.revealed ? 1 : 0).translate({ y: this.revealed ? 0 : 28 })
             .scale({ x: this.revealed ? 1 : 0.98, y: this.revealed ? 1 : 0.98 })
-            .animation(clueRevealAnimation(this.motionEnabled, 130))
+            .animation(clueRevealAnimation(this.revealMotion(), 130))
         }.width('100%').alignItems(HorizontalAlign.Start)
           .padding(this.bodyPadding())
       }.id('gameplay-combination-scroll').width('100%').flexShrink(1)
@@ -111,8 +118,13 @@ export struct StarwardCombinationDialog {
     }.id('gameplay-combination-dialog').width(this.panelWidth)
       .constraintSize({ maxHeight: this.maxHeight })
       .backgroundColor($r('app.color.raised'))
-      .border({ width: 1, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.border_strong') }).clip(true)
-      .onAppear(() => UIUtils.applySync(() => { this.revealed = true; }))
+      .border({ width: PANEL_BORDER_WIDTH, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.border_strong') })
+      .clip(true)
+      .onAppear(() => {
+        if (!this.revealed) {
+          try { UIUtils.applySync(() => { this.revealed = true; }); } catch { this.revealed = true; }
+        }
+      })
       .onAreaChange((_previous: Area, current: Area) => {
         const height: number = Number(current.height);
         if (Number.isFinite(height) && height > 0 && height !== this.panelHeight) { this.panelHeight = height; }

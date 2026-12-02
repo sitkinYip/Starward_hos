@@ -161,7 +161,7 @@ function effect(value: Object): GameplayEffect {
   return result;
 }
 
-function clue(value: Object): GameplayClue {
+export function decodeGameplayClue(value: Object): GameplayClue {
   const source: Record<string, Object> = record(value);
   const result: GameplayClue = new GameplayClue();
   result.id = text(source, 'id', true);
@@ -238,7 +238,7 @@ export function decodeGameplay(body: string): GameplaySnapshot {
   }
   const clues: Object[] = array(source['clues']);
   for (let i: number = 0; i < clues.length; i++) {
-    result.clues.push(clue(clues[i]));
+    result.clues.push(decodeGameplayClue(clues[i]));
   }
   if (source['transitionEffects'] !== undefined) {
     result.transitionEffectsProvided = true;

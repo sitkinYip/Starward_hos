@@ -4,7 +4,7 @@
   "account": "starward_preview",
   "credentialStorage": "Ignored local mode600 login.json; credentials and app sessions never embedded in HAP",
   "sourceCommit": "c28f488d6b682ae213713ccdd2d992595a941ae3",
-  "sourceSnapshotSha256": "79eb5fdc2de9ac87eb97e9bfd529f318a311e8e67d57d87af316817b76ea6af2",
+  "sourceSnapshotSha256": "246b8793fea5fee2dcda4525e97df0750c8f44ed556861dd891e4e1d9a91f248",
   "version": "0.40.1",
   "initializedOnce": true,
   "directLoginValidation": "verified_direct_login",
@@ -25,5 +25,5 @@
   "playerOnlyProxy": true,
   "databasePersistsAcrossStop": true,
   "acceptance": "Host preparation/readiness only; root must separately build/install and verify native login and preview",
-  "startedAt": "2026-11-25T10:28:35.394Z"
+  "startedAt": "2026-12-02T06:31:53.234Z"
 }
