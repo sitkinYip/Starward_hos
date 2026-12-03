@@ -10,7 +10,7 @@ import { ProductionTransport } from '../main/ets/platform/ProductionTransport';
 import { PRODUCTION_API_ORIGIN } from '../main/ets/platform/AppEnvironment';
 import { ASSIGNMENT_JSON, PLAYER_JSON } from './Contract.test';
 
-class StubTransport implements HttpTransport {
+export class StubTransport implements HttpTransport {
   requests: TransportRequest[] = [];
   replies: TransportResponse[] = [];
   failure: GameFailure | null = null;
@@ -82,7 +82,7 @@ class StubTransport implements HttpTransport {
   }
 }
 
-class TestCredentialStore implements CredentialStore {
+export class TestCredentialStore implements CredentialStore {
   saved: SavedSession | null;
   failClear: boolean = false;
   failSave: boolean = false;

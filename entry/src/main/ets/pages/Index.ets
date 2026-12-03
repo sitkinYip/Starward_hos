@@ -1,6 +1,7 @@
 import { autoFillManager, common } from '@kit.AbilityKit';
 import { LengthMetrics, window, KeyboardAvoidMode as PageKeyboardAvoidMode } from '@kit.ArkUI';
 import { SliceViewModel } from '../features/SliceViewModel';
+import { endsInviteForPrivacy, InviteActions, NfcInviteCoordinator } from '../features/NfcInviteCoordinator';
 import { AssignmentBrief } from '../features/AssignmentBrief';
 import { GAMEPLAY_MAX_CONTENT_WIDTH, GAMEPLAY_TITLE_MIN_TOP, GAMEPLAY_TITLE_SIDE_GUTTER } from '../features/GameplayChrome';
 import { GameplayPage } from '../features/GameplayPage';
@@ -178,6 +179,12 @@ struct Index {
   @Env(ReadonlyEnvKey.WINDOW_AVOID_AREA) avoidArea: window.UIEnvWindowAvoidAreaInfoVP;
   @Env(ReadonlyEnvKey.WINDOW_SIZE) windowSize: window.SizeInVP;
   @Local vm: SliceViewModel = createSliceViewModel();
+  @Local private invite: NfcInviteCoordinator = new NfcInviteCoordinator();
+  @Local private showRetapHint: boolean = false;
+  private inviteConflict: boolean = false;
+  // Other monitors can observe the new gate before gateChanged has cleared its form.
+  private formGate: string = 'login';
+  private loginDraftEdited: boolean = false;
   @Local private atmosphere: AssignmentAtmosphereState = new AssignmentAtmosphereState();
   @Local account: string = '';
   @Local password: string = '';
@@ -234,6 +241,7 @@ struct Index {
   private privacyOwnerRevision: number = 0;
   private privacyRestorePending: boolean = true;
   private privacyRevocationHandled: boolean = false;
+  private lastConfirmedPrivacyAllowed: boolean = false;
   private unsubscribePrivacy: (() => void) | null = null;
   private readonly displayFont: string = 'sans-serif';
   private widgetRouteInFlight: WidgetRoute | null = null;
@@ -242,10 +250,11 @@ struct Index {
     if (foreground && AppEnvironment.hostedPrivacy) { this.checkHostedPrivacy(); }
     this.lobbyVisibilityChanged();
     if (foreground) {
+      this.restoreIfReady();
+      this.dispatchPendingRoute();
       this.startClock();
       if (AppEnvironment.pushEnabled && this.privacyAllowed) { this.vm.retryPushRemoval(); }
       if (this.privacyAllowed && this.vm.gate === 'home') {
-        this.dispatchPendingRoute();
         this.syncPushOnArrival();
         this.vm.refresh();
         this.vm.refreshCompanionWidget();
@@ -273,9 +282,62 @@ struct Index {
     }
   };
 
-  private routeListener: (id: string) => void = (_id: string) => { this.dispatchPendingRoute(); };
+  private readonly inviteActions: InviteActions = {
+    fillLogin: (account: string, password: string): void => {
+      this.account = account;
+      this.password = password;
+      this.vm.clearLoginInputError();
+    },
+    fillOldPassword: (password: string): void => { this.oldPassword = password; },
+    signOut: (): void => this.signOutAndClear(true),
+    openAssignment: (id: string): void => {
+      this.vm.narrative.close();
+      if (LaunchRoutes.focusInviteAssignment(this.paths, this.selectedId, id, !this.motion.reduced)) { return; }
+      this.paths.clear(!this.motion.reduced);
+      void this.openAssignment(id);
+    }
+  };
+
+  private routeListener: (id: string) => void = (_id: string) => { this.receiveLaunchRoute(); };
+
+  private receiveLaunchRoute(): void {
+    const authInProgress: boolean = this.vm.securityBusy || ((this.vm.gate === 'login' ||
+      this.vm.gate === 'password') && this.vm.busy) || (this.vm.gate === 'password' &&
+      (this.oldPassword.length > 0 || this.newPassword.length > 0 || this.confirmation.length > 0)) ||
+      (this.vm.gate === 'login' && this.loginDraftEdited && (this.account.length > 0 || this.password.length > 0));
+    const result = this.invite.receiveLaunch(authInProgress);
+    if (result !== 'none') {
+      this.showRetapHint = false;
+      this.inviteConflict = result === 'busy' || this.inviteConflict;
+      if (AppEnvironment.hostedPrivacy && this.foreground) { this.checkHostedPrivacy(); }
+    }
+    this.dispatchPendingRoute();
+  }
+
+  private cancelInvite(): void {
+    if (this.invite.active()) {
+      this.invite.cancel();
+      this.loginDraftEdited = false;
+      this.account = '';
+      this.clearPasswords();
+    }
+    this.inviteConflict = false;
+    this.showRetapHint = false;
+    LaunchRoutes.deferred.supersede();
+  }
+
+  private advanceInvite(): void {
+    if (!this.privacyOwnerActive || this.formGate !== this.vm.gate) { return; }
+    if (this.inviteConflict && this.privacyAllowed && this.foreground) {
+      this.inviteConflict = false;
+      StarwardFeedback.toast(this.getUIContext(), '请先完成或取消当前流程，再碰新的邀请卡。');
+    }
+    this.invite.advance(this.vm, this.privacyAllowed, this.foreground, this.privacyRestorePending, this.inviteActions);
+  }
 
   private dispatchPendingRoute(): void {
+    this.advanceInvite();
+    if (this.invite.active()) { return; }
     if (!this.privacyAllowed || !this.foreground || this.vm.gate !== 'home' ||
       this.vm.securityUnconfirmed || this.vm.securityBusy) {
       return;
@@ -391,24 +453,34 @@ struct Index {
     if (this.pushAvailable()) { void this.pushFlow?.sync(action); }
   }
 
-  private checkHostedPrivacy(): boolean {
+  private checkHostedPrivacy(declined: boolean = false): boolean {
     if (!this.privacyOwnerActive) { return false; }
     const state: HostedPrivacyState = HostedPrivacy.getState();
+    if (endsInviteForPrivacy(state, this.lastConfirmedPrivacyAllowed, declined)) { this.cancelInvite(); }
     if (state === HostedPrivacyState.ALLOWED) {
+      this.lastConfirmedPrivacyAllowed = true;
       this.privacyAllowed = true;
       this.privacyRevocationHandled = false;
-      if (this.foreground && this.privacyRestorePending && this.vm.gate === 'login') {
-        this.privacyRestorePending = false;
-        void this.vm.restoreSession();
+      this.restoreIfReady();
+      if (this.foreground) {
+        const inviteRevision: number = this.invite.revision;
+        void LaunchRoutes.deferred.read(() => this.privacyOwnerActive && this.privacyAllowed &&
+          HostedPrivacy.getState() === HostedPrivacyState.ALLOWED,
+          (uri: string): boolean => LaunchRoutes.receiveInvite(uri)).then((retap: boolean) => {
+          if (retap && this.privacyOwnerActive && this.privacyAllowed && this.invite.revision === inviteRevision) {
+            this.showRetapHint = true;
+          }
+        });
       }
       return true;
     }
-    if (state === HostedPrivacyState.CONFIRMED_NOT_ALLOWED) {
+    if (state === HostedPrivacyState.CONFIRMED_NOT_ALLOWED || state === HostedPrivacyState.NEEDS_CONSENT) {
+      this.lastConfirmedPrivacyAllowed = false;
       this.privacyAllowed = false;
-      this.privacyRestorePending = false;
-      if (!this.privacyRevocationHandled || this.vm.gate === 'signout-error') {
+      this.privacyRestorePending = true;
+      if (!this.privacyRevocationHandled) {
         this.privacyRevocationHandled = true;
-        this.logout();
+        this.signOutAndClear(true);
       }
     } else if (this.privacyAllowed) {
       this.suspendPrivateSession();
@@ -416,7 +488,16 @@ struct Index {
     return false;
   }
 
+  private restoreIfReady(): void {
+    if (this.privacyOwnerActive && this.foreground && this.privacyAllowed && this.privacyRestorePending &&
+      !this.vm.busy && this.vm.gate === 'login') {
+      this.privacyRestorePending = false;
+      void this.vm.restoreSession().then(() => this.advanceInvite());
+    }
+  }
+
   private suspendPrivateSession(privacySuspended: boolean = true): void {
+    if (privacySuspended) { this.invite.pauseForPrivacy(); }
     this.privacyAllowed = false;
     this.pushFlow?.reset();
     // An explicit signout already owns durable deletion; never start restoration behind it.
@@ -433,12 +514,15 @@ struct Index {
       return;
     }
     const revision: number = this.privacyOwnerRevision;
+    const inviteRevision: number = this.invite.revision;
     this.privacyError = '';
     this.privacyBusy = true;
     const result: HostedPrivacyRequestResult = await HostedPrivacy.requestConsent(context);
     if (!this.privacyOwnerActive || revision !== this.privacyOwnerRevision) { return; }
     this.privacyBusy = false;
-    if (!this.checkHostedPrivacy() && result === HostedPrivacyRequestResult.LAUNCH_FAILED) {
+    if (!this.checkHostedPrivacy(result === HostedPrivacyRequestResult.DECLINED_OR_CANCELLED &&
+      inviteRevision === this.invite.revision) &&
+      result === HostedPrivacyRequestResult.LAUNCH_FAILED) {
       this.privacyError = '暂时无法打开隐私确认，请重试。';
     }
   }
@@ -454,6 +538,7 @@ struct Index {
   }
 
   aboutToAppear(): void {
+    this.privacyOwnerActive = true;
     try {
       this.getUIContext().getFont().registerFont({
         familyName: 'StarwardSerif', familySrc: $rawfile('fonts/NotoSerifSC.ttf')
@@ -493,6 +578,7 @@ struct Index {
       }
     });
     this.foreground = AppLifecycle.isForeground();
+    this.receiveLaunchRoute();
     if (AppEnvironment.pushEnabled && context !== undefined) {
       this.vm.attachPush(new HarmonyPushDevice(context));
       this.pushFlow = createPushPermissionFlow(context, () => this.privacyAllowed ? this.vm.pushSyncOwner() : '',
@@ -501,16 +587,16 @@ struct Index {
         new PushOnboardingPreference(context));
     }
     if (AppEnvironment.hostedPrivacy) {
-      this.privacyOwnerActive = true;
       this.unsubscribePrivacy = HostedPrivacy.subscribe(() => { this.checkHostedPrivacy(); });
       this.checkHostedPrivacy();
     }
     this.lobbyVisibilityChanged();
     this.startClock();
-    if (!AppEnvironment.hostedPrivacy) { void this.vm.restoreSession(); }
+    this.restoreIfReady();
   }
 
   aboutToDisappear(): void {
+    this.cancelInvite();
     this.pushOnboarding?.bindOwner('');
     this.clearJourneyToast();
     this.clearAuthToast();
@@ -659,6 +745,8 @@ struct Index {
     this.showHelp = false;
     this.clearJourneyToast();
     this.clearPasswords();
+    this.formGate = this.vm.gate;
+    this.loginDraftEdited = false;
     if (this.vm.gate !== 'home') {
       if (this.vm.gate === 'signout' || this.vm.gate === 'signout-error') { LaunchRoutes.clear(); }
       this.pushFlow?.reset();
@@ -667,11 +755,14 @@ struct Index {
       this.mainIndex = 0;
       this.returnAssignmentId = '';
       this.cancelAvatarCrop();
-    } else {
-      this.dispatchPendingRoute();
-      this.syncPushOnArrival();
     }
+    this.restoreIfReady();
+    this.dispatchPendingRoute();
+    if (this.vm.gate === 'home') { this.syncPushOnArrival(); }
   }
+
+  @Monitor('vm.busy')
+  private authBusyChanged(): void { this.advanceInvite(); }
 
   @Monitor('vm.securityUnconfirmed', 'vm.securityBusy', 'privacyAllowed')
   secureRoutesAvailable(): void {
@@ -954,7 +1045,12 @@ struct Index {
   }
 
   private logout(): void {
-    this.vm.logout();
+    this.cancelInvite();
+    this.signOutAndClear();
+  }
+
+  private signOutAndClear(waitForCleanup: boolean = false): void {
+    this.vm.logout(waitForCleanup);
     this.clearAccountContext();
   }
 
@@ -1182,15 +1278,18 @@ struct Index {
   }
 
   private async submitLogin(): Promise<void> {
-    if (this.vm.busy || this.vm.gate !== 'login') { return; }
+    if (this.vm.busy || this.vm.gate !== 'login' || !this.privacyAllowed || !this.foreground ||
+      this.privacyRestorePending) { return; }
     this.clearAuthToast();
     const epoch: number = this.authFeedbackEpoch;
-    await this.vm.login(this.account, this.password, () => {
-      if (AppEnvironment.production && this.foreground && this.privacyAllowed) {
+    LaunchRoutes.deferred.supersede();
+    await this.invite.submitLogin(this.vm, this.account, this.password, () => {
+      if (AppEnvironment.production && this.privacyOwnerActive && this.foreground && this.privacyAllowed) {
         // The system reads the input nodes before the login form is removed.
         autoFillManager.requestAutoSave(this.getUIContext());
       }
     });
+    this.advanceInvite();
     if (epoch === this.authFeedbackEpoch && this.foreground && this.privacyAllowed &&
       this.vm.gate === 'login' && this.vm.loginNetworkError) {
       this.authToast.show(this.getUIContext(), this.vm.error, this.safeBottom());
@@ -1219,15 +1318,25 @@ struct Index {
       Column({ space: 16 }) {
         LabeledInput({ label: '登录账号', placeholder: '你的冒险者账号', fieldId: 'account',
           inputType: AppEnvironment.production ? InputType.USER_NAME : InputType.Normal,
-          enableAutoFill: AppEnvironment.production && this.foreground,
+          enableAutoFill: AppEnvironment.production && this.foreground && !this.invite.isCardPassword(this.password),
           value: this.account, disabled: this.vm.busy, changed: (value: string) => {
-            if (value !== this.account) { this.vm.clearLoginInputError(); }
+            if (value !== this.account) {
+              this.vm.clearLoginInputError();
+              this.loginDraftEdited = true;
+              const cardPassword: boolean = this.invite.isCardPassword(this.password);
+              if (this.invite.editAccount(value) && cardPassword) { this.password = ''; }
+            }
             this.account = value;
           } })
         LabeledInput({ label: '密码', placeholder: '输入通行密语', fieldId: 'password', value: this.password,
-          inputType: InputType.Password, enableAutoFill: AppEnvironment.production && this.foreground,
+          inputType: InputType.Password,
+          enableAutoFill: AppEnvironment.production && this.foreground && !this.invite.isCardPassword(this.password),
           disabled: this.vm.busy, changed: (value: string) => {
-            if (value !== this.password) { this.vm.clearLoginInputError(); }
+            if (value !== this.password) {
+              this.vm.clearLoginInputError();
+              this.loginDraftEdited = true;
+              this.invite.editForm();
+            }
             this.password = value;
           } })
         if (!this.vm.loginNetworkError) {
@@ -1242,6 +1351,9 @@ struct Index {
         closeId: 'login-help-close', leftInset: this.safeLeft(), rightInset: this.safeRight(),
         anchor: () => { this.loginHelpLink() }, content: () => { this.loginHelpContent() }
       }).width('100%').margin({ top: 12 })
+      if (this.showRetapHint && !this.invite.active()) {
+        Text('安装完成后，请再次碰一下邀请卡').id('invite-retap').fontSize(13).fontColor($r('app.color.muted'))
+      }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -1259,6 +1371,7 @@ struct Index {
     Column() {
       Text('账号由游戏管理员提供，暂不开放注册。忘记密码时，请联系游戏管理员重置。')
         .fontSize(15).lineHeight('24fp').fontColor($r('app.color.text')).width('100%')
+      Text('安装完成后，请再次碰一下邀请卡').fontSize(15).lineHeight('24fp').fontColor($r('app.color.text')).width('100%')
     }.id('login-help-sheet').width('100%').padding({ top: 8, left: 24 + this.safeLeft(),
       right: 24 + this.safeRight(), bottom: 24 })
   }
@@ -1276,15 +1389,25 @@ struct Index {
         .margin({ top: 12, bottom: 24 })
       Column({ space: 16 }) {
         LabeledInput({ label: '当前密码', fieldId: 'old-password', value: this.oldPassword,
-          inputType: InputType.Password, disabled: this.vm.busy, changed: (value: string) => this.oldPassword = value })
+          inputType: InputType.Password, disabled: this.vm.busy || this.vm.securityUnconfirmed,
+          changed: (value: string) => { this.oldPassword = value; this.invite.editForm(); } })
         LabeledInput({ label: '新密码', fieldId: 'new-password', value: this.newPassword,
-          inputType: InputType.Password, disabled: this.vm.busy, changed: (value: string) => this.newPassword = value })
+          inputType: InputType.Password, disabled: this.vm.busy || this.vm.securityUnconfirmed,
+          changed: (value: string) => { this.newPassword = value; this.invite.editForm(); } })
         LabeledInput({ label: '确认新密码', fieldId: 'confirm-password', value: this.confirmation,
-          inputType: InputType.Password, disabled: this.vm.busy, changed: (value: string) => this.confirmation = value })
+          inputType: InputType.Password, disabled: this.vm.busy || this.vm.securityUnconfirmed,
+          changed: (value: string) => { this.confirmation = value; this.invite.editForm(); } })
         InlineError({ message: this.vm.error, fieldId: 'error-message' })
-        PrimaryAction({ label: this.vm.busy ? '正在保存…' : '保存新密码',
-          actionEnabled: !this.vm.busy && this.vm.mode !== 'unavailable',
-          action: () => { this.vm.changePassword(this.oldPassword, this.newPassword, this.confirmation); } })
+        if (this.vm.securityUnconfirmed) {
+          PrimaryAction({ label: '重新登录', action: () => {
+            this.invite.recoverPassword(this.vm.player.account);
+            this.signOutAndClear(true);
+          } })
+        } else {
+          PrimaryAction({ label: this.vm.busy ? '正在保存…' : '保存新密码',
+            actionEnabled: !this.vm.busy && this.vm.mode !== 'unavailable',
+            action: () => { void this.invite.changePassword(this.vm, this.oldPassword, this.newPassword, this.confirmation); } })
+        }
         Button('退出登录', { type: ButtonType.Normal }).id('forced-logout').width('100%').height(44)
           .fontSize(14).fontColor($r('app.color.muted')).backgroundColor(Color.Transparent).onClick(() => this.logout())
       }.width('100%')
@@ -1329,6 +1452,11 @@ struct Index {
         } else {
           this.changePassword()
         }
+        if (this.invite.active()) {
+          Button('取消邀请', { type: ButtonType.Normal }).id('invite-cancel').constraintSize({ minHeight: 44 })
+            .fontSize(14).fontColor($r('app.color.muted')).backgroundColor(Color.Transparent)
+            .onClick(() => this.cancelInvite())
+        }
       }.id('auth-form-card').width('100%').padding({ left: 20, right: 20, top: 24, bottom: 24 })
         .border({ width: 1, color: $r('app.color.border_strong'), radius: STARWARD_RADIUS_PANEL })
         .linearGradient({ angle: 180,
@@ -1368,12 +1496,13 @@ struct Index {
     StarwardSessionStatus({
       restoring: this.vm.gate === 'restoring' || this.vm.gate === 'restore-error',
       message: this.vm.gate === 'restore-error' || this.vm.gate === 'signout-error' ? this.vm.error : '',
+      hasInvite: this.invite.active(), cancelInvite: () => this.cancelInvite(),
       displayFont: this.displayFont, viewport: this.windowSize.height, safeTop: this.safeTop(),
       safeBottom: this.safeBottom(), motionEnabled: this.foreground && !this.motion.reduced,
       retry: () => {
         if (this.vm.gate === 'restore-error') { void this.vm.restoreSession(); }
-        else if (this.vm.gate === 'signout-error') { this.logout(); }
-      }, useLogin: () => this.logout()
+        else if (this.vm.gate === 'signout-error') { this.signOutAndClear(true); }
+      }, useLogin: () => this.signOutAndClear(true)
     })
   }
 
@@ -2038,7 +2167,10 @@ struct Index {
   build() {
     Stack() {
       StarwardPrivacySheet({
-        visible: !this.privacyAllowed, busy: this.privacyBusy, error: this.privacyError,
+        visible: !this.privacyAllowed, busy: this.privacyBusy,
+        error: this.vm.gate === 'signout-error' ? this.vm.error : this.privacyError,
+        cleanupFailed: this.vm.gate === 'signout-error', retryCleanup: () => this.signOutAndClear(true),
+        hasInvite: this.invite.active(), cancelInvite: () => this.cancelInvite(),
         viewportHeight: this.windowSize.height, leftInset: this.safeLeft(), rightInset: this.safeRight(),
         bottomInset: this.safeBottom(), continueConsent: () => { void this.requestHostedPrivacy(); },
         openPolicy: () => { void this.openHostedPrivacyPolicy(); }, anchor: () => { this.privacyGatedContent() }

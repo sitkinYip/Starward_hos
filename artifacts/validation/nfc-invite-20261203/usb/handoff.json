@@ -1,0 +1,18 @@
+{
+  "status": "passed",
+  "bundle": "com.sitkin.starward.preview",
+  "fixedSignedHapSha256": "d601b49a86bbf3a281455de8d0ac3e56fba47c932876a162adfd90e93f9432f5",
+  "appAndWidgetBytecodeSameInThreeFinalBuilds": true,
+  "sourceInventoryMatchedAcrossThreeBuilds": true,
+  "originalFixedCA": true,
+  "disposableCaDifferent": true,
+  "originalPreviewServerRunning": true,
+  "originalUsbMappingAttached": true,
+  "accountOnPhone": "starward_preview",
+  "fixedHomeCardsMatched": 4,
+  "finalFocusedView": "启程",
+  "observedAt": "2026-12-03T12:47:18+08:00",
+  "formalBundleStillInstalled": true,
+  "formalBundleUpdatePredatesThisRun": true,
+  "formalBundleInstalledVersion": "0.1.6"
+}

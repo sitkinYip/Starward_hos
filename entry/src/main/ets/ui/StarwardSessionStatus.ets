@@ -10,6 +10,8 @@ export struct StarwardSessionStatus {
   @Param safeTop: number = 0;
   @Param safeBottom: number = 0;
   @Param motionEnabled: boolean = false;
+  @Param hasInvite: boolean = false;
+  @Event cancelInvite: () => void = () => {};
   @Event retry: () => void = () => {};
   @Event useLogin: () => void = () => {};
 
@@ -26,6 +28,11 @@ export struct StarwardSessionStatus {
           .width('100%').constraintSize({ minHeight: 44 }).borderRadius(STARWARD_RADIUS_ROUND)
           .fontSize(14).fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
           .onClick(() => this.useLogin())
+      }
+      if (this.hasInvite) {
+        Button('取消邀请', { type: ButtonType.Normal }).id('session-invite-cancel')
+          .width('100%').constraintSize({ minHeight: 44 }).fontSize(14).fontColor($r('app.color.muted'))
+          .backgroundColor(Color.Transparent).onClick(() => this.cancelInvite())
       }
     }.width('100%').constraintSize({ maxWidth: 280 }).margin({ top: 4 })
   }

@@ -1,0 +1,74 @@
+{
+  "case": "A04-from-home",
+  "status": "passed",
+  "hapSha256": "386667bb50150f05f23a23ffd8773f8944e108addefb08e56039d0115faed19c",
+  "previewWindowFocused": true,
+  "observedAt": "2026-12-03T12:39:12+0800",
+  "visibleNodes": [
+    {
+      "id": "assignment-brief-header",
+      "type": "Column",
+      "bounds": [
+        0,
+        124,
+        1260,
+        298
+      ]
+    },
+    {
+      "id": "assignment-brief-scroll",
+      "type": "Scroll",
+      "bounds": [
+        0,
+        124,
+        1260,
+        2720
+      ]
+    },
+    {
+      "id": "start-assignment",
+      "type": "Button",
+      "bounds": [
+        113,
+        1188,
+        665,
+        1331
+      ]
+    },
+    {
+      "id": "briefing-session-title",
+      "type": "Text",
+      "bounds": [
+        249,
+        175,
+        1011,
+        247
+      ]
+    },
+    {
+      "id": "return-home",
+      "type": "Button",
+      "bounds": [
+        80,
+        139,
+        223,
+        282
+      ]
+    }
+  ],
+  "observations": {
+    "compatibilityHost": "starward.sitkin.cn",
+    "oldTemporaryPasswordUsedInWant": true,
+    "formSkipped": true,
+    "target": "星辰探险"
+  },
+  "requests": {
+    "target": [
+      [
+        "GET",
+        200,
+        true
+      ]
+    ]
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "case": "A11-ordinary",
+  "status": "passed",
+  "hapSha256": "386667bb50150f05f23a23ffd8773f8944e108addefb08e56039d0115faed19c",
+  "previewWindowFocused": true,
+  "observedAt": "2026-12-03T12:42:41+0800",
+  "visibleNodes": [
+    {
+      "id": "current-scroll",
+      "type": "Scroll",
+      "bounds": [
+        58,
+        823,
+        1202,
+        2720
+      ]
+    },
+    {
+      "id": "starward-native-tabbar",
+      "type": "TabBar",
+      "bounds": [
+        97,
+        2414,
+        1163,
+        2596
+      ]
+    },
+    {
+      "id": "lobby-identity",
+      "type": "Button",
+      "bounds": [
+        58,
+        152,
+        682,
+        321
+      ]
+    },
+    {
+      "id": "nav-home",
+      "type": "Column",
+      "bounds": [
+        136,
+        2427,
+        383,
+        2583
+      ]
+    }
+  ],
+  "observations": {
+    "differentInviteAcceptedAfterCancel": true,
+    "editingAccountClearedCardPassword": true,
+    "ordinaryLoginReachedHome": true,
+    "cancelledTargetReads": 0
+  },
+  "requests": {
+    "login": [
+      [
+        "POST",
+        200,
+        false
+      ]
+    ],
+    "me": [
+      [
+        "GET",
+        200,
+        true
+      ],
+      [
+        "GET",
+        200,
+        true
+      ]
+    ],
+    "list": [
+      [
+        "GET",
+        200,
+        true
+      ]
+    ]
+  }
+}

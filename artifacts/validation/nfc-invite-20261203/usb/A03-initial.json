@@ -1,0 +1,74 @@
+{
+  "case": "A03-initial",
+  "status": "passed",
+  "hapSha256": "767eeea9695275949c066bd89564a5af097401b73b033217ca2f34ec256585e1",
+  "previewWindowFocused": true,
+  "observedAt": "2026-12-03T12:34:17+0800",
+  "visibleNodes": [
+    {
+      "id": "account",
+      "type": "TextInput",
+      "bounds": [
+        126,
+        1394,
+        1135,
+        1564
+      ]
+    },
+    {
+      "id": "password",
+      "type": "TextInput",
+      "bounds": [
+        126,
+        1704,
+        1135,
+        1874
+      ]
+    },
+    {
+      "id": "invite-cancel",
+      "type": "Button",
+      "bounds": [
+        487,
+        2276,
+        774,
+        2419
+      ]
+    },
+    {
+      "id": "primary-action",
+      "type": "Button",
+      "bounds": [
+        126,
+        1925,
+        1134,
+        2094
+      ]
+    },
+    {
+      "id": "login-help",
+      "type": "Button",
+      "bounds": [
+        126,
+        2133,
+        1134,
+        2276
+      ]
+    }
+  ],
+  "observations": {
+    "coldStart": true,
+    "exactAccount": true,
+    "maskedPasswordLengthMatches": true,
+    "encodedSpecialCharacters": [
+      "+",
+      "&",
+      "=",
+      "%",
+      "#"
+    ],
+    "cancelVisible": true,
+    "loginPostBeforeClick": 0
+  },
+  "requests": {}
+}

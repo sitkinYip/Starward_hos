@@ -1,0 +1,83 @@
+{
+  "case": "A07",
+  "status": "passed",
+  "hapSha256": "386667bb50150f05f23a23ffd8773f8944e108addefb08e56039d0115faed19c",
+  "previewWindowFocused": true,
+  "observedAt": "2026-12-03T12:36:56+0800",
+  "visibleNodes": [
+    {
+      "id": "old-password",
+      "type": "TextInput",
+      "bounds": [
+        126,
+        1564,
+        1135,
+        1734
+      ]
+    },
+    {
+      "id": "new-password",
+      "type": "TextInput",
+      "bounds": [
+        126,
+        1874,
+        1135,
+        2044
+      ]
+    },
+    {
+      "id": "confirm-password",
+      "type": "TextInput",
+      "bounds": [
+        126,
+        2183,
+        1135,
+        2353
+      ]
+    },
+    {
+      "id": "primary-action",
+      "type": "Button",
+      "bounds": [
+        126,
+        2405,
+        1134,
+        2574
+      ]
+    },
+    {
+      "id": "forced-logout",
+      "type": "Button",
+      "bounds": [
+        126,
+        2626,
+        1134,
+        2720
+      ]
+    }
+  ],
+  "observations": {
+    "mustChangePasswordBefore": true,
+    "oldPasswordMasked": true,
+    "maskLengthMatchesSubmitted": true,
+    "newPasswordEmpty": true,
+    "confirmationEmpty": true,
+    "targetReadBeforeSave": false
+  },
+  "requests": {
+    "login": [
+      [
+        "POST",
+        200,
+        false
+      ]
+    ],
+    "me": [
+      [
+        "GET",
+        200,
+        true
+      ]
+    ]
+  }
+}

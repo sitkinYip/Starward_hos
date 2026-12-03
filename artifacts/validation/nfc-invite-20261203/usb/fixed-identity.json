@@ -1,0 +1,65 @@
+{
+  "case": "fixed-identity",
+  "status": "passed",
+  "hapSha256": "d601b49a86bbf3a281455de8d0ac3e56fba47c932876a162adfd90e93f9432f5",
+  "previewWindowFocused": true,
+  "observedAt": "2026-12-03T12:46:19+0800",
+  "visibleNodes": [
+    {
+      "id": "profile-scroll",
+      "type": "Scroll",
+      "bounds": [
+        0,
+        124,
+        1260,
+        2720
+      ]
+    },
+    {
+      "id": "profile-account",
+      "type": "Text",
+      "bounds": [
+        312,
+        2329,
+        1156,
+        2382
+      ]
+    },
+    {
+      "id": "profile-name",
+      "type": "TextInput",
+      "bounds": [
+        65,
+        2069,
+        1196,
+        2239
+      ]
+    },
+    {
+      "id": "starward-native-tabbar",
+      "type": "TabBar",
+      "bounds": [
+        97,
+        2414,
+        1163,
+        2596
+      ]
+    },
+    {
+      "id": "nav-home",
+      "type": "Column",
+      "bounds": [
+        136,
+        2427,
+        383,
+        2583
+      ]
+    }
+  ],
+  "observations": {
+    "readOnlyProfileAccount": "starward_preview",
+    "freshManualLogin": true,
+    "forcedPasswordGate": false,
+    "originalFixedCAAndMapping": true
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "case": "A05-reverse",
+  "status": "passed",
+  "hapSha256": "386667bb50150f05f23a23ffd8773f8944e108addefb08e56039d0115faed19c",
+  "previewWindowFocused": true,
+  "observedAt": "2026-12-03T12:40:37+0800",
+  "visibleNodes": [
+    {
+      "id": "account",
+      "type": "TextInput",
+      "bounds": [
+        126,
+        1394,
+        1135,
+        1564
+      ]
+    },
+    {
+      "id": "password",
+      "type": "TextInput",
+      "bounds": [
+        126,
+        1704,
+        1135,
+        1874
+      ]
+    },
+    {
+      "id": "invite-cancel",
+      "type": "Button",
+      "bounds": [
+        487,
+        2276,
+        774,
+        2419
+      ]
+    },
+    {
+      "id": "primary-action",
+      "type": "Button",
+      "bounds": [
+        126,
+        1925,
+        1134,
+        2094
+      ]
+    },
+    {
+      "id": "login-help",
+      "type": "Button",
+      "bounds": [
+        126,
+        2133,
+        1134,
+        2276
+      ]
+    }
+  ],
+  "observations": {
+    "previousPlayerVerifiedInProfile": true,
+    "originalInvitePrefilled": true,
+    "oldProfileGone": true,
+    "automaticLoginPosts": 0
+  },
+  "requests": {}
+}

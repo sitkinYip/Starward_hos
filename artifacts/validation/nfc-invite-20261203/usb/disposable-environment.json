@@ -1,0 +1,70 @@
+{
+  "backendSourceCommit": "7ee34f6e9a125eb93fab4e017e3ca0227bc35e3b",
+  "pocketBaseVersion": "0.40.1",
+  "backendMode": "real isolated PocketBase",
+  "separateDatabaseAndCA": true,
+  "tlsChecks": {
+    "positive": "curl --cacert: HTTP200",
+    "withoutCa": "curl exit60: untrusted chain rejected",
+    "wrongHostname": "curl --cacert for localhost: exit60, SAN mismatch rejected",
+    "systemTrustStoreModified": false,
+    "tlsVerificationDisabled": false
+  },
+  "includesHostTlsHealth": true,
+  "playerProxyRequests": [
+    {
+      "route": "assignmentDetail",
+      "method": "GET",
+      "status": 200,
+      "count": 20
+    },
+    {
+      "route": "assignments",
+      "method": "GET",
+      "status": 200,
+      "count": 25
+    },
+    {
+      "route": "changePassword",
+      "method": "POST",
+      "status": 200,
+      "count": 1
+    },
+    {
+      "route": "health",
+      "method": "GET",
+      "status": 200,
+      "count": 1
+    },
+    {
+      "route": "login",
+      "method": "POST",
+      "status": 200,
+      "count": 4
+    },
+    {
+      "route": "login",
+      "method": "POST",
+      "status": 400,
+      "count": 1
+    },
+    {
+      "route": "me",
+      "method": "GET",
+      "status": 200,
+      "count": 45
+    },
+    {
+      "route": "other",
+      "method": "GET",
+      "status": 200,
+      "count": 72
+    }
+  ],
+  "literalScanTextFilesBeforeCleanup": 29,
+  "disposableUsbRemoved": true,
+  "otherUsbMappingsPreserved": true,
+  "disposableDbRemoved": true,
+  "disposableCredentialStateRemoved": true,
+  "disposableTlsKeysRemoved": true
+}

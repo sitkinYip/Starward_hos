@@ -7,12 +7,14 @@ const PRIVACY_STATE_CHANGED: string = 'usual.event.PRIVACY_STATE_CHANGED';
 
 export enum HostedPrivacyState {
   ALLOWED,
+  NEEDS_CONSENT,
   CONFIRMED_NOT_ALLOWED,
   UNAVAILABLE
 }
 
 export enum HostedPrivacyRequestResult {
-  PRESENTED,
+  AGREEMENT_REPORTED,
+  DECLINED_OR_CANCELLED,
   LAUNCH_FAILED
 }
 
@@ -27,10 +29,10 @@ export class HostedPrivacy {
           return record.type === privacyManager.AppPrivacyType.PRIVACY_AGREEMENT && record.id === policy.id &&
             record.versionCode === policy.versionCode;
         });
-      if (current === undefined || current.result === privacyManager.AppPrivacyResultType.DISAGREED ||
-        current.result === privacyManager.AppPrivacyResultType.REQUIRE_RESIGNING_VERSION_UPDATE) {
-        return HostedPrivacyState.CONFIRMED_NOT_ALLOWED;
+      if (current === undefined || current.result === privacyManager.AppPrivacyResultType.REQUIRE_RESIGNING_VERSION_UPDATE) {
+        return HostedPrivacyState.NEEDS_CONSENT;
       }
+      if (current.result === privacyManager.AppPrivacyResultType.DISAGREED) { return HostedPrivacyState.CONFIRMED_NOT_ALLOWED; }
       return current.result === privacyManager.AppPrivacyResultType.FULL_MODE_AGREED ?
         HostedPrivacyState.ALLOWED : HostedPrivacyState.UNAVAILABLE;
     } catch {
@@ -40,9 +42,12 @@ export class HostedPrivacy {
 
   static async requestConsent(context: common.UIAbilityContext): Promise<HostedPrivacyRequestResult> {
     try {
-      // ConsentResult also covers refusal. Authorization always comes from getState().
-      await privacyManager.requestAppPrivacyConsent(context);
-      return HostedPrivacyRequestResult.PRESENTED;
+      const response = await privacyManager.requestAppPrivacyConsent(context);
+      const agreed: boolean = response.results.some((record: privacyManager.AppPrivacyResult) =>
+        record.type === privacyManager.AppPrivacyType.PRIVACY_AGREEMENT &&
+          record.result === privacyManager.AppPrivacyResultType.FULL_MODE_AGREED);
+      // Only getState() can authorize the current policy and version.
+      return agreed ? HostedPrivacyRequestResult.AGREEMENT_REPORTED : HostedPrivacyRequestResult.DECLINED_OR_CANCELLED;
     } catch {
       return HostedPrivacyRequestResult.LAUNCH_FAILED;
     }

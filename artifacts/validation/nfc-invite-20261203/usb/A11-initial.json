@@ -1,0 +1,55 @@
+{
+  "case": "A11-initial",
+  "status": "failed",
+  "hapSha256": "767eeea9695275949c066bd89564a5af097401b73b033217ca2f34ec256585e1",
+  "previewWindowFocused": true,
+  "observedAt": "2026-12-03T12:34:24+0800",
+  "visibleNodes": [
+    {
+      "id": "account",
+      "type": "TextInput",
+      "bounds": [
+        126,
+        1537,
+        1135,
+        1707
+      ]
+    },
+    {
+      "id": "password",
+      "type": "TextInput",
+      "bounds": [
+        126,
+        1847,
+        1135,
+        2017
+      ]
+    },
+    {
+      "id": "primary-action",
+      "type": "Button",
+      "bounds": [
+        126,
+        2068,
+        1134,
+        2237
+      ]
+    },
+    {
+      "id": "login-help",
+      "type": "Button",
+      "bounds": [
+        126,
+        2276,
+        1134,
+        2419
+      ]
+    }
+  ],
+  "observations": {
+    "accountEmpty": false,
+    "passwordEmpty": true,
+    "cancelGone": true
+  },
+  "requests": {}
+}

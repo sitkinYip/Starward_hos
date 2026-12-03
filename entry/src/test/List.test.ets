@@ -1,4 +1,6 @@
 import routeTests from './Routes.test';
+import nfcInviteParserTests from './NfcInviteParser.test';
+import nfcInviteCoordinatorTests from './NfcInviteCoordinator.test';
 import environmentTests from './Environment.test';
 import contractTests from './Contract.test';
 import domainTests from './Domain.test';
@@ -40,6 +42,8 @@ import widgetSessionTests from './WidgetSession.test';
 
 export default function testsuite(): void {
   routeTests();
+  nfcInviteParserTests();
+  nfcInviteCoordinatorTests();
   environmentTests();
   domainTests();
   contractTests();

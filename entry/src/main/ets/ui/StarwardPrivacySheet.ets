@@ -10,6 +10,10 @@ export struct StarwardPrivacySheet {
     new StarwardModalBackdropState();
   @Param visible: boolean = false;
   @Param busy: boolean = false;
+  @Param hasInvite: boolean = false;
+  @Event cancelInvite: () => void = () => {};
+  @Param cleanupFailed: boolean = false;
+  @Event retryCleanup: () => void = () => {};
   @Param error: string = '';
   @Param viewportHeight: number = 640;
   @Param leftInset: number = 0;
@@ -40,6 +44,11 @@ export struct StarwardPrivacySheet {
       Text('请阅读《赴星之约隐私政策》，并在系统提示中完成选择。同意后即可登录。')
         .fontSize(15).lineHeight('25.5fp').fontColor($r('app.color.muted')).width('100%')
       InlineError({ message: this.error, fieldId: 'privacy-gate-error' })
+      if (this.cleanupFailed) {
+        Button('重试清理登录状态', { type: ButtonType.Normal }).id('privacy-cleanup-retry')
+          .constraintSize({ minHeight: 44 }).fontSize(14).fontColor($r('app.color.accent_text'))
+          .backgroundColor(Color.Transparent).onClick(() => this.retryCleanup())
+      }
       Row({ space: 12 }) {
         Button('隐私政策', { type: ButtonType.Normal }).id('privacy-gate-policy')
           .constraintSize({ minHeight: 48 }).layoutWeight(4).borderRadius(STARWARD_RADIUS_ROUND)
@@ -52,6 +61,11 @@ export struct StarwardPrivacySheet {
           .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
           .enabled(!this.busy).onClick(() => this.continueConsent())
       }.width('100%').margin({ top: 4 })
+      if (this.hasInvite) {
+        Button('取消邀请', { type: ButtonType.Normal }).id('privacy-invite-cancel').constraintSize({ minHeight: 44 })
+          .fontSize(14).fontColor($r('app.color.muted')).backgroundColor(Color.Transparent)
+          .onClick(() => this.cancelInvite())
+      }
     }.width('100%').constraintSize({ maxWidth: 440 }).alignItems(HorizontalAlign.Start)
       .padding({ top: 16, left: 24 + this.leftInset, right: 24 + this.rightInset, bottom: 16 + this.bottomInset })
   }

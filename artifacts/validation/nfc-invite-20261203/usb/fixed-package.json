@@ -1,0 +1,29 @@
+{
+  "bundle": "com.sitkin.starward.preview",
+  "versionName": "0.1.0",
+  "versionCode": 1,
+  "debug": true,
+  "workingTreeSourceFiles": 258,
+  "sourceInventorySha256": "302147c17253ef6de22cec7a9ffa0e9267a006ee714e9cef63dea33da60ed271",
+  "signedHapSha256": "d601b49a86bbf3a281455de8d0ac3e56fba47c932876a162adfd90e93f9432f5",
+  "isolatedCaSha256": "d0ca7877606a4028d050892bc23b6793d2293209f646c35207a067e0f79627e6",
+  "fixedCa": true,
+  "endpoint": "https://127.0.0.1:18443",
+  "hostedPrivacy": false,
+  "pushEnabled": false,
+  "domainVerify": true,
+  "action": "ohos.want.action.viewData",
+  "entity": "entity.system.browsable",
+  "hosts": [
+    "starward.sitkin.top",
+    "starward.sitkin.cn"
+  ],
+  "path": "/nfc/invite",
+  "abc": {
+    "ets/modules.abc": "032d3f622c97ec1e1fdb70d52bb048ba82bc8fe32043245360ddf5fde47a40e1",
+    "ets/widgets.abc": "c4be39048f874f780c4bed520b3116610a1f052bfd07aa775e2e37cd55e30f4d"
+  },
+  "officialRunExit": 0,
+  "installedBundleMatched": true,
+  "reverseMappingMatched": true
+}

@@ -37,6 +37,15 @@
             "uris": [{ "scheme": "starward", "host": "assignment" }]
           },
           {
+            "actions": ["ohos.want.action.viewData"],
+            "entities": ["entity.system.browsable"],
+            "domainVerify": true,
+            "uris": [
+              { "scheme": "https", "host": "starward.sitkin.top", "path": "nfc/invite" },
+              { "scheme": "https", "host": "starward.sitkin.cn", "path": "nfc/invite" }
+            ]
+          },
+          {
             "actions": ["com.sitkin.starward.action.PUSH_OPEN"]
           },
           {

@@ -1,4 +1,6 @@
 import { widgetFormId, widgetTargetId } from '../business/WidgetSnapshot';
+import { DeferredInviteLink } from './DeferredInviteLink';
+import { NfcInvite, parseNfcInvite } from './NfcInviteParser';
 
 export const PUSH_OPEN_ACTION: string = 'com.sitkin.starward.action.PUSH_OPEN';
 
@@ -53,13 +55,56 @@ export class PushRoute {
   }
 }
 
-// Shared App-process routing intent; never accepts external websites or endpoints.
+// Only the app process holds launch intents. An invitation is handed off once, including on cold start.
 export class LaunchRoutes {
   static pending: string = '';
+  static readonly deferred: DeferredInviteLink = new DeferredInviteLink();
+  private static invite: NfcInvite | null = null;
+  private static inviteConflict: boolean = false;
   private static listeners: Set<(id: string) => void> = new Set();
   private static push: PushRoute | null = null;
   private static widget: WidgetRoute | null = null;
   private static processed: string[] = [];
+
+  static receiveInvite(uri: string): boolean {
+    const invite: NfcInvite | null = parseNfcInvite(uri);
+    if (invite === null) { return false; }
+    LaunchRoutes.clearPending();
+    if (LaunchRoutes.invite === null) { LaunchRoutes.invite = invite; }
+    else if (LaunchRoutes.invite.account !== invite.account || LaunchRoutes.invite.assignmentId !== invite.assignmentId ||
+      LaunchRoutes.invite.initialPassword !== invite.initialPassword) { LaunchRoutes.inviteConflict = true; }
+    LaunchRoutes.notify('');
+    return true;
+  }
+
+  static takeInvite(): NfcInvite | null {
+    const invite: NfcInvite | null = LaunchRoutes.invite;
+    LaunchRoutes.invite = null;
+    return invite;
+  }
+
+  static takeInviteConflict(): boolean {
+    const conflict: boolean = LaunchRoutes.inviteConflict;
+    LaunchRoutes.inviteConflict = false;
+    return conflict;
+  }
+
+  static focusInviteAssignment(paths: NavPathStack, selectedId: string, target: string, animated: boolean): boolean {
+    const index: number = paths.getAllPathName().lastIndexOf('assignment');
+    if (selectedId !== target || index < 0) { return false; }
+    if (index !== paths.size() - 1) { paths.popToIndex(index, animated); }
+    return true;
+  }
+
+  private static notify(id: string): void {
+    LaunchRoutes.deferred.supersede();
+    LaunchRoutes.listeners.forEach((listener: (id: string) => void) => listener(id));
+  }
+
+  private static notifyOrdinary(id: string): void {
+    if (LaunchRoutes.invite !== null) { LaunchRoutes.clearPending(); }
+    LaunchRoutes.notify(id);
+  }
 
   static receive(uri: string): boolean {
     const match: RegExpMatchArray | null = uri.match(/^starward:\/\/assignment\/([A-Za-z0-9_-]{1,100})$/);
@@ -70,7 +115,7 @@ export class LaunchRoutes {
     LaunchRoutes.pending = id;
     LaunchRoutes.push = null;
     LaunchRoutes.widget = null;
-    LaunchRoutes.listeners.forEach((listener: (id: string) => void) => listener(id));
+    LaunchRoutes.notifyOrdinary(id);
     return true;
   }
 
@@ -94,7 +139,7 @@ export class LaunchRoutes {
     LaunchRoutes.pending = '';
     LaunchRoutes.push = route;
     LaunchRoutes.widget = null;
-    LaunchRoutes.listeners.forEach((listener: (id: string) => void) => listener(''));
+    LaunchRoutes.notifyOrdinary('');
     return true;
   }
 
@@ -107,7 +152,7 @@ export class LaunchRoutes {
     LaunchRoutes.pending = '';
     LaunchRoutes.push = null;
     LaunchRoutes.widget = route;
-    LaunchRoutes.listeners.forEach((listener: (id: string) => void) => listener(''));
+    LaunchRoutes.notifyOrdinary('');
     return true;
   }
 
@@ -135,10 +180,16 @@ export class LaunchRoutes {
     return value;
   }
 
-  static clear(): void {
+  static clearPending(): void {
     LaunchRoutes.pending = '';
     LaunchRoutes.push = null;
     LaunchRoutes.widget = null;
+  }
+
+  static clear(): void {
+    LaunchRoutes.clearPending();
+    LaunchRoutes.invite = null;
+    LaunchRoutes.inviteConflict = false;
     LaunchRoutes.processed = [];
   }
 

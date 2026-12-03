@@ -218,9 +218,13 @@ export class SliceViewModel {
     this.errorCode = error instanceof GameFailure ? error.code : 'UNKNOWN_ERROR';
   }
 
+  private passwordResultUnconfirmed(error: Object): boolean {
+    return error instanceof GameFailure && (error.code === 'NETWORK_ERROR' ||
+      error.code === 'TIMEOUT' || error.code === 'CONTRACT_ERROR' || error.status >= 500);
+  }
+
   private passwordMessage(error: Object): string {
-    if (error instanceof GameFailure && (error.code === 'NETWORK_ERROR' ||
-      error.code === 'TIMEOUT' || error.code === 'CONTRACT_ERROR' || error.status >= 500)) {
+    if (this.passwordResultUnconfirmed(error)) {
       return '密码修改结果尚未确认。请退出登录，尝试使用新密码登录确认结果。';
     }
     return this.message(error);
@@ -477,8 +481,7 @@ export class SliceViewModel {
           this.error = message;
         } else {
           this.securityError = message;
-          this.securityUnconfirmed = error instanceof GameFailure && (error.code === 'NETWORK_ERROR' ||
-            error.code === 'TIMEOUT' || error.code === 'CONTRACT_ERROR' || error.status >= 500);
+          this.securityUnconfirmed = this.passwordResultUnconfirmed(error as Object);
           if (this.securityUnconfirmed) { void this.clearWidgets().catch(() => {}); }
         }
       }
@@ -540,7 +543,7 @@ export class SliceViewModel {
     }
   }
 
-  async login(account: string, password: string, beforeEnterHome?: () => void): Promise<void> {
+  async login(account: string, password: string, beforeEnterHome?: (player: Player) => void): Promise<void> {
     if (this.busy || this.gate !== 'login') {
       return;
     }
@@ -563,7 +566,7 @@ export class SliceViewModel {
       }
       if (!player.mustChangePassword) {
         try {
-          beforeEnterHome?.();
+          beforeEnterHome?.(player);
         } catch {
           // Optional system form handling cannot block a verified login.
         }
@@ -595,8 +598,9 @@ export class SliceViewModel {
     }
   }
 
-  async changePassword(oldPassword: string, password: string, confirmation: string): Promise<void> {
-    if (this.busy || this.gate !== 'password') {
+  async changePassword(oldPassword: string, password: string, confirmation: string,
+    beforeCredentialRecovery?: () => void): Promise<void> {
+    if (this.busy || this.securityUnconfirmed || this.gate !== 'password') {
       return;
     }
     const validation: string = validatePasswordChange(oldPassword, password, confirmation);
@@ -625,10 +629,12 @@ export class SliceViewModel {
       }
     } catch (error) {
       if (generation === this.generation) {
-        if (this.handlePasswordStorageFailure(error as Object)) { return; }
+        if (this.handlePasswordStorageFailure(error as Object, beforeCredentialRecovery)) { return; }
         const message: string = this.passwordMessage(error as Object);
         if (this.sessionExpired(error as Object)) {
           this.logout();
+        } else {
+          this.securityUnconfirmed = this.passwordResultUnconfirmed(error as Object);
         }
         this.error = message;
         this.errorCode = error instanceof GameFailure ? error.code : 'UNKNOWN_ERROR';
@@ -640,10 +646,11 @@ export class SliceViewModel {
     }
   }
 
-  private handlePasswordStorageFailure(error: Object): boolean {
+  private handlePasswordStorageFailure(error: Object, beforeLogout?: () => void): boolean {
     if (!(error instanceof GameFailure) || (error.code !== 'PASSWORD_CHANGED_SESSION_NOT_SAVED' &&
       error.code !== 'CREDENTIAL_CLEAR_ERROR')) { return false; }
-    this.logout();
+    beforeLogout?.();
+    this.logout(beforeLogout !== undefined);
     this.error = error.message;
     this.errorCode = error.code;
     return true;
@@ -1124,10 +1131,10 @@ export class SliceViewModel {
     this.clearSessionState();
   }
 
-  logout(): void {
+  logout(waitForCleanup: boolean = false): void {
     if (this.gate === 'signout') { return; }
     const clearing: Promise<void> = Promise.all([this.clearWidgets(), this.repository.logout()]).then(() => {});
-    this.gate = this.mode === 'https' ? 'signout' : 'login';
+    this.gate = this.mode === 'https' || waitForCleanup ? 'signout' : 'login';
     const generation: number = this.clearSessionState();
     void this.finishLogout(clearing, generation);
   }

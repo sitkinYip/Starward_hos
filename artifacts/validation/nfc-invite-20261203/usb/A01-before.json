@@ -1,0 +1,46 @@
+{
+  "case": "A01-before",
+  "status": "passed",
+  "hapSha256": "9123fea33ef99294670bdc866eaef327b389ec3a09585120eedf5f24f88b4d7f",
+  "previewWindowFocused": true,
+  "observedAt": "2026-12-03T12:43:22+0800",
+  "visibleNodes": [
+    {
+      "id": "privacy-gate-heading",
+      "type": "Text",
+      "bounds": [
+        58,
+        1856,
+        1215,
+        1917
+      ]
+    },
+    {
+      "id": "privacy-invite-cancel",
+      "type": "Button",
+      "bounds": [
+        78,
+        2434,
+        365,
+        2577
+      ]
+    },
+    {
+      "id": "privacy-continue",
+      "type": "Button",
+      "bounds": [
+        590,
+        2239,
+        1182,
+        2395
+      ]
+    }
+  ],
+  "observations": {
+    "inviteHeld": true,
+    "formHidden": true,
+    "loginAndChangePosts": 0,
+    "meReads": 0
+  },
+  "requests": {}
+}

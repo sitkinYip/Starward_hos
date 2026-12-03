@@ -71,6 +71,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   private receiveLaunchRoute(want: Want): void {
+    if (LaunchRoutes.receiveInvite(want.uri || '')) { return; }
     if (AppEnvironment.pushEnabled && LaunchRoutes.receivePush(want.action || '', want.parameters)) { return; }
     if (LaunchRoutes.receiveWidget(want.parameters?.[formInfo.FormParam.IDENTITY_KEY],
       want.parameters?.['params'])) { return; }
@@ -78,6 +79,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onDestroy(): void {
+    LaunchRoutes.clear();
     QuestBgmPlayer.releaseAll();
     HarmonyPush.forgetAbility(this);
     this.immersiveWindow.detach();
