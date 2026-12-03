@@ -1,6 +1,6 @@
 import { widgetFormId, widgetTargetId } from '../business/WidgetSnapshot';
 import { DeferredInviteLink } from './DeferredInviteLink';
-import { NfcInvite, parseNfcInvite } from './NfcInviteParser';
+import { isLaunchOnlyInvite, NfcInvite, parseNfcInvite } from './NfcInviteParser';
 
 export const PUSH_OPEN_ACTION: string = 'com.sitkin.starward.action.PUSH_OPEN';
 
@@ -69,6 +69,10 @@ export class LaunchRoutes {
   static receiveInvite(uri: string): boolean {
     const invite: NfcInvite | null = parseNfcInvite(uri);
     if (invite === null) { return false; }
+    if (isLaunchOnlyInvite(invite)) {
+      LaunchRoutes.deferred.supersede();
+      return true;
+    }
     LaunchRoutes.clearPending();
     if (LaunchRoutes.invite === null) { LaunchRoutes.invite = invite; }
     else if (LaunchRoutes.invite.account !== invite.account || LaunchRoutes.invite.assignmentId !== invite.assignmentId ||

@@ -2,10 +2,15 @@ import { utf8Length } from '../business/models';
 
 export const INVITE_ORIGINS: ReadonlyArray<string> = ['https://starward.sitkin.top', 'https://starward.sitkin.cn'];
 
+/** Validated v1 fields. Omitted fields are empty and a password always has an account. */
 export interface NfcInvite {
   account: string;
   initialPassword: string;
   assignmentId: string;
+}
+
+export function isLaunchOnlyInvite(invite: NfcInvite): boolean {
+  return invite.account.length === 0 && invite.assignmentId.length === 0;
 }
 
 function validText(value: string): boolean {
@@ -29,7 +34,7 @@ export function parseNfcInvite(uri: string, origins: string | ReadonlyArray<stri
   if (typeof origins === 'string' ? origins !== origin : !origins.includes(origin)) { return null; }
 
   const pairs: string[] = parts[3].split('&');
-  if (pairs.length !== 4) { return null; }
+  if (pairs.length > 4) { return null; }
   const fields: Map<string, string> = new Map();
   try {
     for (const pair of pairs) {
@@ -38,7 +43,7 @@ export function parseNfcInvite(uri: string, origins: string | ReadonlyArray<stri
       const key: string = pair.slice(0, equals);
       if (!['v', 'account', 'initialPassword', 'assignmentId'].includes(key) || fields.has(key)) { return null; }
       const value: string = decodeURIComponent(pair.slice(equals + 1));
-      if (!value) { return null; }
+      if (!value || !validText(value)) { return null; }
       fields.set(key, value);
     }
   } catch {
@@ -47,8 +52,10 @@ export function parseNfcInvite(uri: string, origins: string | ReadonlyArray<stri
   const account: string = (fields.get('account') ?? '').trim().toLowerCase();
   const password: string = fields.get('initialPassword') ?? '';
   const assignmentId: string = fields.get('assignmentId') ?? '';
-  if (fields.get('v') !== '1' || !/^[a-z0-9][a-z0-9._-]{2,31}$/.test(account) ||
-    password.length < 10 || password.length > 71 || !validText(password) || utf8Length(password) > 72 ||
-    !/^[A-Za-z0-9_-]{1,100}$/.test(assignmentId)) { return null; }
+  if (fields.get('v') !== '1') { return null; }
+  if (fields.has('account') && !/^[a-z0-9][a-z0-9._-]{2,31}$/.test(account)) { return null; }
+  if (password.length > 0 && (account.length === 0 || password.length < 10 || password.length > 71 ||
+    utf8Length(password) > 72)) { return null; }
+  if (assignmentId.length > 0 && !/^[A-Za-z0-9_-]{1,100}$/.test(assignmentId)) { return null; }
   return { account: account, initialPassword: password, assignmentId: assignmentId };
 }

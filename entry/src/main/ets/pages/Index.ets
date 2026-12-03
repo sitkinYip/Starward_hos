@@ -286,6 +286,7 @@ struct Index {
     fillLogin: (account: string, password: string): void => {
       this.account = account;
       this.password = password;
+      this.loginDraftEdited = false;
       this.vm.clearLoginInputError();
     },
     fillOldPassword: (password: string): void => { this.oldPassword = password; },
@@ -302,10 +303,11 @@ struct Index {
 
   private receiveLaunchRoute(): void {
     const authInProgress: boolean = this.vm.securityBusy || ((this.vm.gate === 'login' ||
-      this.vm.gate === 'password') && this.vm.busy) || (this.vm.gate === 'password' &&
+      this.vm.gate === 'password') && this.vm.busy);
+    const hasDraft: boolean = (this.vm.gate === 'password' &&
       (this.oldPassword.length > 0 || this.newPassword.length > 0 || this.confirmation.length > 0)) ||
       (this.vm.gate === 'login' && this.loginDraftEdited && (this.account.length > 0 || this.password.length > 0));
-    const result = this.invite.receiveLaunch(authInProgress);
+    const result = this.invite.receiveLaunch(authInProgress, hasDraft);
     if (result !== 'none') {
       this.showRetapHint = false;
       this.inviteConflict = result === 'busy' || this.inviteConflict;
@@ -316,10 +318,12 @@ struct Index {
 
   private cancelInvite(): void {
     if (this.invite.active()) {
+      if (this.invite.hasAccount()) {
+        this.loginDraftEdited = false;
+        this.account = '';
+        this.clearPasswords();
+      }
       this.invite.cancel();
-      this.loginDraftEdited = false;
-      this.account = '';
-      this.clearPasswords();
     }
     this.inviteConflict = false;
     this.showRetapHint = false;

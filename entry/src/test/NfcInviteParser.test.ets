@@ -40,7 +40,7 @@ export default function nfcInviteParserTests(): void {
     });
     it('P01ReorderedFieldsNormalizeOnlyAccount', 0, () => {
       const result = parseNfcInvite(vectors.origin + '/nfc/invite?assignmentId=Goal-A&v=1' +
-        '&initialPassword=Test+Pass2026&account=%09%20DEMO_GUEST%20', origins);
+        '&initialPassword=Test+Pass2026&account=%20DEMO_GUEST%20', origins);
       expect(result !== null && result.account === 'demo_guest' && result.initialPassword === 'Test+Pass2026' &&
         result.assignmentId === 'Goal-A').assertTrue();
     });
@@ -49,6 +49,21 @@ export default function nfcInviteParserTests(): void {
         expect(parseNfcInvite(basic.replace('DemoPass2026', replacement), origins) === null).assertTrue();
       }
       expect(parseNfcInvite(basic.replace('&account=', '&%61ccount='), origins) === null).assertTrue();
+    });
+    it('P05RejectsEmptyUnknownAndRepeatedFieldsEvenWithinTheFourPairLimit', 0, () => {
+      const prefix: string = vectors.origin + '/nfc/invite?v=1&';
+      for (const query of ['v=1', 'account=alice&account=alice', 'assignmentId=A&assignmentId=B',
+        'account=alice&initialPassword=TestPass2026&initialPassword=TestPass2026',
+        'account=', 'account=alice&initialPassword=', 'assignmentId=', 'redirect=home', '']) {
+        expect(parseNfcInvite(prefix + query, origins) === null).assertTrue();
+      }
+    });
+    it('P06RejectsDecodedControlsBeforeTrimmingAccount', 0, () => {
+      const prefix: string = vectors.origin + '/nfc/invite?v=1&account=';
+      for (const control of ['%00', '%09', '%0A', '%0D', '%1F', '%7F', '%C2%80', '%C2%85', '%C2%9F']) {
+        expect(parseNfcInvite(prefix + control + 'alice', origins) === null).assertTrue();
+        expect(parseNfcInvite(basic.replace('demo_guest', 'demo_guest' + control), origins) === null).assertTrue();
+      }
     });
     it('P06UnpairedRawSurrogates', 0, () => {
       for (const unit of [0xd800, 0xdc00]) {

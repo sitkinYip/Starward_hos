@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@ohos/hypium';
+import { describe, expect, it, MockKit } from '@ohos/hypium';
 import { SavedSession } from '../main/ets/business/CredentialStore';
 import { GameFailure } from '../main/ets/business/models';
 import { WidgetSnapshot } from '../main/ets/business/WidgetSnapshot';
@@ -16,17 +16,23 @@ const HOME_PLAYER: string = PLAYER_JSON.replace('"mustChangePassword":true', '"m
 const LIST: string = '{"items":[]}';
 const TEMP: string = 'Virtual+Invite2026';
 const NEW: string = 'VirtualUserChoice2026';
+const INVITE_LINK: string = 'https://starward.sitkin.top/nfc/invite?v=1';
 
-function card(account: string = 'alice', target: string = 'assignment1'): NfcInvite {
-  return { account: account, initialPassword: TEMP, assignmentId: target };
+function card(account: string = 'alice', target: string = 'assignment1', password: string = TEMP): NfcInvite {
+  return { account: account, initialPassword: password, assignmentId: target };
 }
 
 function link(target: string = 'assignment1'): string {
-  return 'https://starward.sitkin.top/nfc/invite?v=1&account=alice&initialPassword=' +
-    encodeURIComponent(TEMP) + '&assignmentId=' + target;
+  return INVITE_LINK + '&account=alice&initialPassword=' + encodeURIComponent(TEMP) + '&assignmentId=' + target;
 }
 
 function turn(): Promise<void> { return new Promise<void>((resolve: () => void) => { setTimeout(resolve, 0); }); }
+
+interface RestoreCase {
+  name: string;
+  query: string;
+  target: string;
+}
 
 class InviteFlow {
   readonly transport: StubTransport = new StubTransport();
@@ -75,6 +81,13 @@ class InviteFlow {
 
   login(): Promise<void> {
     return this.invite.submitLogin(this.vm, this.account, this.password, () => { this.saves++; });
+  }
+
+  rotate(player: string = HOME_PLAYER): Promise<void> {
+    this.transport.reply(200, '{"token":"synthetic-rotated","player":' + player + '}');
+    this.transport.reply(200, player);
+    this.transport.reply(200, LIST);
+    return this.invite.changePassword(this.vm, this.oldPassword, NEW, NEW);
   }
 
   posts(): number { return this.transport.requests.filter(request => request.method === 'POST').length; }
@@ -214,6 +227,13 @@ export default function nfcInviteCoordinatorTests(): void {
       f.receive();
       f.step();
       f.receive();
+      f.step();
+      expect(opens).assertEqual(1);
+      expect(paths.getAllPathName().join()).assertEqual('assignment');
+      paths.pushPath({ name: 'settings' }, false);
+      f.receive(card('', 'assignment1', ''));
+      f.step();
+      f.receive(card('', 'assignment1', ''));
       f.step();
       expect(opens).assertEqual(1);
       expect(paths.getAllPathName().join()).assertEqual('assignment');
@@ -565,6 +585,294 @@ export default function nfcInviteCoordinatorTests(): void {
       expect(LaunchRoutes.take()).assertEqual('legacy');
       LaunchRoutes.clear();
     });
+
+    const accountQuery: string = '&account=alice';
+    const credentialsQuery: string = accountQuery + '&initialPassword=' + encodeURIComponent(TEMP);
+    const targetQuery: string = '&assignmentId=Goal-A';
+    const restoreCases: RestoreCase[] = [
+      { name: 'LaunchOnly', query: '', target: '' },
+      { name: 'TargetOnly', query: targetQuery, target: 'Goal-A' },
+      { name: 'AccountOnly', query: accountQuery, target: '' },
+      { name: 'AccountTarget', query: accountQuery + targetQuery, target: 'Goal-A' },
+      { name: 'AccountPassword', query: credentialsQuery, target: '' },
+      { name: 'FullCard', query: credentialsQuery + targetQuery, target: 'Goal-A' }
+    ];
+    for (const variant of restoreCases) {
+      it('OptionalColdRestore' + variant.name, 0, async () => {
+        LaunchRoutes.clear();
+        const f = new InviteFlow();
+        const active: boolean = variant.query.length > 0;
+        expect(LaunchRoutes.receiveInvite(INVITE_LINK + variant.query)).assertTrue();
+        expect(f.invite.receiveLaunch(false)).assertEqual(active ? 'accepted' : 'none');
+        f.step(false);
+        expect(f.invite.stage).assertEqual(active ? 'waitingPrivacy' : 'idle');
+        expect(f.transport.requests.length).assertEqual(0);
+        f.step(true, true, true);
+        f.saved();
+        const reply = f.transport.deferTextReply();
+        const restoring = f.vm.restoreSession();
+        await turn();
+        f.step();
+        expect(f.invite.stage).assertEqual(active ? 'waitingRestore' : 'idle');
+        f.transport.reply(200, LIST);
+        reply(200, HOME_PLAYER);
+        await restoring;
+        f.step(true, false);
+        expect(f.targets.length).assertEqual(0);
+        f.step();
+        f.step();
+        expect(f.targets.length).assertEqual(variant.target.length > 0 ? 1 : 0);
+        expect(f.targets.join()).assertEqual(variant.target);
+        expect(f.vm.gate).assertEqual('home');
+        expect(f.signouts + f.fills + f.oldFills + f.posts()).assertEqual(0);
+        expect(f.invite.active()).assertFalse();
+        expect(f.invite.isCardPassword(TEMP)).assertFalse();
+      });
+    }
+
+    it('LaunchOnlySupersedesAnInflightDeferredLinkWithoutDispatching', 0, async () => {
+      LaunchRoutes.clear();
+      LaunchRoutes.receive('starward://assignment/earlier');
+      const reader = new DeferredInviteLink();
+      const mocker = new MockKit();
+      mocker.mockProperty(LaunchRoutes, 'deferred', reader);
+      let notifications: number = 0;
+      const listener = (_id: string): void => { notifications++; };
+      LaunchRoutes.subscribe(listener);
+      try {
+        let finish: (value: string) => void = () => {};
+        const reading = reader.read(() => true, (uri: string) => LaunchRoutes.receiveInvite(uri),
+          () => new Promise<string>((resolve: (value: string) => void) => { finish = resolve; }));
+        expect(LaunchRoutes.receiveInvite(INVITE_LINK)).assertTrue();
+        finish(link());
+        expect(await reading).assertFalse();
+        expect(notifications).assertEqual(0);
+        expect(LaunchRoutes.takeInvite()).assertNull();
+        expect(LaunchRoutes.take()).assertEqual('earlier');
+      } finally {
+        LaunchRoutes.unsubscribe(listener);
+        mocker.clear(LaunchRoutes);
+        LaunchRoutes.clear();
+      }
+    });
+
+    it('LaunchOnlyKeepsQueuedInvitationAndActiveLoginDraft', 0, () => {
+      LaunchRoutes.clear();
+      const f = new InviteFlow();
+      f.invite.receive(card('', '', ''), true);
+      expect(f.invite.active()).assertFalse();
+      LaunchRoutes.receiveInvite(link());
+      LaunchRoutes.receiveInvite(INVITE_LINK);
+      expect(f.invite.receiveLaunch(false)).assertEqual('accepted');
+      f.step();
+      f.password = NEW;
+      f.invite.editForm();
+      const revision: number = f.invite.revision;
+      LaunchRoutes.receiveInvite(INVITE_LINK);
+      expect(f.invite.receiveLaunch(true)).assertEqual('none');
+      f.step();
+      expect(f.invite.revision).assertEqual(revision);
+      expect(f.fills === 1 && f.password === NEW).assertTrue();
+      expect(f.signouts + f.posts() + f.targets.length).assertEqual(0);
+    });
+
+    it('TargetOnlyKeepsDraftAcrossAccountEditsAndOrdinaryLogin', 0, async () => {
+      const f = new InviteFlow();
+      f.account = 'first_guest';
+      f.password = NEW;
+      LaunchRoutes.receiveInvite(INVITE_LINK + targetQuery);
+      expect(f.invite.receiveLaunch(false, true)).assertEqual('accepted');
+      f.step();
+      expect(f.account === 'first_guest' && f.password === NEW).assertTrue();
+      expect(f.invite.editAccount('')).assertFalse();
+      expect(f.invite.editAccount('other')).assertFalse();
+      f.account = 'other';
+      f.replyLogin(HOME_PLAYER.replace('"account":"alice"', '"account":"other"'));
+      await f.login();
+      f.vm.securityUnconfirmed = true;
+      f.step();
+      expect(f.targets.length).assertEqual(0);
+      f.vm.securityUnconfirmed = false;
+      f.step();
+      f.step();
+      expect(f.saves).assertEqual(1);
+      expect(f.fills + f.oldFills + f.signouts).assertEqual(0);
+      expect(f.targets.join()).assertEqual('Goal-A');
+    });
+
+    it('TargetOnlyWaitsForManualForcedChangeAfterAnyLogin', 0, async () => {
+      const f = new InviteFlow();
+      f.receive(card('', 'Goal-A', ''));
+      f.step();
+      f.account = 'other';
+      f.password = TEMP;
+      f.replyLogin(PLAYER_JSON.replace('"account":"alice"', '"account":"other"'));
+      await f.login();
+      f.step();
+      expect(f.invite.stage).assertEqual('awaitingPassword');
+      expect(f.targets.length + f.fills + f.oldFills + f.signouts).assertEqual(0);
+      f.oldPassword = TEMP;
+      await f.rotate(HOME_PLAYER.replace('"account":"alice"', '"account":"other"'));
+      f.step();
+      f.step();
+      expect(f.vm.gate).assertEqual('home');
+      expect(f.targets.join()).assertEqual('Goal-A');
+      expect(f.posts()).assertEqual(2);
+    });
+
+    it('TargetOnlyKeepsUnboundTargetThroughPasswordRecovery', 0, async () => {
+      const f = new InviteFlow();
+      await f.restore();
+      f.oldPassword = TEMP;
+      expect(f.invite.receive(card('', 'Goal-A', ''), false, true)).assertEqual('accepted');
+      f.step();
+      expect(f.oldPassword === TEMP && f.oldFills === 0).assertTrue();
+      f.transport.failure = new GameFailure('TIMEOUT', '模拟响应丢失');
+      await f.invite.changePassword(f.vm, f.oldPassword, NEW, NEW);
+      expect(f.vm.securityUnconfirmed).assertTrue();
+      f.invite.recoverPassword(f.vm.player.account);
+      f.vm.logout(true);
+      await turn();
+      f.step();
+      expect(f.invite.stage).assertEqual('awaitingLogin');
+      expect(f.invite.editAccount('another_guest')).assertFalse();
+      expect(f.fills + f.signouts + f.targets.length).assertEqual(0);
+      f.transport.failure = null;
+      f.account = 'another_guest';
+      f.password = NEW;
+      f.replyLogin(HOME_PLAYER.replace('"account":"alice"', '"account":"another_guest"'));
+      await f.login();
+      f.step();
+      expect(f.targets.join()).assertEqual('Goal-A');
+    });
+
+    it('CancellingTargetOnlyDuringOrdinaryLoginDropsJustTheTarget', 0, async () => {
+      const f = new InviteFlow();
+      f.account = 'alice';
+      f.password = NEW;
+      const reply = f.transport.deferTextReply();
+      const pending = f.login();
+      await turn();
+      expect(f.invite.receive(card('', 'Goal-A', ''), true, true)).assertEqual('accepted');
+      f.step();
+      expect(f.invite.hasAccount()).assertFalse();
+      f.invite.cancel();
+      f.transport.reply(200, HOME_PLAYER);
+      f.transport.reply(200, HOME_PLAYER);
+      f.transport.reply(200, LIST);
+      reply(200, '{"token":"synthetic-session","record":{"id":"playeralice"}}');
+      await pending;
+      f.step();
+      expect(f.vm.gate).assertEqual('home');
+      expect(f.saves).assertEqual(1);
+      expect(f.fills + f.oldFills + f.signouts + f.targets.length).assertEqual(0);
+    });
+
+    for (const target of ['', 'Goal-A']) {
+      it('AccountWithoutPasswordFillsOnceThenManualChange' + (target ? 'WithTarget' : 'WithoutTarget'), 0, async () => {
+        const f = new InviteFlow();
+        f.account = 'previous';
+        f.password = TEMP;
+        const invite = card('alice', target, '');
+        expect(f.invite.receive(invite, false, true)).assertEqual('accepted');
+        f.step();
+        expect(f.account === 'alice' && f.password === '').assertTrue();
+        f.password = 'UserTypedCurrent2026';
+        f.invite.editForm();
+        expect(f.invite.receive(invite, false, true)).assertEqual('duplicate');
+        f.step();
+        expect(f.fills === 1 && f.password === 'UserTypedCurrent2026').assertTrue();
+        expect(f.posts()).assertEqual(0);
+        f.replyLogin();
+        await f.login();
+        f.step();
+        expect(f.invite.stage).assertEqual('awaitingPassword');
+        expect(f.oldFills + f.targets.length).assertEqual(0);
+        f.oldPassword = f.password;
+        await f.rotate();
+        f.step();
+        f.step();
+        expect(f.targets.length).assertEqual(target ? 1 : 0);
+        expect(f.targets.join()).assertEqual(target);
+        expect(f.invite.active()).assertFalse();
+      });
+    }
+
+    it('AccountWithoutPasswordKeepsRestoredForcedDraftAndHonorsAccountCancellation', 0, async () => {
+      const f = new InviteFlow();
+      await f.restore();
+      f.oldPassword = NEW;
+      const invite = card('alice', 'Goal-A', '');
+      expect(f.invite.receive(invite, false, true)).assertEqual('accepted');
+      f.step();
+      expect(f.invite.stage).assertEqual('awaitingPassword');
+      expect(f.oldPassword === NEW && f.oldFills === 0).assertTrue();
+      expect(f.invite.receive(card('alice', 'Goal-A'), false)).assertEqual('busy');
+      f.invite.cancel();
+      f.vm.logout(true);
+      await turn();
+      f.receive(invite);
+      f.step();
+      expect(f.invite.editAccount(' ALICE ')).assertFalse();
+      expect(f.invite.editAccount('other')).assertTrue();
+      f.account = 'other';
+      f.password = NEW;
+      f.replyLogin(HOME_PLAYER.replace('"account":"alice"', '"account":"other"'));
+      await f.login();
+      f.step();
+      expect(f.saves).assertEqual(1);
+      expect(f.targets.length + f.signouts).assertEqual(0);
+    });
+
+    it('OtherAccountPartialCardsWaitForControlledExitBeforePrefill', 0, async () => {
+      for (const invite of [card('other', '', ''), card('other', 'Goal-A', ''), card('other', '')]) {
+        const f = new InviteFlow();
+        await f.restore(HOME_PLAYER);
+        f.store.deferClear();
+        f.receive(invite);
+        f.step();
+        f.step();
+        expect(f.vm.gate).assertEqual('signout');
+        expect(f.fills).assertEqual(0);
+        f.store.releaseClear();
+        await turn();
+        f.step();
+        f.step();
+        expect(f.vm.gate).assertEqual('login');
+        expect(f.fills === 1 && f.account === 'other' && f.password === invite.initialPassword).assertTrue();
+        expect(f.signouts).assertEqual(1);
+        expect(f.posts() + f.targets.length).assertEqual(0);
+        if (!f.password) { f.password = NEW; }
+        f.replyLogin(HOME_PLAYER.replace('"account":"alice"', '"account":"other"'));
+        await f.login();
+        f.step();
+        expect(f.saves).assertEqual(invite.initialPassword ? 0 : 1);
+        expect(f.targets.length).assertEqual(invite.assignmentId ? 1 : 0);
+        expect(f.targets.join()).assertEqual(invite.assignmentId);
+      }
+    });
+
+    for (const forced of [false, true]) {
+      it('CredentialsWithoutTargetFinishAtHome' + (forced ? 'AfterChange' : 'AfterLogin'), 0, async () => {
+        const f = new InviteFlow();
+        f.receive(card('alice', ''));
+        f.step();
+        expect(f.account === 'alice' && f.password === TEMP).assertTrue();
+        expect(f.posts()).assertEqual(0);
+        f.replyLogin(forced ? PLAYER_JSON : HOME_PLAYER);
+        await f.login();
+        f.step();
+        if (forced) {
+          expect(f.invite.stage).assertEqual('awaitingPassword');
+          expect(f.oldFills === 1 && f.oldPassword === TEMP).assertTrue();
+          await f.rotate();
+          f.step();
+        }
+        expect(f.vm.gate).assertEqual('home');
+        expect(f.saves + f.signouts + f.targets.length).assertEqual(0);
+        expect(f.invite.active()).assertFalse();
+      });
+    }
 
     it('L04DeferredReadOnceAfterConsentAndDirectWantWinsRace', 0, async () => {
       const reader = new DeferredInviteLink();

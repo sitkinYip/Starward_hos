@@ -1,4 +1,4 @@
-import { NfcInvite } from '../platform/NfcInviteParser';
+import { isLaunchOnlyInvite, NfcInvite } from '../platform/NfcInviteParser';
 import { HostedPrivacyState } from '../platform/HostedPrivacy';
 import { LaunchRoutes } from '../platform/LaunchRoutes';
 import { Player } from '../business/models';
@@ -33,36 +33,43 @@ export class NfcInviteCoordinator {
   private account: string = '';
   private assignmentId: string = '';
   private password: string = '';
+  private hasInitialPassword: boolean = false;
   private submitting: InviteLoginAttempt | null = null;
   private submittedPassword: string = '';
   private loginFilled: boolean = false;
-  private oldPasswordFilled: boolean = false;
   private edited: boolean = false;
   private controlledExit: boolean = false;
 
-  receive(invite: NfcInvite, authInProgress: boolean): 'accepted' | 'duplicate' | 'busy' {
+  receive(invite: NfcInvite, authInProgress: boolean, hasDraft: boolean = false): 'accepted' | 'duplicate' | 'busy' {
+    if (isLaunchOnlyInvite(invite)) { return 'accepted'; }
+    const hasPassword: boolean = invite.initialPassword.length > 0;
     if (this.active()) {
-      return this.account === invite.account && this.assignmentId === invite.assignmentId &&
-        (!this.password || this.password === invite.initialPassword) ? 'duplicate' : 'busy';
+      const sameCard: boolean = this.account === invite.account && this.assignmentId === invite.assignmentId &&
+        this.hasInitialPassword === hasPassword && (!this.password || this.password === invite.initialPassword);
+      return sameCard ? 'duplicate' : 'busy';
     }
-    if (authInProgress) { return 'busy'; }
+    // A target can wait through authentication. Password-bearing cards require an untouched form.
+    if (invite.account.length > 0 && (authInProgress || (hasDraft && hasPassword))) { return 'busy'; }
     this.revision++;
     this.account = invite.account;
     this.assignmentId = invite.assignmentId;
     this.password = invite.initialPassword;
+    this.hasInitialPassword = hasPassword;
     this.stage = 'waitingPrivacy';
     return 'accepted';
   }
 
   active(): boolean { return this.stage !== 'idle'; }
 
-  receiveLaunch(inProgress: boolean): 'none' | 'accepted' | 'duplicate' | 'busy' {
+  hasAccount(): boolean { return this.account.length > 0; }
+
+  receiveLaunch(inProgress: boolean, hasDraft: boolean = false): 'none' | 'accepted' | 'duplicate' | 'busy' {
     const incoming: NfcInvite | null = LaunchRoutes.takeInvite();
     if (incoming === null) {
       if (this.active()) { LaunchRoutes.clearPending(); }
       return 'none';
     }
-    const result = this.receive(incoming, inProgress);
+    const result = this.receive(incoming, inProgress, hasDraft);
     return LaunchRoutes.takeInviteConflict() ? 'busy' : result;
   }
 
@@ -72,17 +79,17 @@ export class NfcInviteCoordinator {
     this.account = '';
     this.assignmentId = '';
     this.password = '';
+    this.hasInitialPassword = false;
     this.submitting = null;
     this.submittedPassword = '';
     this.loginFilled = false;
-    this.oldPasswordFilled = false;
     this.edited = false;
     this.controlledExit = false;
   }
 
   editAccount(value: string): boolean {
-    if (!this.active()) { return false; }
-    if (value.trim().toLowerCase() !== this.account) {
+    if (!this.hasAccount()) { return false; }
+    if (!this.acceptsAccount(value)) {
       this.cancel();
       return true;
     }
@@ -90,21 +97,22 @@ export class NfcInviteCoordinator {
     return false;
   }
 
-  editForm(): void { if (this.active()) { this.edited = true; } }
+  editForm(): void { if (this.hasAccount()) { this.edited = true; } }
 
   isCardPassword(value: string): boolean {
     return this.active() && value.length > 0 && this.password === value;
   }
 
   private beginLogin(account: string, password: string): InviteLoginAttempt | null {
-    if (!this.active() || this.submitting !== null) { return null; }
-    if (account.trim().toLowerCase() !== this.account) {
+    // A target-only invitation follows ordinary login without owning its credentials.
+    if (!this.hasAccount() || this.submitting !== null) { return null; }
+    if (!this.acceptsAccount(account)) {
       this.cancel();
       return null;
     }
     const attempt: InviteLoginAttempt = { revision: this.revision, account: this.account };
     this.submitting = attempt;
-    this.submittedPassword = password;
+    this.submittedPassword = this.hasInitialPassword ? password : '';
     return attempt;
   }
 
@@ -141,14 +149,13 @@ export class NfcInviteCoordinator {
   }
 
   recoverPassword(account: string): void {
-    if (!this.active() || account.trim().toLowerCase() !== this.account) { this.cancel(); return; }
+    if (!this.active() || !this.acceptsAccount(account)) { this.cancel(); return; }
     this.revision++;
     this.password = '';
     this.submittedPassword = '';
     this.submitting = null;
     this.edited = false;
     this.loginFilled = false;
-    this.oldPasswordFilled = false;
     this.controlledExit = true;
     this.stage = 'switching';
   }
@@ -160,13 +167,16 @@ export class NfcInviteCoordinator {
     this.submittedPassword = '';
     if (this.edited) { this.password = ''; }
     this.loginFilled = false;
-    this.oldPasswordFilled = false;
     this.edited = false;
     this.stage = 'waitingPrivacy';
   }
 
+  private acceptsAccount(account: string): boolean {
+    return !this.hasAccount() || account.trim().toLowerCase() === this.account;
+  }
+
   private matchesPlayer(vm: SliceViewModel): boolean {
-    return vm.player.id.length > 0 && vm.player.account.trim().toLowerCase() === this.account;
+    return vm.player.id.length > 0 && this.acceptsAccount(vm.player.account);
   }
 
   advance(vm: SliceViewModel, privacyAllowed: boolean, foreground: boolean, restorePending: boolean,
@@ -183,6 +193,7 @@ export class NfcInviteCoordinator {
     if (vm.busy || this.submitting !== null) { return; }
     if (vm.gate === 'home' && !vm.player.mustChangePassword && this.matchesPlayer(vm)) {
       this.password = '';
+      if (this.assignmentId.length === 0) { this.cancel(); return; }
       this.stage = 'readyToNavigate';
       if (!vm.securityBusy && !vm.securityUnconfirmed) {
         const target: string = this.assignmentId;
@@ -198,7 +209,7 @@ export class NfcInviteCoordinator {
         return;
       }
       this.controlledExit = false;
-      if (!this.loginFilled && !this.edited) {
+      if (this.hasAccount() && !this.loginFilled && !this.edited) {
         this.stage = 'readyToFill';
         this.loginFilled = true;
         actions.fillLogin(this.account, this.password);
@@ -217,10 +228,10 @@ export class NfcInviteCoordinator {
     }
     if (vm.gate === 'password' && vm.player.mustChangePassword) {
       this.stage = 'awaitingPassword';
-      if (!this.oldPasswordFilled) {
-        this.oldPasswordFilled = true;
-        actions.fillOldPassword(this.password);
+      if (this.password.length > 0) {
+        const password: string = this.password;
         this.password = '';
+        actions.fillOldPassword(password);
       }
       return;
     }
