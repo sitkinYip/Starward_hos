@@ -1,12 +1,16 @@
 import { GameRepository } from '../business/GameRepository';
 import { answerAutomaticClues, completionCombinations, entryAutomaticClues,
   isNarrativeClue } from '../business/GameplayClues';
-import { GameplayAnswerResult, GameplayClue, GameplayCompletionTarget, GameplayLevel,
+import { GameplayAnswerResult, GameplayClue, GameplayCompletionTarget, GameplayLevel, GameplayMinigameMode,
+  GameplayMinigameSubmitInput,
   GameplaySnapshot } from '../business/GameplayModels';
+import { isAllowedMinigameUrl } from '../business/MinigameProtocol';
 import { GameFailure, isPlayerSessionFailure, isTransientReadFailure, Player } from '../business/models';
 import { ReadCancellation } from '../business/ReadCancellation';
 import { createRequestIdentity } from '../platform/RequestIdentity';
 import { widgetResourceUnavailable } from './WidgetSync';
+import { GameplayMinigameLaunch } from './GameplayMinigameLaunch';
+import { MinigameSettlement } from './GameplayMinigameSession';
 
 const GAMEPLAY_POLL_INTERVAL_MS: number = 5000;
 const MANUAL_BURST_IDLE_MS: number = 3000;
@@ -94,6 +98,7 @@ export interface GameplayAnswerJudgment {
 /** Server-owned gameplay facts; page lifetime and account lifetime are separate. */
 @ObservedV2
 export class GameplayViewModel {
+  @Trace minigame: GameplayMinigameLaunch = new GameplayMinigameLaunch();
   @Trace snapshot: GameplaySnapshot | null = null;
   @Trace visible: boolean = false;
   @Trace loading: boolean = false;
@@ -190,6 +195,7 @@ export class GameplayViewModel {
   }
 
   leave(): void {
+    this.minigame.reset();
     this.setPollingActive(false);
     this.cancelAutomaticClues();
     this.cancelAutoAdvance();
@@ -275,6 +281,7 @@ export class GameplayViewModel {
   }
 
   private clearRefreshFacts(): void {
+    this.minigame.reset();
     this.cancelAutomaticClues();
     this.cancelAutoAdvance();
     this.contentGeneration++;
@@ -606,7 +613,8 @@ export class GameplayViewModel {
   }
 
   canMoveTo(index: number): boolean {
-    return !this.presentingEntryClues() && !this.loading && !this.submitting && !this.retryAnswer &&
+    return !this.minigameLaunching && this.minigame.session === null &&
+      !this.presentingEntryClues() && !this.loading && !this.submitting && !this.retryAnswer &&
       (this.finaleStage === 'idle' || this.finaleStage === 'destination') &&
       this.rankUp === null && this.snapshot !== null &&
       index >= 0 && index < this.snapshot.levels.length && this.snapshot.levels[index].question !== null;
@@ -628,6 +636,7 @@ export class GameplayViewModel {
   }
 
   private selectQuestion(index: number): void {
+    this.minigame.reset();
     this.restoreForm(index);
     this.answerError = '';
     this.feedback = '';
@@ -645,6 +654,7 @@ export class GameplayViewModel {
     if (this.owner.length === 0 || id.length === 0 || this.starting || this.loading || this.refreshing) {
       return;
     }
+    this.minigame.reset();
     this.interruptPolling();
     const epoch: number = this.epoch;
     const revision: number = ++this.revision;
@@ -715,6 +725,7 @@ export class GameplayViewModel {
     if (this.owner.length === 0 || id.length === 0 || this.starting || this.loading || this.submitting || this.refreshing) {
       return;
     }
+    this.minigame.reset();
     this.interruptPolling();
     const epoch: number = this.epoch;
     const revision: number = ++this.revision;
@@ -761,6 +772,7 @@ export class GameplayViewModel {
 
   canRefresh(handoffClue?: GameplayClue): boolean {
     return this.owner.length > 0 && this.assignmentId.length > 0 && this.visible && this.snapshot !== null &&
+      !this.minigameLaunching && this.minigame.session === null &&
       this.error.length === 0 && this.snapshot.detail.status !== 'cancelled' &&
       !this.loading && !this.starting && !this.submitting && !this.retryEntry && !this.retryAnswer &&
       !this.advancing && !this.refreshing && this.rankUp === null &&
@@ -807,6 +819,16 @@ export class GameplayViewModel {
       level.id === draft.levelId && level.question !== null && level.completedAt.length === 0));
     const index: number = snapshot.levels.findIndex((level: GameplayLevel) => level.id === levelId);
     this.restoreForm(index >= 0 ? index : snapshot.detail.currentIndex);
+    const game = this.minigame.session;
+    const level = this.currentLevel();
+    if (game !== null) {
+      if (level === null || level.id !== game.levelId || level.question?.minigame?.entryUrl !== game.config.entryUrl ||
+        (game.mode === 'play' && (level.completedAt.length > 0 || Date.parse(snapshot.detail.endsAt) <= this.now))) {
+        game.close();
+      } else {
+        game.synchronize(level, snapshot.detail.serverTime);
+      }
+    }
     if (this.answerBurst !== null && !this.answerBurstCurrent(this.answerBurst)) { this.discardAnswerBurst(); }
   }
 
@@ -831,7 +853,8 @@ export class GameplayViewModel {
   private canPoll(): boolean {
     return this.pollingActive && this.owner.length > 0 && this.visible && this.error.length === 0 &&
       this.snapshot !== null && (this.snapshot.detail.status === 'active' || this.snapshot.detail.status === 'completed') &&
-      !this.loading && !this.starting && !this.submitting && !this.retryEntry && !this.retryAnswer && !this.refreshing;
+      !this.loading && !this.starting && !this.minigameLaunching && !this.submitting && !this.retryEntry &&
+      !this.retryAnswer && !this.refreshing;
   }
 
   private interruptPolling(): void {
@@ -871,7 +894,7 @@ export class GameplayViewModel {
 
   async submitAnswer(autoNextDelay: number = 0): Promise<void> {
     const level: GameplayLevel | null = this.currentLevel();
-    if (level === null || !this.answerAllowed()) {
+    if (level === null || level.question?.kind === 'minigame' || !this.answerAllowed()) {
       return;
     }
     if (this.draftAnswer.trim().length === 0) {
@@ -884,13 +907,108 @@ export class GameplayViewModel {
       this.announceFeedback(true);
       return;
     }
+    const intent = this.answerIntent(level.id, this.draftAnswer, this.requestIdentity());
+    this.answers.push(intent);
+    await this.performAnswer(intent, autoNextDelay);
+  }
+
+  get minigameLaunching(): boolean { return this.minigame.busy; }
+
+  minigameAllowed(mode: GameplayMinigameMode): boolean {
+    const level = this.currentLevel();
+    const detail = this.snapshot?.detail;
+    const config = level?.question?.minigame;
+    if (level === null || detail === undefined || !config || !isAllowedMinigameUrl(config.entryUrl) ||
+      this.minigameLaunching || this.minigame.session !== null || !this.visible || this.error.length > 0) { return false; }
+    if (mode === 'play') { return this.answerAllowed(); }
+    return config.allowReplay && level.completedAt.length > 0 && !level.locked && !this.starting && !this.loading &&
+      !this.refreshing && !this.submitting && !this.retryAnswer && !this.advancing && this.rankUp === null &&
+      (detail.status === 'active' || detail.status === 'completed') &&
+      !(Date.parse(detail.startsAt) > this.now) && !(Date.parse(detail.endsAt) <= this.now);
+  }
+
+  async startMinigame(mode: GameplayMinigameMode, autoNextDelay: number = 0): Promise<void> {
+    this.tick();
+    const level = this.currentLevel();
+    const config = level?.question?.minigame;
+    if (level === null || !config || !this.minigameAllowed(mode)) { return; }
+    this.interruptPolling();
+    const epoch = this.epoch;
+    const revision = this.revision;
+    const id = this.assignmentId;
+    await this.minigame.open(this.repository, id, level, config, mode, new Date(this.now).toISOString(),
+      this.requestIdentity, () => this.current(epoch, revision, id) && this.currentLevel()?.id === level.id,
+      (input: GameplayMinigameSubmitInput, requestId: string) =>
+        this.submitMinigame(level.id, input, requestId, autoNextDelay),
+      (failure: GameFailure) => this.retryable(failure), (failure: GameFailure) =>
+        this.handleMinigameFailure(failure, epoch, revision, id));
+    if (this.current(epoch, revision, id)) { this.schedulePoll(); }
+  }
+
+  async submitMinigame(sessionLevelId: string, input: GameplayMinigameSubmitInput, requestId: string,
+    autoNextDelay: number = 0): Promise<MinigameSettlement> {
+    const session = this.minigame.session;
+    if (session?.mode !== 'play' || session.levelId !== sessionLevelId ||
+      this.currentLevel()?.id !== sessionLevelId || this.submitting || this.refreshing) {
+      throw new GameFailure('CANCELLED', '本次小游戏会话已结束。');
+    }
+    const epoch = this.epoch;
+    const revision = this.revision;
+    const id = this.assignmentId;
+    const previous = this.snapshot;
+    const submittedIndex = this.activeIndex;
+    const clueGeneration = this.clueGeneration;
+    const intent = this.answerIntent(sessionLevelId, '', requestId);
+    this.interruptPolling();
+    this.submitting = true;
+    try {
+      const result = await this.repository.answerMinigameAssignment(id, sessionLevelId, input, requestId,
+        session.cancellation);
+      if (!this.current(epoch, revision, id) || this.minigame.session !== session) {
+        throw new GameFailure('CANCELLED', '本次小游戏会话已结束。');
+      }
+      this.requireAnswerOwner(result, id, sessionLevelId);
+      return {
+        result,
+        apply: (stayInGame: boolean) => {
+          if (!this.current(epoch, revision, id) || this.currentLevel()?.id !== sessionLevelId) { return; }
+          this.acceptAnswerFacts(result);
+          if (this.current(epoch, revision, id)) {
+            this.restoreSettledForm(intent, submittedIndex);
+            if (!stayInGame) {
+              this.applySettledAnswer(result, intent, previous, submittedIndex, clueGeneration, autoNextDelay);
+            }
+          }
+        }
+      };
+    } catch (error) {
+      if (error instanceof GameFailure && this.current(epoch, revision, id) && this.minigame.session === session) {
+        this.handleMinigameFailure(error, epoch, revision, id);
+      }
+      throw error instanceof GameFailure ? error : new GameFailure('REQUEST_FAILED', '提交失败，请稍后重试。');
+    } finally {
+      if (this.current(epoch, revision, id)) {
+        this.submitting = false;
+        this.schedulePoll();
+      }
+    }
+  }
+
+  private handleMinigameFailure(failure: GameFailure, epoch: number, revision: number, id: string): void {
+    if (isPlayerSessionFailure(failure) || widgetResourceUnavailable(failure) || failure.code === 'SESSION_OFFLINE') {
+      this.minigame.reset();
+      this.clearRefreshFacts();
+      this.fail(failure);
+    } else if (failure.status === 409) {
+      void this.recoverRejection(epoch, revision, id);
+    }
+  }
+
+  private answerIntent(levelId: string, answer: string, requestId: string): AnswerIntent {
     const player: Player | null = this.currentPlayer();
     const order: number = player !== null && player.id === this.owner && player.level.id.length > 0 ?
       player.level.order : -1;
-    const intent: AnswerIntent = new AnswerIntent(this.assignmentId, level.id, this.draftAnswer,
-      this.requestIdentity(), order, this.rankGeneration);
-    this.answers.push(intent);
-    await this.performAnswer(intent, autoNextDelay);
+    return new AnswerIntent(this.assignmentId, levelId, answer, requestId, order, this.rankGeneration);
   }
 
   private announceFeedback(transient: boolean): void {
@@ -991,6 +1109,81 @@ export class GameplayViewModel {
     this.presentPendingRankUp();
   }
 
+  private requireAnswerOwner(result: GameplayAnswerResult, id: string, sessionLevelId: string): void {
+    if (result.player.id !== this.owner || result.assignment.detail.id !== id ||
+      result.assignment.detail.player !== this.owner ||
+      !result.assignment.levels.some((level: GameplayLevel) => level.id === sessionLevelId)) {
+      throw new GameFailure('CONTRACT_ERROR', '服务返回的答题身份不一致，请确认原请求结果。');
+    }
+  }
+
+  private acceptAnswerFacts(result: GameplayAnswerResult): void {
+    this.accept(result.assignment);
+    this.playerAccepted(result.player, result.rewardIds.length > 0);
+  }
+
+  private restoreSettledForm(intent: AnswerIntent, submittedIndex: number): void {
+    this.answers = this.answers.filter((item: AnswerIntent) => item !== intent);
+    this.clearedAnswerHistory.delete(this.answerHistoryKey(intent.sessionLevelId));
+    this.restoreForm(submittedIndex);
+  }
+
+  private applySettledAnswer(result: GameplayAnswerResult, intent: AnswerIntent, previous: GameplaySnapshot | null,
+    submittedIndex: number, clueGeneration: number, autoNextDelay: number): void {
+    const settled: GameplayLevel | undefined = result.assignment.levels.find((level: GameplayLevel) =>
+      level.id === intent.sessionLevelId);
+    this.feedbackDanger = result.result === 'incorrect';
+    if (result.assignment.detail.status === 'cancelled') {
+      this.feedback = '本场冒险已取消，进度已同步。';
+    } else if (result.result === 'incorrect') {
+      this.feedback = settled?.locked ? '当前题目已永久锁定。请联系游戏管理员处理。' :
+        (settled?.cooldownUntil || '').length > 0 ? '惩罚倒计时结束后可以再次作答。' : '可以继续尝试。';
+    } else if (result.result === 'correct') {
+      const completed: boolean = result.assignment.detail.status === 'completed';
+      const newCompletion: boolean = completed && previous?.detail.status !== 'completed';
+      const finale: boolean = newCompletion && result.assignment.presentation.completionStyle === 'finale';
+      this.feedback = completed ? '全部题目已经完成。' : '回答正确，当前题目已完成。';
+      if (intent.rankGeneration === this.rankGeneration && intent.rankOrder >= 0 &&
+        settled !== undefined &&
+        settled.completedAt.length > 0 &&
+        result.player.level.order > intent.rankOrder && result.player.level.name.trim().length > 0) {
+        this.pendingRankUp = new GameplayRankUp(result.player.level.order, result.player.level.name);
+      }
+      const effects = result.effectsProvided ? result.effects : undefined;
+      const automatic: GameplayClue[] = settled === undefined ? [] :
+        answerAutomaticClues(previous, result.assignment, settled, effects);
+      const completion: GameplayClue[] | null = newCompletion && result.assignment.detail.totalLevels > 1 ?
+        completionCombinations(previous, result.assignment, effects) : null;
+      if (finale) {
+        if (clueGeneration === this.clueGeneration) {
+          this.presentFinale(automatic, completion ?? [], result.assignment.completionTarget);
+        }
+      } else if (automatic.length > 0) {
+        if (clueGeneration === this.clueGeneration) {
+          this.automaticClueQueue = automatic;
+          this.pendingCompletionClues = completion;
+          this.clueAdvanceIndex = !completed && settled?.autoNext ? result.assignment.detail.currentIndex : -1;
+          this.automaticClue = this.automaticClueQueue.shift() ?? null;
+        }
+      } else if (clueGeneration === this.clueGeneration) {
+        if (completion !== null) {
+          this.presentCompletion(completion);
+        } else {
+          this.presentRegularSuccess(result, settled, submittedIndex, autoNextDelay);
+        }
+      }
+    }
+    if (this.feedback.length > 0) {
+      if (result.assignment.detail.status !== 'cancelled' &&
+        (result.result === 'correct' || result.result === 'incorrect')) {
+        this.answerJudgment = {
+          levelId: intent.sessionLevelId, correct: result.result === 'correct', message: this.feedback
+        };
+      }
+      this.announceFeedback(false);
+    }
+  }
+
   private async performAnswer(intent: AnswerIntent, autoNextDelay: number): Promise<void> {
     this.interruptPolling();
     const epoch: number = this.epoch;
@@ -1011,71 +1204,11 @@ export class GameplayViewModel {
       if (!this.current(epoch, revision, id)) {
         return;
       }
-      if (result.player.id !== this.owner || result.assignment.detail.id !== id ||
-        result.assignment.detail.player !== this.owner ||
-        !result.assignment.levels.some((level: GameplayLevel) => level.id === intent.sessionLevelId)) {
-        throw new GameFailure('CONTRACT_ERROR', '服务返回的答题身份不一致，请确认原请求结果。');
-      }
-      this.accept(result.assignment);
-      this.playerAccepted(result.player, result.rewardIds.length > 0);
-      if (!this.current(epoch, revision, id)) {
-        return;
-      }
-      this.answers = this.answers.filter((item: AnswerIntent) => item !== intent);
-      this.clearedAnswerHistory.delete(this.answerHistoryKey(intent.sessionLevelId));
-      this.restoreForm(submittedIndex);
-      const settled: GameplayLevel | undefined = result.assignment.levels.find((level: GameplayLevel) =>
-        level.id === intent.sessionLevelId);
-      this.feedbackDanger = result.result === 'incorrect';
-      if (result.assignment.detail.status === 'cancelled') {
-        this.feedback = '本场冒险已取消，进度已同步。';
-      } else if (result.result === 'incorrect') {
-        this.feedback = settled?.locked ? '当前题目已永久锁定。请联系游戏管理员处理。' :
-          (settled?.cooldownUntil || '').length > 0 ? '惩罚倒计时结束后可以再次作答。' : '可以继续尝试。';
-      } else if (result.result === 'correct') {
-        const completed: boolean = result.assignment.detail.status === 'completed';
-        const newCompletion: boolean = completed && previous?.detail.status !== 'completed';
-        const finale: boolean = newCompletion && result.assignment.presentation.completionStyle === 'finale';
-        this.feedback = completed ? '全部题目已经完成。' : '回答正确，当前题目已完成。';
-        if (intent.rankGeneration === this.rankGeneration && intent.rankOrder >= 0 &&
-          settled !== undefined &&
-          settled.completedAt.length > 0 &&
-          result.player.level.order > intent.rankOrder && result.player.level.name.trim().length > 0) {
-          this.pendingRankUp = new GameplayRankUp(result.player.level.order, result.player.level.name);
-        }
-        const effects = result.effectsProvided ? result.effects : undefined;
-        const automatic: GameplayClue[] = settled === undefined ? [] :
-          answerAutomaticClues(previous, result.assignment, settled, effects);
-        const completion: GameplayClue[] | null = newCompletion && result.assignment.detail.totalLevels > 1 ?
-          completionCombinations(previous, result.assignment, effects) : null;
-        if (finale) {
-          if (clueGeneration === this.clueGeneration) {
-            this.presentFinale(automatic, completion ?? [], result.assignment.completionTarget);
-          }
-        } else if (automatic.length > 0) {
-          if (clueGeneration === this.clueGeneration) {
-            this.automaticClueQueue = automatic;
-            this.pendingCompletionClues = completion;
-            this.clueAdvanceIndex = !completed && settled?.autoNext ? result.assignment.detail.currentIndex : -1;
-            this.automaticClue = this.automaticClueQueue.shift() ?? null;
-          }
-        } else if (clueGeneration === this.clueGeneration) {
-          if (completion !== null) {
-            this.presentCompletion(completion);
-          } else {
-            this.presentRegularSuccess(result, settled, submittedIndex, autoNextDelay);
-          }
-        }
-      }
-      if (this.feedback.length > 0) {
-        if (result.assignment.detail.status !== 'cancelled' &&
-          (result.result === 'correct' || result.result === 'incorrect')) {
-          this.answerJudgment = {
-            levelId: intent.sessionLevelId, correct: result.result === 'correct', message: this.feedback
-          };
-        }
-        this.announceFeedback(false);
-      }
+      this.requireAnswerOwner(result, id, intent.sessionLevelId);
+      this.acceptAnswerFacts(result);
+      if (!this.current(epoch, revision, id)) { return; }
+      this.restoreSettledForm(intent, submittedIndex);
+      this.applySettledAnswer(result, intent, previous, submittedIndex, clueGeneration, autoNextDelay);
     } catch (error) {
       if (this.current(epoch, revision, id)) {
         const failure: Object = error as Object;

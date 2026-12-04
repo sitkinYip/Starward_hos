@@ -1901,6 +1901,7 @@ struct Index {
               leftInset: this.safeLeft(), rightInset: this.safeRight(),
               keyboardVisible: this.keyboardOccupiesViewport(), reducedMotion: this.motion.reduced,
               narrativeCovered: this.vm.narrative.route !== null, accountCovered: this.showAvatarCrop,
+              minigameAccess: this.gameplayDestinationShown && this.privacyAllowed && !this.vm.securityUnconfirmed,
               journeyPollingAllowed: this.gameplayDestinationShown && this.vm.gate === 'home' &&
                 !this.vm.securityUnconfirmed,
               openJourneyLink: (href: string) => this.openJourneyLink(href),

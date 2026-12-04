@@ -17,6 +17,54 @@ export class GameplayOption {
   videoUrl: string = '';
 }
 
+export type GameplayMinigameMode = 'play' | 'replay';
+export type GameplayMinigameOutcome = 'passed' | 'failed';
+export type GameplayMinigameJudgeMode = 'result' | 'score' | 'answer';
+export type GameplayMinigameOrientation = 'any' | 'portrait' | 'landscape';
+export type GameplayMinigameStats = Record<string, string | number>;
+
+export class GameplayMinigameConfig {
+  entryUrl: string = '';
+  slug: string = '';
+  versionHash: string = '';
+  judgeMode: GameplayMinigameJudgeMode = 'result';
+  minScore: number | null = null;
+  bgmPolicy: 'pause_host' | 'keep_host' = 'pause_host';
+  orientation: GameplayMinigameOrientation = 'any';
+  allowReplay: boolean = false;
+  actionLabel: string = '';
+  gameConfigJson: string = '{}';
+}
+
+export class GameplayMinigameSubmissionMeta {
+  outcome: GameplayMinigameOutcome = 'failed';
+  score: number | null = null;
+  summary: string = '';
+  durationMs: number | null = null;
+  stats: GameplayMinigameStats | null = null;
+}
+
+export class GameplayMinigameStartResult {
+  mode: GameplayMinigameMode = 'play';
+  attemptToken: string | null = null;
+  startedAt: string = '';
+  expiresAt: string | null = null;
+  serverTime: string = '';
+}
+
+export interface GameplayMinigamePayload {
+  outcome: GameplayMinigameOutcome;
+  score?: number;
+  answer?: string;
+  summary?: string;
+  durationMs?: number;
+  stats?: GameplayMinigameStats;
+}
+
+export interface GameplayMinigameSubmitInput extends GameplayMinigamePayload {
+  attemptToken: string;
+}
+
 export class GameplayQuestion {
   id: string = '';
   kind: string = '';
@@ -24,6 +72,7 @@ export class GameplayQuestion {
   placeholder: string = '';
   content: GameplayContentBlock[] = [];
   options: GameplayOption[] = [];
+  minigame: GameplayMinigameConfig | null = null;
 }
 
 export class GameplayPresentation {
@@ -47,6 +96,8 @@ export class GameplayLevel {
   presentationOverride: GameplayPresentation = new GameplayPresentation();
   question: GameplayQuestion | null = null;
   lastAnswer: string = '';
+  hasPenalty: boolean = false;
+  lastSubmissionMeta: GameplayMinigameSubmissionMeta | null = null;
   extraDisplay: ExtraDisplay[] = [];
 }
 
@@ -99,6 +150,8 @@ export class GameplaySnapshot {
 
 export class GameplayAnswerResult {
   result: string = '';
+  rejectedReason: string = '';
+  nextAttemptToken: string = '';
   xpDelta: number = 0;
   rewardIds: string[] = [];
   effects: GameplayEffect[] = [];

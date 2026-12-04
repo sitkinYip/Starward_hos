@@ -1,7 +1,8 @@
 import { HttpsGameRepository } from '../data/HttpsGameRepository';
 import { MockGameRepository } from '../data/MockGameRepository';
 import { GameRepository } from '../business/GameRepository';
-import { GameplayAnswerResult, GameplaySnapshot } from '../business/GameplayModels';
+import { GameplayAnswerResult, GameplayMinigameStartResult, GameplayMinigameSubmitInput,
+  GameplaySnapshot } from '../business/GameplayModels';
 import { GameNotification } from '../business/GameNotification';
 import { GameReward } from '../business/GameReward';
 import { NarrativeContent } from '../business/NarrativeModels';
@@ -79,6 +80,16 @@ class UnavailableRepository implements GameRepository {
 
   async answerAssignment(id: string, sessionLevelId: string, rawAnswer: string,
     requestId: string): Promise<GameplayAnswerResult> {
+    throw new GameFailure('CONFIG_ERROR', this.reason);
+  }
+
+  async startMinigameAttempt(_id: string, _sessionLevelId: string,
+    _requestId: string): Promise<GameplayMinigameStartResult> {
+    throw new GameFailure('CONFIG_ERROR', this.reason);
+  }
+
+  async answerMinigameAssignment(_id: string, _sessionLevelId: string, _minigame: GameplayMinigameSubmitInput,
+    _requestId: string): Promise<GameplayAnswerResult> {
     throw new GameFailure('CONFIG_ERROR', this.reason);
   }
 

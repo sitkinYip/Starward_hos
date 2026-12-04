@@ -1,8 +1,10 @@
 import { GameRepository } from '../business/GameRepository';
 import { GameNotification } from '../business/GameNotification';
 import { GameReward } from '../business/GameReward';
-import { GameplayAnswerResult, GameplayContentBlock, GameplayLevel, GameplayOption, GameplayQuestion,
-  GameplaySnapshot } from '../business/GameplayModels';
+import { GameplayAnswerResult, GameplayContentBlock, GameplayLevel, GameplayMinigameConfig,
+  GameplayMinigameStartResult, GameplayMinigameSubmissionMeta, GameplayMinigameSubmitInput,
+  GameplayOption, GameplayQuestion, GameplaySnapshot } from '../business/GameplayModels';
+import { isMinigameSubmitInput } from '../business/MinigameProtocol';
 import { NarrativeContent } from '../business/NarrativeModels';
 import { ReadCancellation } from '../business/ReadCancellation';
 import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail } from '../business/StarLetters';
@@ -24,7 +26,8 @@ export function sampleAssignment(): AssignmentDetail {
 }
 
 /** Explicit demo-only payload; real gameplay is always decoded from the HTTPS backend. */
-export function sampleGameplaySnapshot(detail: AssignmentDetail = sampleAssignment()): GameplaySnapshot {
+export function sampleGameplaySnapshot(detail: AssignmentDetail = sampleAssignment(),
+  minigame: GameplayMinigameConfig | null = null): GameplaySnapshot {
   const snapshot: GameplaySnapshot = new GameplaySnapshot();
   snapshot.detail = decodeAssignment(JSON.stringify(detail));
   snapshot.detail.serverTime = new Date().toISOString();
@@ -45,8 +48,14 @@ export function sampleGameplaySnapshot(detail: AssignmentDetail = sampleAssignme
       question.kind = i === 0 ? 'text' : 'choice';
       question.title = i === 0 ? '星辰之门' : '守门人的选择';
       question.placeholder = '输入你的答案';
+      if (minigame !== null && i === detail.totalLevels - 1) {
+        question.kind = 'minigame';
+        question.minigame = minigame;
+        question.title = '星轨挑战';
+      }
       const content: GameplayContentBlock = new GameplayContentBlock();
-      content.text = i === 0 ? '这是演示环境中的谜题。沿着星光寻找答案。' : '演示谜题：选择为旅人指路的星星。';
+      content.text = question.kind === 'minigame' ? '这是演示环境中的互动挑战。' :
+        i === 0 ? '这是演示环境中的谜题。沿着星光寻找答案。' : '演示谜题：选择为旅人指路的星星。';
       question.content.push(content);
       if (question.kind === 'choice') {
         const moon: GameplayOption = new GameplayOption();
@@ -76,8 +85,22 @@ class DemoAnswerReceipt {
   rawRequestId: string = '';
   rawLevelId: string = '';
   rawAnswer: string = '';
+  minigameJson: string = '';
   result: string = '';
   xpDelta: number = 0;
+  nextAttemptToken: string = '';
+}
+
+interface DemoMinigameStart {
+  levelId: string;
+  requestId: string;
+  receipt: GameplayMinigameStartResult;
+}
+
+interface DemoMinigameTicket {
+  assignmentId: string;
+  levelId: string;
+  expires: number;
 }
 
 export class MockGameRepository implements GameRepository {
@@ -100,9 +123,14 @@ export class MockGameRepository implements GameRepository {
   private startReceipts: DemoStartReceipt[] = [];
   private answerReceipts: DemoAnswerReceipt[] = [];
   private submissionTimes: number[] = [];
+  private readonly minigame: GameplayMinigameConfig | null;
+  private readonly minigameStarts: Map<string, DemoMinigameStart> = new Map();
+  private readonly minigameTickets: Map<string, DemoMinigameTicket> = new Map();
+  private ticketSequence: number = 0;
 
-  constructor(delayMs: number = 160) {
+  constructor(delayMs: number = 160, minigame: GameplayMinigameConfig | null = null) {
     this.delayMs = delayMs;
+    this.minigame = minigame;
   }
 
   private player(): Player {
@@ -350,13 +378,13 @@ export class MockGameRepository implements GameRepository {
 
   private ensureDemoProgress(): void {
     if (this.progressAssignmentId !== this.fixture.id || this.demoProgress.length !== this.fixture.totalLevels) {
-      this.demoProgress = sampleGameplaySnapshot(this.fixture).levels;
+      this.demoProgress = sampleGameplaySnapshot(this.fixture, this.minigame).levels;
       this.progressAssignmentId = this.fixture.id;
     }
   }
 
   private demoSnapshot(): GameplaySnapshot {
-    const result: GameplaySnapshot = sampleGameplaySnapshot(this.fixture);
+    const result: GameplaySnapshot = sampleGameplaySnapshot(this.fixture, this.minigame);
     if (this.progressAssignmentId === this.fixture.id && this.demoProgress.length === result.levels.length) {
       for (let i: number = 0; i < result.levels.length; i++) {
         const source: GameplayLevel = this.demoProgress[i];
@@ -365,6 +393,7 @@ export class MockGameRepository implements GameRepository {
         result.levels[i].cooldownUntil = source.cooldownUntil;
         result.levels[i].locked = source.locked;
         result.levels[i].lastAnswer = result.levels[i].question === null ? '' : source.lastAnswer;
+        result.levels[i].lastSubmissionMeta = result.levels[i].question === null ? null : source.lastSubmissionMeta;
       }
     }
     return result;
@@ -374,6 +403,7 @@ export class MockGameRepository implements GameRepository {
     const result: GameplayAnswerResult = new GameplayAnswerResult();
     result.result = receipt.result;
     result.xpDelta = receipt.xpDelta;
+    result.nextAttemptToken = receipt.nextAttemptToken;
     result.assignment = this.demoSnapshot();
     result.player = this.player();
     return result;
@@ -413,31 +443,141 @@ export class MockGameRepository implements GameRepository {
 
   async answerAssignment(id: string, sessionLevelId: string, rawAnswer: string,
     requestId: string): Promise<GameplayAnswerResult> {
+    return this.demoAnswer(id, sessionLevelId, rawAnswer, requestId, null);
+  }
+
+  async startMinigameAttempt(id: string, sessionLevelId: string, requestId: string,
+    cancellation?: ReadCancellation): Promise<GameplayMinigameStartResult> {
     const generation: number = this.requireSession();
     this.ensureChanged();
+    this.validateDemoCommand(sessionLevelId, requestId);
+    await this.pause('startMinigameAttempt', generation, cancellation);
+    this.requireDemoAssignment(id);
+    this.requireDemoAvailability();
+    const key = `${id}:${requestId.trim()}`;
+    const previous = this.minigameStarts.get(key);
+    if (previous !== undefined) {
+      if (previous.levelId !== sessionLevelId || previous.requestId !== requestId) {
+        throw new GameFailure('IDEMPOTENCY_CONFLICT', '请求标识已用于不同内容', 409);
+      }
+      return previous.receipt;
+    }
+    const index = this.demoLevelIndex(sessionLevelId);
+    const level = this.demoProgress[index];
+    const config = this.demoMinigameConfig(index);
+    const receipt = new GameplayMinigameStartResult();
+    const now = Date.now();
+    receipt.serverTime = new Date(now).toISOString();
+    receipt.startedAt = receipt.serverTime;
+    if (level.completedAt.length > 0) {
+      if (!config.allowReplay) { throw new GameFailure('ALREADY_COMPLETED', '本关已完成。', 409); }
+      receipt.mode = 'replay';
+    } else {
+      this.requireDemoLevel(index, now);
+      const expires = now + 7200000;
+      receipt.attemptToken = this.issueDemoTicket(id, level.id, expires);
+      receipt.expiresAt = new Date(expires).toISOString();
+    }
+    this.minigameStarts.set(key, { levelId: sessionLevelId, requestId, receipt });
+    return receipt;
+  }
+
+  async answerMinigameAssignment(id: string, sessionLevelId: string, minigame: GameplayMinigameSubmitInput,
+    requestId: string, cancellation?: ReadCancellation): Promise<GameplayAnswerResult> {
+    return this.demoAnswer(id, sessionLevelId, '', requestId, minigame, cancellation);
+  }
+
+  private validateDemoCommand(sessionLevelId: string, requestId: string): void {
     if (sessionLevelId.trim().length === 0 || sessionLevelId.trim().length > 30 ||
-      rawAnswer.trim().length === 0 || rawAnswer.trim().length > 4000 ||
       requestId.trim().length === 0 || requestId.trim().length > 100) {
       throw new GameFailure('VALIDATION_ERROR', '请填写有效答案后再提交。');
     }
-    await this.pause('answerAssignment', generation);
+  }
+
+  private requireDemoAssignment(id: string): void {
     if (id !== this.fixture.id) {
       throw new GameFailure('NOT_FOUND', '这段旅程暂时无法访问。', 404);
     }
+  }
+
+  private demoLevelIndex(sessionLevelId: string): number {
+    this.ensureDemoProgress();
+    const index = this.demoProgress.findIndex((level: GameplayLevel) => level.id === sessionLevelId.trim());
+    if (index < 0) { throw new GameFailure('NOT_FOUND', '关卡不存在', 404); }
+    return index;
+  }
+
+  private requireDemoLevel(index: number, now: number): void {
+    const progress = this.demoProgress[index];
+    if (this.demoProgress.findIndex((level: GameplayLevel) => level.completedAt.length === 0) !== index) {
+      throw new GameFailure('PREVIOUS_LEVEL_REQUIRED', '请先完成前一关', 409);
+    }
+    if (progress.locked) { throw new GameFailure('LOCKED', '本关已锁定，请联系工作人员', 409); }
+    if (Date.parse(progress.cooldownUntil) > now) { throw new GameFailure('COOLDOWN', '请等待冷却结束', 409); }
+  }
+
+  private demoMinigameConfig(index: number): GameplayMinigameConfig {
+    if (this.minigame === null || index !== this.demoProgress.length - 1) {
+      throw new GameFailure('INVALID_INPUT', '该关卡不是小游戏。', 400);
+    }
+    return this.minigame;
+  }
+
+  private issueDemoTicket(assignmentId: string, levelId: string, expires: number): string {
+    const token = `demo-minigame-${this.generation}-${++this.ticketSequence}`;
+    this.minigameTickets.set(token, { assignmentId, levelId, expires });
+    return token;
+  }
+
+  private judgeDemoMinigame(id: string, index: number, input: GameplayMinigameSubmitInput,
+    now: number, receipt: DemoAnswerReceipt): boolean {
+    const config = this.demoMinigameConfig(index);
+    const level = this.demoProgress[index];
+    const ticket = this.minigameTickets.get(input.attemptToken);
+    if (ticket === undefined || ticket.assignmentId !== id || ticket.levelId !== level.id || ticket.expires <= now) {
+      throw new GameFailure('INVALID_ATTEMPT', '挑战票据已失效，请重新开始。', 409);
+    }
+    const passed = input.outcome === 'passed' &&
+      (config.judgeMode === 'result' || (config.judgeMode === 'score' && input.score !== undefined &&
+        config.minScore !== null && input.score >= config.minScore) ||
+        (config.judgeMode === 'answer' && input.answer?.trim() === '星辰大海'));
+    this.minigameTickets.delete(input.attemptToken);
+    const meta = new GameplayMinigameSubmissionMeta();
+    meta.outcome = input.outcome;
+    meta.score = input.score ?? null;
+    meta.summary = input.summary?.trim() ?? '';
+    meta.durationMs = input.durationMs ?? null;
+    meta.stats = input.stats ?? null;
+    level.lastSubmissionMeta = meta;
+    if (!passed) { receipt.nextAttemptToken = this.issueDemoTicket(id, level.id, now + 7200000); }
+    return passed;
+  }
+
+  private async demoAnswer(id: string, sessionLevelId: string, rawAnswer: string, requestId: string,
+    minigame: GameplayMinigameSubmitInput | null, cancellation?: ReadCancellation): Promise<GameplayAnswerResult> {
+    const generation = this.requireSession();
+    this.ensureChanged();
+    this.validateDemoCommand(sessionLevelId, requestId);
+    if (minigame === null ? rawAnswer.trim().length === 0 || rawAnswer.trim().length > 4000 :
+      !isMinigameSubmitInput(minigame)) {
+      throw new GameFailure('VALIDATION_ERROR', minigame === null ? '请填写有效答案后再提交。' : '小游戏提交内容无效。');
+    }
+    await this.pause(minigame === null ? 'answerAssignment' : 'answerMinigameAssignment', generation, cancellation);
+    this.requireDemoAssignment(id);
+    const minigameJson = minigame === null ? '' : JSON.stringify(minigame);
     const previous: DemoAnswerReceipt | undefined = this.answerReceipts.find((item: DemoAnswerReceipt) =>
       item.assignmentId === id && item.requestId === requestId.trim());
     if (previous !== undefined) {
       if (previous.rawLevelId !== sessionLevelId || previous.rawAnswer !== rawAnswer ||
-        previous.rawRequestId !== requestId) {
+        previous.rawRequestId !== requestId || previous.minigameJson !== minigameJson) {
         throw new GameFailure('IDEMPOTENCY_CONFLICT', '请求标识已用于不同内容', 409);
       }
       return this.demoAnswerResult(previous);
     }
     this.requireDemoAvailability();
-    this.ensureDemoProgress();
-    const index: number = this.demoProgress.findIndex((level: GameplayLevel) => level.id === sessionLevelId.trim());
-    if (index < 0) {
-      throw new GameFailure('NOT_FOUND', '关卡不存在', 404);
+    const index = this.demoLevelIndex(sessionLevelId);
+    if ((minigame !== null) !== (this.minigame !== null && index === this.demoProgress.length - 1)) {
+      throw new GameFailure('INVALID_INPUT', '提交方式与题型不符。', 400);
     }
     const progress: GameplayLevel = this.demoProgress[index];
     const receipt: DemoAnswerReceipt = new DemoAnswerReceipt();
@@ -446,30 +586,23 @@ export class MockGameRepository implements GameRepository {
     receipt.rawRequestId = requestId;
     receipt.rawLevelId = sessionLevelId;
     receipt.rawAnswer = rawAnswer;
+    receipt.minigameJson = minigameJson;
     if (progress.completedAt.length > 0) {
       receipt.result = 'already_completed';
     } else {
-      const first: number = this.demoProgress.findIndex((level: GameplayLevel) => level.completedAt.length === 0);
-      if (first !== index) {
-        throw new GameFailure('PREVIOUS_LEVEL_REQUIRED', '请先完成前一关', 409);
-      }
-      if (progress.locked) {
-        throw new GameFailure('LOCKED', '本关已锁定，请联系工作人员', 409);
-      }
       const now: number = Date.now();
-      if (progress.cooldownUntil.length > 0 && Date.parse(progress.cooldownUntil) > now) {
-        throw new GameFailure('COOLDOWN', '请等待冷却结束', 409);
-      }
+      this.requireDemoLevel(index, now);
       this.submissionTimes = this.submissionTimes.filter((time: number) => time > now - 60000);
       if (this.submissionTimes.length >= 30) {
         throw new GameFailure('RATE_LIMITED', '提交过于频繁，请稍后再试', 429);
       }
-      const answer: string = rawAnswer.trim();
-      if (index > 0 && answer !== 'A' && answer !== 'B') {
+      const answer: string = minigame === null ? rawAnswer.trim() : minigame.summary || minigame.outcome;
+      if (minigame === null && index > 0 && answer !== 'A' && answer !== 'B') {
         throw new GameFailure('INVALID_INPUT', '请选择有效选项', 400);
       }
-      // These answers belong only to this explicit in-memory demo fixture.
-      const correct: boolean = index === 0 ? answer === '星辰大海' : answer === 'B';
+      // 这些答案只用于内存演示场次。
+      const correct: boolean = minigame === null ? (index === 0 ? answer === '星辰大海' : answer === 'B') :
+        this.judgeDemoMinigame(id, index, minigame, now, receipt);
       receipt.result = correct ? 'correct' : 'incorrect';
       progress.lastAnswer = answer;
       this.submissionTimes.push(now);
@@ -487,7 +620,7 @@ export class MockGameRepository implements GameRepository {
           this.fixture.status = 'completed';
           this.fixture.completedAt = new Date(now).toISOString();
         }
-      } else if (index > 0) {
+      } else if (minigame === null && index > 0) {
         // The demo has no configured penalty policy. Real cooldown/lock facts
         // are supplied by the isolated backend, never inferred by the UI.
         progress.wrongCount++;
@@ -500,5 +633,7 @@ export class MockGameRepository implements GameRepository {
   async logout(): Promise<void> {
     this.generation++;
     this.authenticated = false;
+    this.minigameStarts.clear();
+    this.minigameTickets.clear();
   }
 }

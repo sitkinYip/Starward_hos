@@ -13,6 +13,8 @@ import gameplayDataTests from './GameplayData.test';
 import gameplayViewModelTests from './GameplayViewModel.test';
 import gameplayAnswerDataTests from './GameplayAnswerData.test';
 import gameplayAnswerViewModelTests from './GameplayAnswerViewModel.test';
+import minigameProtocolTests from './MinigameProtocol.test';
+import minigameDataAndViewModelTests from './MinigameDataAndViewModel.test';
 import gameplayCluesTests from './GameplayClues.test';
 import gameplayBgmTests from './GameplayBgm.test';
 import questBgmBackgroundTests from './QuestBgmBackground.test';
@@ -56,6 +58,8 @@ export default function testsuite(): void {
   gameplayViewModelTests();
   gameplayAnswerDataTests();
   gameplayAnswerViewModelTests();
+  minigameProtocolTests();
+  minigameDataAndViewModelTests();
   gameplayCluesTests();
   gameplayBgmTests();
   questBgmBackgroundTests();

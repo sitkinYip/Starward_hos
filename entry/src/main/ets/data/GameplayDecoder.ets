@@ -1,7 +1,10 @@
-import { GameFailure } from '../business/models';
+import { GameFailure, utf8Length } from '../business/models';
 import { GameplayAnswerResult, GameplayClue, GameplayClueContent, GameplayCompletionTarget, GameplayContentBlock,
-  GameplayEffect, GameplayLevel, GameplayOption, GameplayPresentation, GameplayQuestion,
+  GameplayEffect, GameplayLevel, GameplayMinigameConfig, GameplayMinigameStartResult, GameplayMinigameStats,
+  GameplayMinigameSubmissionMeta, GameplayOption, GameplayPresentation, GameplayQuestion,
   GameplaySnapshot } from '../business/GameplayModels';
+import { isAllowedMinigameUrl, isMinigameDuration, isMinigameScore, isMinigameStats, isMinigameTimestamp,
+  minigameEntryMatches } from '../business/MinigameProtocol';
 import { decodeAssignment, decodeExtraDisplay, decodePlayer } from './DtoDecoder';
 
 function invalid(): GameFailure {
@@ -96,11 +99,69 @@ function presentation(value: Object): GameplayPresentation {
   return result;
 }
 
-function question(value: Object): GameplayQuestion {
+function minigameConfig(value: Object, extraAllowedOrigins: string[]): GameplayMinigameConfig {
+  const source = record(value);
+  const config = new GameplayMinigameConfig();
+  config.entryUrl = text(source, 'entryUrl', true);
+  config.slug = text(source, 'slug', true);
+  config.versionHash = text(source, 'versionHash', true);
+  if (!isAllowedMinigameUrl(config.entryUrl, extraAllowedOrigins) ||
+    !minigameEntryMatches(config.entryUrl, config.slug, config.versionHash)) { throw invalid(); }
+  const judge = text(source, 'judgeMode');
+  const bgm = text(source, 'bgmPolicy');
+  const orientation = text(source, 'orientation');
+  if ((judge !== 'result' && judge !== 'score' && judge !== 'answer') ||
+    (bgm !== 'pause_host' && bgm !== 'keep_host') ||
+    (orientation !== 'any' && orientation !== 'portrait' && orientation !== 'landscape')) { throw invalid(); }
+  const minScore = source['minScore'];
+  if (judge === 'score' ? !isMinigameScore(minScore) : minScore !== null) { throw invalid(); }
+  config.judgeMode = judge;
+  config.minScore = minScore as number | null;
+  config.bgmPolicy = bgm;
+  config.orientation = orientation;
+  config.allowReplay = bool(source, 'allowReplay');
+  config.actionLabel = text(source, 'actionLabel');
+  try {
+    config.gameConfigJson = JSON.stringify(record(source['gameConfig']), (_key: string, item: Object): Object => {
+      if (typeof item === 'number' && !Number.isFinite(item)) { throw invalid(); }
+      return item;
+    });
+  } catch {
+    throw invalid();
+  }
+  if (config.actionLabel.length > 30 || utf8Length(config.gameConfigJson) > 32768) { throw invalid(); }
+  return config;
+}
+
+function minigameSubmissionMeta(value: Object): GameplayMinigameSubmissionMeta {
+  const source = record(value);
+  const outcome = text(source, 'outcome');
+  const score = source['score'];
+  const summary = text(source, 'summary');
+  const duration = source['durationMs'];
+  const stats = source['stats'];
+  if ((outcome !== 'passed' && outcome !== 'failed') || summary.length > 120 ||
+    (score !== null && !isMinigameScore(score)) || (duration !== null && !isMinigameDuration(duration)) ||
+    (stats !== null && !isMinigameStats(stats))) { throw invalid(); }
+  const meta = new GameplayMinigameSubmissionMeta();
+  meta.outcome = outcome;
+  meta.score = score as number | null;
+  meta.summary = summary;
+  meta.durationMs = duration as number | null;
+  meta.stats = stats as GameplayMinigameStats | null;
+  return meta;
+}
+
+function question(value: Object, extraAllowedOrigins: string[]): GameplayQuestion {
   const source: Record<string, Object> = record(value);
   const result: GameplayQuestion = new GameplayQuestion();
   result.id = text(source, 'id', true);
-  result.kind = oneOf(text(source, 'kind'), ['text', 'choice']);
+  result.kind = oneOf(text(source, 'kind'), ['text', 'choice', 'minigame']);
+  if (result.kind === 'minigame') {
+    result.minigame = minigameConfig(source['minigame'], extraAllowedOrigins);
+  } else if (source['minigame'] !== undefined && source['minigame'] !== null) {
+    throw invalid();
+  }
   result.title = text(source, 'title');
   result.placeholder = text(source, 'placeholder');
   const content: Object[] = array(source['content']);
@@ -132,7 +193,7 @@ function question(value: Object): GameplayQuestion {
   return result;
 }
 
-function level(value: Object): GameplayLevel {
+function level(value: Object, extraAllowedOrigins: string[]): GameplayLevel {
   const source: Record<string, Object> = record(value);
   const result: GameplayLevel = new GameplayLevel();
   result.id = text(source, 'id', true);
@@ -144,8 +205,11 @@ function level(value: Object): GameplayLevel {
   result.cooldownUntil = date(source, 'cooldownUntil');
   result.locked = bool(source, 'locked');
   result.presentationOverride = presentation(source['presentationOverride']);
-  result.question = source['question'] === null ? null : question(source['question']);
+  result.question = source['question'] === null ? null : question(source['question'], extraAllowedOrigins);
   result.lastAnswer = text(source, 'lastAnswer');
+  result.hasPenalty = optionalBool(source, 'hasPenalty') ?? false;
+  const meta = source['lastSubmissionMeta'];
+  if (meta !== null && meta !== undefined) { result.lastSubmissionMeta = minigameSubmissionMeta(meta); }
   if (result.question !== null) {
     result.extraDisplay = decodeExtraDisplay(source['extraDisplay']);
   }
@@ -208,7 +272,7 @@ function completionTarget(value: Object): GameplayCompletionTarget | null {
   return result;
 }
 
-export function decodeGameplay(body: string): GameplaySnapshot {
+export function decodeGameplay(body: string, extraAllowedOrigins: string[] = []): GameplaySnapshot {
   const result: GameplaySnapshot = new GameplaySnapshot();
   // Reuse the frozen read-only boundary without extending or weakening its required fields.
   result.detail = decodeAssignment(body);
@@ -227,7 +291,7 @@ export function decodeGameplay(body: string): GameplaySnapshot {
     throw invalid();
   }
   for (let i: number = 0; i < levels.length; i++) {
-    const item: GameplayLevel = level(levels[i]);
+    const item: GameplayLevel = level(levels[i], extraAllowedOrigins);
     if (ids.indexOf(item.id) >= 0 || ((!unlocked || i > result.detail.currentIndex) &&
       (item.question !== null || item.lastAnswer.length > 0)) ||
       (unlocked && i <= result.detail.currentIndex && item.question === null)) {
@@ -250,7 +314,32 @@ export function decodeGameplay(body: string): GameplaySnapshot {
   return result;
 }
 
-export function decodeGameplayAnswer(body: string): GameplayAnswerResult {
+function minigameToken(value: Object): string {
+  if (typeof value !== 'string' || value.trim().length === 0 || value.length > 128) { throw invalid(); }
+  return value;
+}
+
+export function decodeMinigameStart(body: string): GameplayMinigameStartResult {
+  let source: Record<string, Object>;
+  try { source = record(JSON.parse(body) as Object); } catch { throw invalid(); }
+  const mode = text(source, 'mode');
+  const result = new GameplayMinigameStartResult();
+  result.startedAt = text(source, 'startedAt');
+  result.serverTime = text(source, 'serverTime');
+  if (!isMinigameTimestamp(result.startedAt) || !isMinigameTimestamp(result.serverTime)) { throw invalid(); }
+  if (mode === 'play') {
+    result.attemptToken = minigameToken(source['attemptToken']);
+    const expiresAt = text(source, 'expiresAt');
+    if (!isMinigameTimestamp(expiresAt) || Date.parse(expiresAt) <= Date.parse(result.startedAt)) { throw invalid(); }
+    result.expiresAt = expiresAt;
+  } else if (mode !== 'replay' || source['attemptToken'] !== null || source['expiresAt'] !== null) {
+    throw invalid();
+  }
+  result.mode = mode;
+  return result;
+}
+
+export function decodeGameplayAnswer(body: string, extraAllowedOrigins: string[] = []): GameplayAnswerResult {
   let source: Record<string, Object>;
   try {
     source = record(JSON.parse(body) as Object);
@@ -259,6 +348,13 @@ export function decodeGameplayAnswer(body: string): GameplayAnswerResult {
   }
   const result: GameplayAnswerResult = new GameplayAnswerResult();
   result.result = oneOf(text(source, 'result'), ['correct', 'incorrect', 'already_completed']);
+  result.rejectedReason = optionalText(source, 'rejectedReason') ?? '';
+  if (result.rejectedReason.length > 100) { throw invalid(); }
+  const nextToken = source['nextAttemptToken'];
+  if (nextToken !== null && nextToken !== undefined) {
+    if (result.result !== 'incorrect') { throw invalid(); }
+    result.nextAttemptToken = minigameToken(nextToken);
+  }
   result.xpDelta = integer(source, 'xpDelta');
   result.rewardIds = stringArray(source['rewardIds']);
   if (result.rewardIds.some((id: string) => id.length === 0)) {
@@ -271,7 +367,7 @@ export function decodeGameplayAnswer(body: string): GameplayAnswerResult {
       result.effects.push(effect(effects[i]));
     }
   }
-  result.assignment = decodeGameplay(JSON.stringify(record(source['assignment'])));
+  result.assignment = decodeGameplay(JSON.stringify(record(source['assignment'])), extraAllowedOrigins);
   result.player = decodePlayer(JSON.stringify(record(source['player'])));
   // A replay keeps the old outcome but returns freshly read assignment/player facts.
   // Do not infer current progress, rank or XP from the historical result/xpDelta.

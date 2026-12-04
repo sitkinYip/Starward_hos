@@ -1,5 +1,6 @@
 import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, Player } from './models';
-import { GameplayAnswerResult, GameplaySnapshot } from './GameplayModels';
+import { GameplayAnswerResult, GameplayMinigameStartResult, GameplayMinigameSubmitInput,
+  GameplaySnapshot } from './GameplayModels';
 import { NarrativeContent } from './NarrativeModels';
 import { ReadCancellation } from './ReadCancellation';
 import { GameNotification } from './GameNotification';
@@ -32,6 +33,10 @@ export interface GameRepository {
   readNotification(id: string): Promise<string>;
   readNotifications?(ids: string[]): Promise<Map<string, string>>;
   answerAssignment(id: string, sessionLevelId: string, rawAnswer: string, requestId: string): Promise<GameplayAnswerResult>;
+  startMinigameAttempt(id: string, sessionLevelId: string, requestId: string,
+    cancellation?: ReadCancellation): Promise<GameplayMinigameStartResult>;
+  answerMinigameAssignment(id: string, sessionLevelId: string, minigame: GameplayMinigameSubmitInput,
+    requestId: string, cancellation?: ReadCancellation): Promise<GameplayAnswerResult>;
   suspendSession?(): void;
   observeSessionLoss?(listener: () => void): void;
   attachPush?(device: PushDevice): void;

@@ -18,7 +18,13 @@ const STORE_NAME = 'starward_appearance';
 const THEME_KEY = 'theme';
 const TAG = 'StarwardTheme';
 
+@ObservedV2
+export class StarwardResolvedTheme {
+  @Trace mode: 'light' | 'dark' = 'light';
+}
+
 export class AppTheme {
+  static readonly resolved: StarwardResolvedTheme = new StarwardResolvedTheme();
   private static selected: ThemePreference = ThemePreference.System;
 
   static get preference(): ThemePreference {
@@ -35,6 +41,7 @@ export class AppTheme {
   }
 
   static load(context: common.UIAbilityContext): void {
+    AppTheme.updateResolved(context.config.colorMode);
     AppTheme.selected = ThemePreference.System;
     try {
       const saved = AppTheme.store(context)?.getSync(THEME_KEY, ThemePreference.System);
@@ -43,6 +50,14 @@ export class AppTheme {
       }
     } catch (error) {
       hilog.warn(0x0000, TAG, 'Could not read the saved theme preference');
+    }
+  }
+
+  static updateResolved(mode: ConfigurationConstant.ColorMode | undefined): void {
+    if (mode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK) {
+      AppTheme.resolved.mode = 'dark';
+    } else if (mode === ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT) {
+      AppTheme.resolved.mode = 'light';
     }
   }
 

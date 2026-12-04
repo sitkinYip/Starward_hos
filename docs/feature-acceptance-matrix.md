@@ -1,5 +1,40 @@
 # 原生迁移基线与功能验收对照表
 
+## 2026-12-04 H5 互动小游戏原生接入
+
+极光玻璃通用样式取自冻结 Web 提交 `46188fc585026066bd1e92d52ce162c3bb827cde`。小游戏组件和移动断点取自只读 Web 工作区的 `src/features/minigame/` 与 `src/styles/`，基于 `main` 的 `1668714f49b07b0694b299dc58dcbecf47093901` 及其未提交的 Slice 3 改动。该工作区提供原生对照输入。线上版本待专项确认。
+
+| 状态 | 实施前验收约定 |
+| --- | --- |
+| 协议与 DTO | 严格验证入口、消息、开局模式和回执边界。旧服务省略增量字段时兼容普通题。验证请求路径、账号代次和嵌套小游戏请求体。 |
+| 未答、冷却、锁定 | 题卡后为 L1 启动栏，保留冷却和锁定提示。签票中防重复启动，冷却归零后恢复按钮。 |
+| 已通关、复玩 | 显示已有战绩，按配置展示再次体验，按题目可达性展示下一题。复玩无答题写入或经验变化。 |
+| ArkWeb 与防盗链 | 首跳注入指定 Referer，主框架 URL 精确绑定当前版本，拦截非白名单子资源，载入失败可退出或重试。 |
+| 握手与冷却 | 12 秒握手期限；同步主题、静音、减少动画和真实避让区。答错时按声明的冷却能力、锁定和新票据决定留屏或回题卡；归零发送状态更新。 |
+| 结算 | 关闭全屏宿主后复用星芒、EXP、线索、升级礼赞和终章；留屏时静默应用服务端场次和玩家快照。 |
+| BGM、方向 | 按策略临时暂停宿主 BGM 并恢复原播放意图。方向任意、竖屏、横屏以及退出恢复分场景验证。 |
+| 退出、生命周期 | 右上角退出和系统返回优先交全屏宿主，正式进行中二次确认。后台、离页、失权和切号释放会话；加载星环遵循减少动画。 |
+
+本地运行使用 DevEco Studio 26.0.0.851、Release SDK `26.0.0.105`（API 26）、Node 24.14.1、DevEco CLI 1.3.0-stable 与 Hypium 1.0.25。各官方门禁依次执行，报告目录为 `artifacts/validation/minigame-slice-4`。
+
+| 环节 | 本次结果 |
+| --- | --- |
+| `scripts/hm.sh build` | 通过。官方 `devecocli build --product default --modules entry --build-mode debug` 完成 `CompileArkTS`、`PackageHap` 与 `SignHap`，ArkTS 编译 0 错误，生成本地签名调试 HAP。 |
+| `scripts/hm.sh test` | 通过。官方 Hvigor Previewer Local Test 全量 **556/556 通过**（较原有 498 项新增 58 项），失败 0、忽略 0。 [测试摘要](../artifacts/validation/minigame-slice-4/local-test-summary.json) |
+| `scripts/hm.sh lint` | 通过。0 错误、0 警告，仅保留既有信笺模糊效果的 1 条建议。 [检查报告](../artifacts/validation/minigame-slice-4/lint.json) |
+| `git diff --check` | 通过。根 `build-profile.json5` 未修改。 |
+| 真机、对照与联调 | 待专项验证。已完成题卡与全屏宿主源码自审及 Web Slice 3 同口径对齐。实际 Referer 到达、ArkWeb 端口握手、BGM 暂停恢复、横竖屏方向、安全区、系统返回、同宽同数据原图与隔离/线上 HTTPS 链路留待真机预览包（`com.sitkin.starward.preview`）专项实测。本次未安装或操作真机。 |
+
+可复现命令：
+
+```sh
+export STARWARD_VALIDATION_DIR=artifacts/validation/minigame-slice-4
+scripts/hm.sh build
+scripts/hm.sh test
+scripts/hm.sh lint
+git diff --check
+```
+
 ## 2026-12-03 NFC 邀请卡原生入口
 
 | 用例 | 实施前约定 |

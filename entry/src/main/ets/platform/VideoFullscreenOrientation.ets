@@ -1,7 +1,8 @@
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { GameplayMinigameOrientation } from '../business/GameplayModels';
 
-/** Serializes video orientation changes on the main window and preserves its previous policy. */
+/** 主窗口全屏媒体共用同一方向队列，退出时恢复进入前的设置。 */
 export class VideoFullscreenOrientation {
   private static attached: VideoFullscreenOrientation | undefined;
   private static mainWindow: window.Window | undefined;
@@ -40,12 +41,25 @@ export class VideoFullscreenOrientation {
     void VideoFullscreenOrientation.attached?.exit(owner);
   }
 
+  static beginMinigame(owner: Object, orientation: GameplayMinigameOrientation): void {
+    void VideoFullscreenOrientation.attached?.enterMinigame(owner, orientation);
+  }
+
   enter(owner: Object, width: number, height: number): Promise<void> {
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0 || width === height) {
       return this.updates;
     }
+    return this.enterPolicy(owner, width > height ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT);
+  }
+
+  enterMinigame(owner: Object, orientation: GameplayMinigameOrientation): Promise<void> {
+    if (orientation === 'any') { return this.updates; }
+    return this.enterPolicy(owner, orientation === 'landscape' ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT);
+  }
+
+  private enterPolicy(owner: Object, orientation: window.Orientation): Promise<void> {
     this.owner = owner;
-    return this.schedule(width > height ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT);
+    return this.schedule(orientation);
   }
 
   exit(owner: Object): Promise<void> {

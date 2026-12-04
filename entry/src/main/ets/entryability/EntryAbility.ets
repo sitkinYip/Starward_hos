@@ -124,6 +124,7 @@ export default class EntryAbility extends UIAbility {
     const generation: number = this.stageGeneration;
     const colorMode: ConfigurationConstant.ColorMode | undefined = newConfig.colorMode === undefined ?
       this.context.config.colorMode : newConfig.colorMode;
+    AppTheme.updateResolved(colorMode);
     this.immersiveWindow.updateColorMode(colorMode).then(() => {
       if (generation !== this.stageGeneration) {
         return;

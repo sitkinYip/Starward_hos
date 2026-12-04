@@ -30,6 +30,26 @@ class VideoTestWindow {
 
 export default function videoFullscreenOrientationTests(): void {
   describe('VideoFullscreenOrientation', () => {
+    it('sharesWindowOrientationBetweenGamesAndVideosWithoutStaleRestore', 0, async () => {
+      const target = new VideoTestWindow();
+      const policy = target.policy();
+      const game = new Object();
+      const video = new Object();
+      await policy.enterMinigame(game, 'any');
+      expect(target.writes.length).assertEqual(0);
+      await policy.enterMinigame(game, 'portrait');
+      expect(target.current).assertEqual(window.Orientation.PORTRAIT);
+      await policy.enter(video, 1280, 720);
+      await policy.exit(game);
+      expect(target.current).assertEqual(window.Orientation.LANDSCAPE);
+      await policy.exit(video);
+      expect(target.current).assertEqual(window.Orientation.AUTO_ROTATION);
+      await policy.enterMinigame(game, 'landscape');
+      expect(target.current).assertEqual(window.Orientation.LANDSCAPE);
+      await policy.exit(game);
+      expect(target.current).assertEqual(window.Orientation.AUTO_ROTATION);
+    });
+
     it('UsesDisplayAspectAndRestoresOriginalPolicy', 0, async () => {
       const target = new VideoTestWindow();
       const policy = target.policy();

@@ -1,10 +1,12 @@
 import { GameRepository } from '../business/GameRepository';
 import { CredentialStore, isRestoredSessionInvalid, SavedSession } from '../business/CredentialStore';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { GameplayAnswerResult, GameplayLevel, GameplaySnapshot } from '../business/GameplayModels';
+import { GameplayAnswerResult, GameplayLevel, GameplayMinigameStartResult, GameplayMinigameSubmitInput,
+  GameplaySnapshot } from '../business/GameplayModels';
+import { isMinigameSubmitInput } from '../business/MinigameProtocol';
 import { NarrativeContent } from '../business/NarrativeModels';
 import { MAILBOX_ARCHIVE_LIMIT, MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail } from '../business/StarLetters';
-import { decodeGameplay, decodeGameplayAnswer } from './GameplayDecoder';
+import { decodeGameplay, decodeGameplayAnswer, decodeMinigameStart } from './GameplayDecoder';
 import { decodeMailboxArchive, decodeMailboxClue } from './MailboxDecoder';
 import { decodeNarrative } from './NarrativeDecoder';
 import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, avatarMimeType, GameFailure, Player,
@@ -626,23 +628,57 @@ export class HttpsGameRepository implements GameRepository {
 
   async answerAssignment(id: string, sessionLevelId: string, rawAnswer: string,
     requestId: string): Promise<GameplayAnswerResult> {
-    const generation: number = this.requireSession();
-    if (id.length === 0 || sessionLevelId.trim().length === 0 || sessionLevelId.trim().length > 30 ||
-      requestId.trim().length === 0 || requestId.trim().length > 100 ||
-      rawAnswer.trim().length === 0 || rawAnswer.trim().length > 4000) {
+    const generation = this.requireSession();
+    this.validateAnswerIdentity(id, sessionLevelId, requestId);
+    if (rawAnswer.trim().length === 0 || rawAnswer.trim().length > 4000) {
       throw new GameFailure('VALIDATION_ERROR', '请填写有效答案后再提交。');
     }
     const command: AnswerCommand = new AnswerCommand(sessionLevelId, rawAnswer, requestId);
+    return this.postAnswer(id, sessionLevelId, JSON.stringify(command), generation);
+  }
+
+  async startMinigameAttempt(id: string, sessionLevelId: string, requestId: string,
+    cancellation?: ReadCancellation): Promise<GameplayMinigameStartResult> {
+    const generation = this.requireSession();
+    this.validateAnswerIdentity(id, sessionLevelId, requestId);
     const body: string = await this.request('/api/questions/v1/assignments/' + encodeURIComponent(id) +
-      '/answers', 'POST', JSON.stringify(command), this.token, generation);
-    const result: GameplayAnswerResult = decodeGameplayAnswer(body);
+      '/minigame/start', 'POST', JSON.stringify({ sessionLevelId, requestId }), this.token, generation, cancellation);
     this.assertCurrent(generation);
+    return decodeMinigameStart(body);
+  }
+
+  async answerMinigameAssignment(id: string, sessionLevelId: string, minigame: GameplayMinigameSubmitInput,
+    requestId: string, cancellation?: ReadCancellation): Promise<GameplayAnswerResult> {
+    const generation = this.requireSession();
+    this.validateAnswerIdentity(id, sessionLevelId, requestId);
+    if (!isMinigameSubmitInput(minigame)) {
+      throw new GameFailure('VALIDATION_ERROR', '小游戏提交内容无效，请重新开始挑战。');
+    }
+    return this.postAnswer(id, sessionLevelId, JSON.stringify({ sessionLevelId, requestId, minigame }), generation,
+      true, cancellation);
+  }
+
+  private validateAnswerIdentity(id: string, sessionLevelId: string, requestId: string): void {
+    if (id.length === 0 || sessionLevelId.trim().length === 0 || sessionLevelId.trim().length > 30 ||
+      requestId.trim().length === 0 || requestId.trim().length > 100) {
+      throw new GameFailure('VALIDATION_ERROR', '请填写有效答案后再提交。');
+    }
+  }
+
+  private async postAnswer(id: string, sessionLevelId: string, command: string, generation: number,
+    minigame: boolean = false, cancellation?: ReadCancellation): Promise<GameplayAnswerResult> {
+    const body: string = await this.request('/api/questions/v1/assignments/' + encodeURIComponent(id) +
+      '/answers', 'POST', command, this.token, generation, cancellation);
+    this.assertCurrent(generation);
+    if (cancellation?.cancelled) { throw new GameFailure('CANCELLED', '小游戏提交已取消。'); }
+    const result: GameplayAnswerResult = decodeGameplayAnswer(body);
+    const level = result.assignment.levels.find((item: GameplayLevel) => item.id === sessionLevelId.trim());
     if (result.assignment.detail.id !== id || result.assignment.detail.player !== this.playerId ||
-      result.player.id !== this.playerId ||
-      !result.assignment.levels.some((level: GameplayLevel) => level.id === sessionLevelId.trim())) {
+      result.player.id !== this.playerId || level === undefined ||
+      (minigame && result.assignment.detail.status !== 'cancelled' && level.question?.kind !== 'minigame')) {
       throw new GameFailure('CONTRACT_ERROR', '服务返回的答题身份或关卡不一致。');
     }
-    // The answer's complete player snapshot supersedes older profile/XP reads.
+    // 完整的判题玩家快照使更早发出的资料读取失效。
     this.profileRevision++;
     this.rememberAvatar(result.player);
     return result;

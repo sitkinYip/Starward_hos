@@ -524,6 +524,14 @@ App 和卡片扩展在同一跨进程锁下写入、读取和清理。Form Kit �
 
 2026-12-04。浏览器自定义 scheme 使用独立的 `starward://invite` skill。入口解析器校验 scheme、host 和路径后，复用同一套 v1 查询校验。冷启动和前台的 Want 继续交给既有启动路由与邀请协调层。
 
+## ADR-044：H5 互动小游戏受控 ArkWeb 边界
+
+2026-12-04。仅 `kind: 'minigame'` 在全屏受控 ArkWeb 内运行。普通页面、题卡、判题后的星芒与经验、线索、结算、凭据和通知均使用原生实现。业务层持有协议 v1 和回合状态，平台层持有 ArkWeb 消息端口和方向，ViewModel 复用现有账号门禁和答题结算。
+
+ArkWeb 使用无痕模式，关闭文件访问、定位、缩放、混合内容、Service Worker、PDF 查看器和非代理 UDP。首跳从空 Web 宿主发起，验证 HTTPS Origin 和版本化入口路径后通过 `loadUrl` 注入非空 `Referer: https://sitkin.top/`。控制器设置精确 Origin 白名单，分别检验导航、资源请求和主框架已提交地址。主框架只允许当前入口，子资源只允许同一 HTTPS Origin。入口重导航释放端口并进入失败态。生产入口固定为 `https://games.sitkin.top`，额外 Origin 只供调用方在明确隔离的场景使用。首跳与拦截接口以 API 26 Release SDK `26.0.0.105` 为准。[ArkWeb 请求拦截指南](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/web-component-intercept-capab-usage/) · [WebviewController 接口](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/arkts-apis-webview-webviewcontroller/)
+
+协议通过指定 Origin 的 `WebMessagePort` 传递 JSON，12 秒内等待 `game:ready`，只发送显示上下文、题目配置及公开回合状态。账号凭据、开局票据、后端幂等标识留在原生侧。正式挑战由服务端签票、判题和轮换票据，复玩结果在本地应答。切号、失权、后台和离页清理端口与定时器，按会话代次丢弃旧响应并恢复窗口方向。弱网重试复用同一回合请求标识、载荷和票据。
+
 ## 验证记录边界
 
 上述本机声明于 2026-10-27 只读核验，SDK 元数据 `apiVersion=26`、`version=26.0.0.105`、`releaseType=Release`。本文件不是构建或真机测试报告；实际执行结果必须记录在构建验收文档及对照表，失败和未执行项保留原状。

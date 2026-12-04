@@ -13,20 +13,21 @@ export class AssignmentAtmosphereState {
   @Trace trackAvailable: boolean = false;
   @Trace state: QuestBgmState = 'idle';
   @Trace position: QuestBgmPosition = new QuestBgmPosition();
+  @Trace musicEnabled: boolean = true;
   readonly imageCache: QuestionImageCache = new QuestionImageCache(() => this.owner);
   private readonly player: QuestBgmPlayer = new QuestBgmPlayer((state: QuestBgmState) => { this.state = state; });
   private context?: common.UIAbilityContext;
   private account: string = '';
   private source: string = '';
-  private enabled: boolean = true;
   private foreground: boolean = false;
   private briefVideo: boolean = false;
   private gameplayVideo: boolean = false;
+  private minigamePaused: boolean = false;
   private backgroundPlayback: boolean = false;
 
   constructor() {
     this.player.onSystemPlaybackRequested((enabled: boolean) => {
-      this.enabled = enabled;
+      this.musicEnabled = enabled;
       if (this.context && this.account.length > 0) { QuestBgmPreference.save(this.context, this.account, enabled); }
     });
   }
@@ -39,6 +40,7 @@ export class AssignmentAtmosphereState {
     if (owner !== this.owner) {
       this.briefVideo = false;
       this.gameplayVideo = false;
+      this.minigamePaused = false;
       this.owner = owner;
       this.imageCache.validateOwner();
     }
@@ -46,7 +48,7 @@ export class AssignmentAtmosphereState {
     this.backgroundPlayback = backgroundPlayback;
     if (this.account !== account) {
       this.account = account;
-      this.enabled = context ? QuestBgmPreference.load(context, account) : true;
+      this.musicEnabled = context ? QuestBgmPreference.load(context, account) : true;
       this.position = context ? QuestBgmPreference.loadPosition(context, account) : new QuestBgmPosition();
     }
     this.background = background;
@@ -72,16 +74,22 @@ export class AssignmentAtmosphereState {
     this.updatePlayer();
   }
 
+  setMinigamePaused(owner: string, paused: boolean): void {
+    if (!this.owns(owner) || this.minigamePaused === paused) { return; }
+    this.minigamePaused = paused;
+    this.updatePlayer();
+  }
+
   whenQuiet(owner: string): Promise<boolean> {
     return this.owns(owner) ? this.player.whenQuiet() : Promise.resolve(false);
   }
 
   toggle(owner: string): void {
-    if (!this.owns(owner) || !this.trackAvailable || this.briefVideo || this.gameplayVideo) { return; }
-    this.enabled = this.state !== 'playing' && this.state !== 'loading';
-    if (this.context) { QuestBgmPreference.save(this.context, this.account, this.enabled); }
+    if (!this.owns(owner) || !this.trackAvailable || this.briefVideo || this.gameplayVideo || this.minigamePaused) { return; }
+    this.musicEnabled = this.state !== 'playing' && this.state !== 'loading';
+    if (this.context) { QuestBgmPreference.save(this.context, this.account, this.musicEnabled); }
     this.updatePlayer();
-    if (this.enabled) { this.player.retry(); }
+    if (this.musicEnabled) { this.player.retry(); }
   }
 
   rememberPosition(owner: string, x: number, y: number): void {
@@ -106,12 +114,14 @@ export class AssignmentAtmosphereState {
     this.foreground = false;
     this.briefVideo = false;
     this.gameplayVideo = false;
+    this.minigamePaused = false;
     this.backgroundPlayback = false;
     this.imageCache.validateOwner();
   }
 
   private updatePlayer(keepPlaying: boolean = true): void {
     this.player.configureBackground(this.context, this.backgroundPlayback && keepPlaying);
-    this.player.update(this.owner, this.source, this.foreground, this.briefVideo || this.gameplayVideo, this.enabled);
+    this.player.update(this.owner, this.source, this.foreground,
+      this.briefVideo || this.gameplayVideo || this.minigamePaused, this.musicEnabled);
   }
 }

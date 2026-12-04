@@ -3,7 +3,7 @@ import { Binding, curves, PromptAction, promptAction } from '@kit.ArkUI';
 import { GameNotification } from '../business/GameNotification';
 import { clueImageSources, combinationClues, isNarrativeClue,
   nextNarrativeAttention, ordinaryClues } from '../business/GameplayClues';
-import { GameplayClue, GameplayCompletionTarget, GameplayContentBlock, GameplayLevel, GameplayOption,
+import { GameplayClue, GameplayCompletionTarget, GameplayContentBlock, GameplayLevel, GameplayMinigameMode, GameplayOption,
   GameplaySnapshot } from '../business/GameplayModels';
 import { QUEST_BGM_MARGIN, QUEST_BGM_SIZE, questBgmCoordinate } from '../business/QuestBgmDock';
 import { AppLifecycle } from '../platform/AppLifecycle';
@@ -14,6 +14,7 @@ import { externalClueLinkHref, openExternalClueLink } from '../platform/External
 import { AssignmentAtmosphereState } from './AssignmentAtmosphereState';
 import { QuestNarrativeAttentionPreference } from '../platform/QuestNarrativeAttentionPreference';
 import { GameplayAnswerBurst, GameplayAnswerJudgment, GameplayRankUp, GameplayViewModel } from './GameplayViewModel';
+import { MiniGameHostOverlay } from './MiniGameHostOverlay';
 import { GAMEPLAY_COMPOSER_MIN_HEIGHT, GAMEPLAY_COMPOSER_SIDE_GUTTER, GAMEPLAY_MAX_CONTENT_WIDTH,
   GAMEPLAY_TITLE_CLEARANCE, GAMEPLAY_TITLE_MIN_TOP,
   GameplayProgress, GameplayProgressItem, GameplayQuestionHeading, GameplaySurface } from './GameplayChrome';
@@ -61,6 +62,7 @@ import { StarwardBgmControl } from '../ui/StarwardBgmControl';
 import { StarwardSyncNotice } from '../ui/StarwardSyncNotice';
 import { JOURNEY_LAUNCHER_SIZE, JourneyDockObstacle, StarwardJourneyLauncher } from '../ui/StarwardJourneyLauncher';
 import { StarwardJourneyNotificationDialog } from '../ui/StarwardJourneyNotificationDialog';
+import { StarwardMinigameDock } from '../ui/StarwardMinigameDock';
 
 class ClueDialogRequest {
   id: number = -1;
@@ -163,6 +165,7 @@ export struct GameplayPage {
   @Param reducedMotion: boolean = true;
   @Param narrativeCovered: boolean = false;
   @Param accountCovered: boolean = false;
+  @Param minigameAccess: boolean = true;
   @Param journeyPollingAllowed: boolean = false;
   @Event leave: () => void = () => {};
   @Event openNarrative: (assignmentId: string, contentId: string) => void = () => {};
@@ -224,6 +227,7 @@ export struct GameplayPage {
   private readonly clueLifecycle: (foreground: boolean) => void = (foreground: boolean) => {
     this.foreground = foreground;
     if (!foreground) {
+      this.play.minigame.reset();
       this.incorrectAnswer = null;
       this.play.setPollingActive(false);
       this.closeGameplaySheet(true);
@@ -299,6 +303,8 @@ export struct GameplayPage {
 
   aboutToDisappear(): void {
     AppLifecycle.unsubscribe(this.clueLifecycle);
+    this.play.minigame.reset();
+    this.atmosphere.setMinigamePaused(this.atmosphereOwner, false);
     this.foreground = false;
     this.incorrectAnswer = null;
     this.closeGameplaySheet(true);
@@ -419,7 +425,29 @@ export struct GameplayPage {
 
   private showComposer(): boolean {
     return this.play.visible && this.play.error.length === 0 && this.readableQuestionId().length > 0 &&
-      this.play.snapshot?.detail.status !== 'cancelled';
+      this.play.snapshot?.detail.status !== 'cancelled' && this.play.currentLevel()?.question?.kind !== 'minigame';
+  }
+
+  @Monitor('playerId', 'accountCovered', 'narrativeCovered', 'minigameAccess', 'play.error', 'play.minigame.session')
+  private minigameChanged(): void {
+    if (!this.minigameOwnerReady()) { this.play.minigame.reset(); }
+    this.atmosphere.setMinigamePaused(this.atmosphereOwner,
+      this.play.minigame.session?.config.bgmPolicy === 'pause_host');
+  }
+
+  private minigameOwnerReady(): boolean {
+    return this.minigameAccess && this.foreground && !this.accountCovered && !this.narrativeCovered &&
+      this.gameplayOwnerCurrent();
+  }
+
+  private minigameCooldownSeconds(): number {
+    return Math.max(0, Math.ceil(((Date.parse(this.play.currentLevel()?.cooldownUntil ?? '') || 0) - this.play.now) / 1000));
+  }
+
+  private minigamePlaybackReady(): Promise<boolean> {
+    const pause = this.play.minigame.session?.config.bgmPolicy === 'pause_host';
+    this.atmosphere.setMinigamePaused(this.atmosphereOwner, pause);
+    return pause && this.hasBgm() ? this.atmosphere.whenQuiet(this.atmosphereOwner) : Promise.resolve(true);
   }
 
   private composerInset(): number { return this.keyboardVisible ? 8 : Math.max(18, this.safeBottom()); }
@@ -481,7 +509,7 @@ export struct GameplayPage {
 
   @Computed
   private get titleCovered(): boolean {
-    return this.visibleAnswerBurst() !== null || this.incorrectAnswerVisible();
+    return this.play.minigame.session !== null || this.visibleAnswerBurst() !== null || this.incorrectAnswerVisible();
   }
 
   @Monitor('titleHidden', 'titleCovered')
@@ -660,6 +688,8 @@ export struct GameplayPage {
   }
 
   private handleBack(): boolean {
+    if (this.play.minigame.session?.requestExit()) { return true; }
+    if (this.play.minigameLaunching) { this.play.minigame.reset(); return true; }
     if (this.closeClueMedia()) { return true; }
     if (this.sheet !== null) {
       this.closeGameplaySheet();
@@ -1734,7 +1764,8 @@ export struct GameplayPage {
   }
 
   private interactionReady(): boolean {
-    return !this.play.loading && !this.play.starting && !this.play.submitting && !this.play.refreshing;
+    return this.play.minigame.session === null && !this.play.minigameLaunching &&
+      !this.play.loading && !this.play.starting && !this.play.submitting && !this.play.refreshing;
   }
 
   private gameplayOverlayReady(allowsKeyboard: boolean = false, allowsSheet: boolean = false): boolean {
@@ -2146,7 +2177,7 @@ export struct GameplayPage {
 
   @Builder
   questionBody() {
-    Column({ space: 16 }) {
+    Column({ space: this.play.currentLevel()?.question?.kind === 'minigame' ? 12 : 16 }) {
       if (this.readableQuestionId().length > 0) {
         if (this.hasQuestionSwiper()) {
           StarwardQuestionSwiper({ pages: this.swipeableQuestionIds, currentId: this.readableQuestionId(),
@@ -2157,6 +2188,21 @@ export struct GameplayPage {
             settled: (id: string) => this.questionSwiperSettled(id) })
         } else {
           this.questionCard(this.readableQuestionId())
+        }
+        if (this.play.currentLevel()?.question?.kind === 'minigame') {
+          StarwardMinigameDock({ config: this.play.currentLevel()?.question?.minigame ?? null,
+            meta: this.play.currentLevel()?.lastSubmissionMeta ?? null, completed: this.currentCompleted(),
+            cooldownSeconds: this.minigameCooldownSeconds(), launching: this.play.minigameLaunching,
+            launchError: this.play.minigame.error,
+            available: this.minigameOwnerReady() && this.questionInteractionReady() &&
+              this.play.minigameAllowed(this.currentCompleted() ? 'replay' : 'play'),
+            canMoveNext: this.currentCompleted() && this.questionInteractionReady() &&
+              this.play.canMoveTo(this.play.activeIndex + 1),
+            launch: (mode: GameplayMinigameMode) => {
+              if (this.minigameOwnerReady() && this.questionInteractionReady()) {
+                void this.play.startMinigame(mode, this.autoNextDelay);
+              }
+            }, next: () => this.selectQuestion(this.play.activeIndex + 1) })
         }
       } else {
         Text('题目尚未解锁，请同步进度后重试。').id('gameplay-question-unavailable').width('100%')
@@ -2429,6 +2475,13 @@ export struct GameplayPage {
               proceed: () => this.finishAnswerBurst(burst, true), dismiss: () => this.finishAnswerBurst(burst, false) })
           }, (burst: GameplayAnswerBurst) => burst.id.toString())
         }.width('100%').height('100%')
+      }
+      if (this.play.minigame.session !== null && this.minigameOwnerReady()) {
+        MiniGameHostOverlay({ session: this.play.minigame.session, viewportWidth: this.viewportWidth,
+          topInset: this.statusInset, rightInset: this.rightInset, bottomInset: Math.max(0, this.bottomClearance - 24),
+          leftInset: this.leftInset,
+          reducedMotion: this.reducedMotion, muted: !this.atmosphere.musicEnabled,
+          playbackReady: () => this.minigamePlaybackReady() })
       }
     }.width('100%').height('100%')
   }

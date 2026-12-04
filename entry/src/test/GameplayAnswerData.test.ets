@@ -4,10 +4,12 @@ import { GameplayAnswerResult } from '../main/ets/business/GameplayModels';
 import { decodeGameplayAnswer } from '../main/ets/data/GameplayDecoder';
 import { HttpsGameRepository } from '../main/ets/data/HttpsGameRepository';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
+import { ReadCancellation } from '../main/ets/business/ReadCancellation';
 import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/HttpTransport';
-import { GAMEPLAY_CANCELLED_STARTED_JSON, GAMEPLAY_COMPLETED_JSON,
+import { GAMEPLAY_CANCELLED_STARTED_JSON, GAMEPLAY_CHOICE_JSON, GAMEPLAY_COMPLETED_JSON,
   GAMEPLAY_PLAYER_100_JSON, GAMEPLAY_PLAYER_50_JSON, GAMEPLAY_PLAYER_JSON, GAMEPLAY_STARTED_JSON,
   gameplayAnswerFixture } from './fixtures/GameplayFixture';
+import { MINIGAME_ACTIVE, MINIGAME_START, minigameInput } from './fixtures/MinigameFixture';
 
 class AnswerTransport implements HttpTransport {
   requests: TransportRequest[] = [];
@@ -84,6 +86,74 @@ async function demoReady(repository: MockGameRepository): Promise<void> {
 
 export default function gameplayAnswerDataTests(): void {
   describe('GameplayAnswerData', () => {
+    it('postsMinigameStartAndNestedAnswerWithTheVerbatimAuthorizationToken', 0, async () => {
+      const transport = new AnswerTransport();
+      const repository = new HttpsGameRepository('https://isolated.example', transport);
+      await login(repository, transport);
+      transport.reply(200, MINIGAME_START);
+      const start = await repository.startMinigameAttempt('assignment1', 'step1', 'command-start');
+      expect(start.attemptToken).assertEqual('fake-ticket');
+      expect(transport.requests[2].url).assertEqual(
+        'https://isolated.example/api/questions/v1/assignments/assignment1/minigame/start');
+      expect(transport.requests[2].method).assertEqual('POST');
+      expect(transport.requests[2].token).assertEqual('answer-test-token');
+      expect(transport.requests[2].body).assertEqual('{"sessionLevelId":"step1","requestId":"command-start"}');
+      transport.reply(200, gameplayAnswerFixture('incorrect', MINIGAME_ACTIVE, GAMEPLAY_PLAYER_50_JSON, 0));
+      await repository.answerMinigameAssignment('assignment1', 'step1', minigameInput(), 'command-answer');
+      expect(transport.requests[3].url).assertEqual(
+        'https://isolated.example/api/questions/v1/assignments/assignment1/answers');
+      expect(transport.requests[3].method).assertEqual('POST');
+      expect(transport.requests[3].token).assertEqual('answer-test-token');
+      expect(transport.requests[3].body).assertEqual('{"sessionLevelId":"step1","requestId":"command-answer",' +
+        '"minigame":' + JSON.stringify(minigameInput()) + '}');
+    });
+
+    it('rejectsMinigameResponsesForAnotherAccountOrNonGameLevel', 0, async () => {
+      const transport = new AnswerTransport();
+      const repository = new HttpsGameRepository('https://isolated.example', transport);
+      await login(repository, transport);
+      transport.reply(200, MINIGAME_START.replace('"attemptToken":"fake-ticket"', '"attemptToken":null'));
+      expect(await rejected(repository.startMinigameAttempt('assignment1', 'step1', 'bad-start')))
+        .assertEqual('CONTRACT_ERROR');
+      transport.reply(200, gameplayAnswerFixture('incorrect', GAMEPLAY_CHOICE_JSON));
+      expect(await rejected(repository.answerMinigameAssignment('assignment1', 'step1', minigameInput(), 'bad-kind')))
+        .assertEqual('CONTRACT_ERROR');
+      transport.reply(200, gameplayAnswerFixture('incorrect', MINIGAME_ACTIVE).replace('"player":"playeralice"', '"player":"other"'));
+      expect(await rejected(repository.answerMinigameAssignment('assignment1', 'step1', minigameInput(), 'bad-owner')))
+        .assertEqual('CONTRACT_ERROR');
+    });
+
+    it('dropsLateMinigameStartAndSubmitAfterAccountOrPageCancellation', 0, async () => {
+      const transport = new AnswerTransport();
+      const repository = new HttpsGameRepository('https://isolated.example', transport);
+      await login(repository, transport);
+      transport.deferNext();
+      const start = rejected(repository.startMinigameAttempt('assignment1', 'step1', 'old-start'));
+      await repository.logout();
+      await login(repository, transport, 'new-token');
+      transport.complete(MINIGAME_START);
+      expect(await start).assertEqual('CANCELLED');
+      transport.deferNext();
+      const scope = new ReadCancellation();
+      const answer = rejected(repository.answerMinigameAssignment('assignment1', 'step1', minigameInput(), 'old-answer', scope));
+      scope.cancel();
+      transport.complete(gameplayAnswerFixture('incorrect', MINIGAME_ACTIVE));
+      expect(await answer).assertEqual('CANCELLED');
+      expect(transport.requests[5].token).assertEqual('new-token');
+    });
+
+    it('minigameSettlementInvalidatesAnOlderPlayerRead', 0, async () => {
+      const transport = new AnswerTransport();
+      const repository = new HttpsGameRepository('https://isolated.example', transport);
+      await login(repository, transport);
+      transport.deferNext();
+      const oldPlayer = rejected(repository.me());
+      transport.reply(200, gameplayAnswerFixture('incorrect', MINIGAME_ACTIVE, GAMEPLAY_PLAYER_50_JSON, 0));
+      await repository.answerMinigameAssignment('assignment1', 'step1', minigameInput(), 'settlement');
+      transport.complete(GAMEPLAY_PLAYER_JSON);
+      expect(await oldPlayer).assertEqual('CANCELLED');
+    });
+
     it('keepsHistoricalOutcomeSeparateFromFreshAuthoritativePlayerAndProgress', 0, () => {
       const body: string = gameplayAnswerFixture('incorrect', GAMEPLAY_COMPLETED_JSON,
         GAMEPLAY_PLAYER_100_JSON.replace('远航者', '服务端新昵称'), 0);
