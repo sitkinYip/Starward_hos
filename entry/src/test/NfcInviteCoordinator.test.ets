@@ -17,13 +17,14 @@ const LIST: string = '{"items":[]}';
 const TEMP: string = 'Virtual+Invite2026';
 const NEW: string = 'VirtualUserChoice2026';
 const INVITE_LINK: string = 'https://starward.sitkin.top/nfc/invite?v=1';
+const DEEP_LINK: string = 'starward://invite?v=1';
 
 function card(account: string = 'alice', target: string = 'assignment1', password: string = TEMP): NfcInvite {
   return { account: account, initialPassword: password, assignmentId: target };
 }
 
-function link(target: string = 'assignment1'): string {
-  return INVITE_LINK + '&account=alice&initialPassword=' + encodeURIComponent(TEMP) + '&assignmentId=' + target;
+function link(target: string = 'assignment1', prefix: string = INVITE_LINK): string {
+  return prefix + '&account=alice&initialPassword=' + encodeURIComponent(TEMP) + '&assignmentId=' + target;
 }
 
 function turn(): Promise<void> { return new Promise<void>((resolve: () => void) => { setTimeout(resolve, 0); }); }
@@ -597,38 +598,116 @@ export default function nfcInviteCoordinatorTests(): void {
       { name: 'AccountPassword', query: credentialsQuery, target: '' },
       { name: 'FullCard', query: credentialsQuery + targetQuery, target: 'Goal-A' }
     ];
-    for (const variant of restoreCases) {
-      it('OptionalColdRestore' + variant.name, 0, async () => {
-        LaunchRoutes.clear();
-        const f = new InviteFlow();
-        const active: boolean = variant.query.length > 0;
-        expect(LaunchRoutes.receiveInvite(INVITE_LINK + variant.query)).assertTrue();
-        expect(f.invite.receiveLaunch(false)).assertEqual(active ? 'accepted' : 'none');
-        f.step(false);
-        expect(f.invite.stage).assertEqual(active ? 'waitingPrivacy' : 'idle');
-        expect(f.transport.requests.length).assertEqual(0);
-        f.step(true, true, true);
-        f.saved();
-        const reply = f.transport.deferTextReply();
-        const restoring = f.vm.restoreSession();
-        await turn();
-        f.step();
-        expect(f.invite.stage).assertEqual(active ? 'waitingRestore' : 'idle');
-        f.transport.reply(200, LIST);
-        reply(200, HOME_PLAYER);
-        await restoring;
-        f.step(true, false);
-        expect(f.targets.length).assertEqual(0);
-        f.step();
-        f.step();
-        expect(f.targets.length).assertEqual(variant.target.length > 0 ? 1 : 0);
-        expect(f.targets.join()).assertEqual(variant.target);
-        expect(f.vm.gate).assertEqual('home');
-        expect(f.signouts + f.fills + f.oldFills + f.posts()).assertEqual(0);
-        expect(f.invite.active()).assertFalse();
-        expect(f.invite.isCardPassword(TEMP)).assertFalse();
-      });
+    for (const prefix of [INVITE_LINK, DEEP_LINK]) {
+      const suitePrefix: string = prefix === DEEP_LINK ? 'DeepLinkColdRestore' : 'OptionalColdRestore';
+      for (const variant of restoreCases) {
+        it(suitePrefix + variant.name, 0, async () => {
+          LaunchRoutes.clear();
+          const f = new InviteFlow();
+          const active: boolean = variant.query.length > 0;
+          expect(LaunchRoutes.receiveInvite(prefix + variant.query)).assertTrue();
+          expect(f.invite.receiveLaunch(false)).assertEqual(active ? 'accepted' : 'none');
+          f.step(false);
+          expect(f.invite.stage).assertEqual(active ? 'waitingPrivacy' : 'idle');
+          expect(f.transport.requests.length).assertEqual(0);
+          f.step(true, true, true);
+          f.saved();
+          const reply = f.transport.deferTextReply();
+          const restoring = f.vm.restoreSession();
+          await turn();
+          f.step();
+          expect(f.invite.stage).assertEqual(active ? 'waitingRestore' : 'idle');
+          f.transport.reply(200, LIST);
+          reply(200, HOME_PLAYER);
+          await restoring;
+          f.step(true, false);
+          expect(f.targets.length).assertEqual(0);
+          f.step();
+          f.step();
+          expect(f.targets.length).assertEqual(variant.target.length > 0 ? 1 : 0);
+          expect(f.targets.join()).assertEqual(variant.target);
+          expect(f.vm.gate).assertEqual('home');
+          expect(f.signouts + f.fills + f.oldFills + f.posts()).assertEqual(0);
+          expect(f.invite.active()).assertFalse();
+          expect(f.invite.isCardPassword(TEMP)).assertFalse();
+        });
+      }
     }
+
+    it('DeepLinkNotifiesForegroundCoordinatorAndKeepsTheDraftOnRepeatedLaunches', 0, async () => {
+      LaunchRoutes.clear();
+      const f = new InviteFlow();
+      const results: string[] = [];
+      const listener = (_id: string): void => {
+        results.push(f.invite.receiveLaunch(false));
+        f.step();
+      };
+      LaunchRoutes.subscribe(listener);
+      try {
+        const editedPassword: string = 'TypedVirtualCurrent2026';
+        expect(LaunchRoutes.receiveInvite(link('Goal-A', DEEP_LINK))).assertTrue();
+        expect(f.account === 'alice' && f.password === TEMP).assertTrue();
+        expect(f.posts()).assertEqual(0);
+        f.password = editedPassword;
+        f.invite.editForm();
+        expect(LaunchRoutes.receiveInvite(DEEP_LINK)).assertTrue();
+        expect(LaunchRoutes.receiveInvite(link('Goal-A'))).assertTrue();
+        expect(results.join()).assertEqual('accepted,duplicate');
+        expect(f.fills === 1 && f.password === editedPassword).assertTrue();
+        f.replyLogin();
+        await f.login();
+        f.step();
+        expect(f.invite.stage).assertEqual('awaitingPassword');
+        expect(f.oldPassword === editedPassword).assertTrue();
+        await f.rotate();
+        f.step();
+        f.step();
+        expect(f.vm.gate).assertEqual('home');
+        expect(f.posts()).assertEqual(2);
+        expect(f.targets.join()).assertEqual('Goal-A');
+        expect(f.invite.active()).assertFalse();
+      } finally {
+        LaunchRoutes.unsubscribe(listener);
+        LaunchRoutes.clear();
+      }
+    });
+
+    it('DeepLinkKeepsLegacyAssignmentPushAndWidgetDispatchSeparate', 0, () => {
+      LaunchRoutes.clear();
+      try {
+        const legacy: string = 'starward://assignment/legacy';
+        const invite: string = DEEP_LINK + targetQuery;
+        const push: Record<string, Object> = { 'starwardPushVersion': '1', 'starwardPushKind': 'inbox',
+          'starwardPushEventId': 'event1', 'starwardPushProfileId': 'opaque-profile-first' };
+        expect(LaunchRoutes.receiveInvite(legacy)).assertFalse();
+        expect(LaunchRoutes.receive(invite)).assertFalse();
+        expect(LaunchRoutes.receive(legacy)).assertTrue();
+        expect(LaunchRoutes.receiveInvite(invite + '#')).assertFalse();
+        expect(LaunchRoutes.receiveInvite(DEEP_LINK)).assertTrue();
+        expect(LaunchRoutes.take()).assertEqual('legacy');
+        expect(LaunchRoutes.takeInvite()).assertNull();
+
+        expect(LaunchRoutes.receive(legacy)).assertTrue();
+        expect(LaunchRoutes.receiveInvite(invite)).assertTrue();
+        expect(LaunchRoutes.take()).assertEqual('');
+        expect(LaunchRoutes.takeInvite()?.assignmentId).assertEqual('Goal-A');
+        expect(LaunchRoutes.receivePush(PUSH_OPEN_ACTION, push)).assertTrue();
+        expect(LaunchRoutes.receiveInvite(DEEP_LINK)).assertTrue();
+        expect(LaunchRoutes.nextPush()?.kind).assertEqual('inbox');
+        expect(LaunchRoutes.receiveInvite(invite)).assertTrue();
+        expect(LaunchRoutes.nextPush()).assertNull();
+        LaunchRoutes.takeInvite();
+
+        expect(LaunchRoutes.receiveWidget('12345', '{"starwardWidgetVersion":"1","intent":"journey"}')).assertTrue();
+        expect(LaunchRoutes.receiveInvite(DEEP_LINK)).assertTrue();
+        expect(LaunchRoutes.nextWidget()?.kind).assertEqual('journey');
+        expect(LaunchRoutes.receiveInvite(invite)).assertTrue();
+        expect(LaunchRoutes.nextWidget()).assertNull();
+        expect(LaunchRoutes.takeInvite()?.assignmentId).assertEqual('Goal-A');
+      } finally {
+        LaunchRoutes.clear();
+      }
+    });
 
     it('LaunchOnlySupersedesAnInflightDeferredLinkWithoutDispatching', 0, async () => {
       LaunchRoutes.clear();

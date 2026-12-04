@@ -2,6 +2,19 @@
 
 核验日期：2026-10-27。本文是工程创建前的工具与模板核验，不代表应用已经构建、签名或通过测试。实际执行结果以 `docs/toolchain-and-tools.md` 或首切片验收记录为准。
 
+## 2026-12-04 浏览器 Deep Linking
+
+在 API 26 主工程依次执行下列命令。测试与 lint 使用 `STARWARD_VALIDATION_DIR=artifacts/private/nfc-invite-deep-link`，本机日志与报告保存在同一目录。
+
+| 命令 | 实际结果 |
+| --- | --- |
+| `scripts/hm.sh build` | 签名 debug HAP 构建成功。从 `entry/build/default/outputs/default/entry-default-signed.hap` 读取 `module.json`，确认独立的 `starward://invite` skill 含 `viewData` 和 `entity.system.browsable`，原有五条 skill 逐项一致。报告 `hap-module-check.json`。 |
+| `scripts/hm.sh test` | Hypium 532 项全部通过，失败、错误、忽略均为 0。解析器 110 项，邀请协调器 54 项。新增 Deep Link 用例 30 项。报告 `local-test-summary.json`，逐例结果位于 `entry/.test/default/intermediates/test/coverage_data/test_result.txt`。 |
+| `scripts/hm.sh lint` | 0 错误、0 警告，保留 `StarwardNarrativeLetter.ets` 的 1 条既有模糊效果建议。报告 `lint.json`。 |
+| `git diff --check` | 通过。 |
+
+在一台 USB 直板机上，用 `scripts/hm.sh run --skip-build` 安装同源码的签名隔离预览包。华为浏览器点击经 USB 转发的本机测试页，验证了三种状态。仅场次链接冷启动后恢复会话并进入指定场次。纯拉起链接复用原进程并保留当前场次。账号加场次链接在原进程中从首页打开指定场次。验收后在护照核对固定账号 `starward_preview`，返回启程首页并确认原 USB 映射。真机报告为 `artifacts/private/nfc-invite-deep-link/browser-device-check.json`。相机扫码落地页与实际定制邀请函页待实测。
+
 ## 2026-12-02 桌面卡片构建与测试
 
 DevEco Studio 26.0.0.851、HarmonyOS SDK 26.0.0.105（API 26）、CLI 1.3.0-stable、Node 24.14.1。固定脚本的构建包装器退出 `spawn EPERM`，通过下列已安装的 Hvigor 和 codelinter 入口完成构建与检查。

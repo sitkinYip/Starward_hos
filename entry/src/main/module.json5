@@ -39,6 +39,11 @@
           {
             "actions": ["ohos.want.action.viewData"],
             "entities": ["entity.system.browsable"],
+            "uris": [{ "scheme": "starward", "host": "invite" }]
+          },
+          {
+            "actions": ["ohos.want.action.viewData"],
+            "entities": ["entity.system.browsable"],
             "domainVerify": true,
             "uris": [
               { "scheme": "https", "host": "starward.sitkin.top", "path": "nfc/invite" },

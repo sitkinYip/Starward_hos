@@ -28,12 +28,19 @@ function validText(value: string): boolean {
 /** Validate the literal authority and path before decoding individual query components. */
 export function parseNfcInvite(uri: string, origins: string | ReadonlyArray<string> = INVITE_ORIGINS): NfcInvite | null {
   if (uri.length > 2048 || uri.includes(' ') || uri.includes('\\') || !validText(uri)) { return null; }
-  const parts = uri.match(/^https:\/\/([a-z0-9.-]+)(?::443)?(\/[^?#]*)\?([^#]*)$/i);
-  if (parts === null || parts[2] !== '/nfc/invite') { return null; }
-  const origin: string = 'https://' + parts[1].toLowerCase();
-  if (typeof origins === 'string' ? origins !== origin : !origins.includes(origin)) { return null; }
+  const deepLink = uri.match(/^starward:\/\/invite\/?\?([^#]*)$/i);
+  let query: string;
+  if (deepLink !== null) {
+    query = deepLink[1];
+  } else {
+    const parts = uri.match(/^https:\/\/([a-z0-9.-]+)(?::443)?(\/[^?#]*)\?([^#]*)$/i);
+    if (parts === null || parts[2] !== '/nfc/invite') { return null; }
+    const origin: string = 'https://' + parts[1].toLowerCase();
+    if (typeof origins === 'string' ? origins !== origin : !origins.includes(origin)) { return null; }
+    query = parts[3];
+  }
 
-  const pairs: string[] = parts[3].split('&');
+  const pairs: string[] = query.split('&');
   if (pairs.length > 4) { return null; }
   const fields: Map<string, string> = new Map();
   try {

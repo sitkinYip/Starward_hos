@@ -79,5 +79,81 @@ export default function nfcInviteParserTests(): void {
       expect(parseNfcInvite(uri, origins) !== null).assertTrue();
       expect(parseNfcInvite(uri + 'x', origins) === null).assertTrue();
     });
+
+    const deepLink: string = 'starward://invite';
+    const password: string = 'Virtual+&=#2026';
+    const credentials: string = '&account=%20ALICE%20&initialPassword=' + encodeURIComponent(password);
+    const target: string = '&assignmentId=Goal-A';
+    const deepLinkCombinations: ValidVector[] = [
+      { id: 'LaunchOnly', url: '?v=1', fields: { account: '', initialPassword: '', assignmentId: '' } },
+      { id: 'TargetOnly', url: '?v=1' + target, fields: { account: '', initialPassword: '', assignmentId: 'Goal-A' } },
+      { id: 'AccountOnly', url: '?v=1&account=alice', fields: { account: 'alice', initialPassword: '', assignmentId: '' } },
+      { id: 'AccountTarget', url: '?v=1&account=alice' + target,
+        fields: { account: 'alice', initialPassword: '', assignmentId: 'Goal-A' } },
+      { id: 'AccountPassword', url: '?v=1' + credentials,
+        fields: { account: 'alice', initialPassword: password, assignmentId: '' } },
+      { id: 'Full', url: '?v=1' + credentials + target,
+        fields: { account: 'alice', initialPassword: password, assignmentId: 'Goal-A' } }
+    ];
+    for (const vector of deepLinkCombinations) {
+      it('DeepLink' + vector.id, 0, () => {
+        const result = parseNfcInvite(deepLink + vector.url);
+        expect(result !== null && result.account === vector.fields.account &&
+          result.initialPassword === vector.fields.initialPassword && result.assignmentId === vector.fields.assignmentId)
+          .assertTrue();
+      });
+    }
+
+    it('DeepLinkAcceptsMixedCaseAndSingleTrailingSlash', 0, () => {
+      for (const prefix of ['STARWARD://InViTe', 'StArWaRd://INVITE/']) {
+        const result = parseNfcInvite(prefix + '?assignmentId=Goal-A&v=1');
+        expect(result !== null && result.assignmentId === 'Goal-A').assertTrue();
+      }
+    });
+
+    const rejectedDeepLinks: InvalidVector[] = [
+      { id: 'Userinfo', url: 'starward://user@invite?v=1' },
+      { id: 'Port', url: deepLink + ':443?v=1' },
+      { id: 'ExtraPath', url: deepLink + '/extra?v=1' },
+      { id: 'DotPath', url: deepLink + '/./?v=1' },
+      { id: 'DoubleSlash', url: deepLink + '//?v=1' },
+      { id: 'EncodedSlash', url: deepLink + '%2F?v=1' },
+      { id: 'Fragment', url: deepLink + '?v=1#section' },
+      { id: 'EmptyFragment', url: deepLink + '?v=1#' },
+      { id: 'MissingQuery', url: deepLink },
+      { id: 'LegacyAssignment', url: 'starward://assignment/legacy' },
+      { id: 'PasswordWithoutAccount', url: deepLink + '?v=1&initialPassword=VirtualPass2026' },
+      { id: 'TargetAndPasswordWithoutAccount', url: deepLink + '?v=1&initialPassword=VirtualPass2026' + target }
+    ];
+    for (const vector of rejectedDeepLinks) {
+      it('DeepLinkRejects' + vector.id, 0, () => {
+        expect(parseNfcInvite(vector.url) === null).assertTrue();
+      });
+    }
+
+    it('DeepLinkRejectsInvalidVersionAndFields', 0, () => {
+      for (const query of ['', 'account=alice', 'v=2', 'v=1&v=1', 'v=1&account=', 'v=1&account=ab',
+        'v=1&%61ccount=alice', 'v=1&unknown=1', 'v=1&assignmentId=Goal%2FA',
+        'v=1&account=alice&initialPassword=Short']) {
+        expect(parseNfcInvite(deepLink + '?' + query) === null).assertTrue();
+      }
+    });
+
+    it('DeepLinkRejectsRawAndDecodedInvalidCharacters', 0, () => {
+      const prefix: string = deepLink + '?v=1&account=alice&initialPassword=VirtualPass2026';
+      for (const invalid of [' ', '\\', '\n', '\u007f', '\u0085', String.fromCharCode(0xd800),
+        String.fromCharCode(0xdc00), '%00', '%7F', '%C2%85', '%ED%A0%80', '%C0%AF', '%F4%90%80%80', '%']) {
+        expect(parseNfcInvite(prefix + invalid) === null).assertTrue();
+      }
+    });
+
+    it('DeepLinkEnforcesExact2048UnitLimit', 0, () => {
+      const prefix: string = deepLink + '?v=1&account=alice';
+      const remaining: number = 2048 - prefix.length;
+      const uri: string = prefix + 'a'.repeat(remaining % 3) + '%20'.repeat(Math.floor(remaining / 3));
+      expect(uri.length).assertEqual(2048);
+      expect(parseNfcInvite(uri) !== null).assertTrue();
+      expect(parseNfcInvite(uri + 'a') === null).assertTrue();
+    });
   });
 }

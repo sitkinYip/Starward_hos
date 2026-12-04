@@ -29,6 +29,16 @@
 
 在 API 26 主工程依次执行 `scripts/hm.sh build`、`scripts/hm.sh test`、`scripts/hm.sh lint`、`git diff --check`，测试与 lint 使用 `STARWARD_VALIDATION_DIR=artifacts/validation/nfc-invite-optional-v1`。签名 debug HAP 构建成功。Hypium 全量 498 项通过，失败、错误、忽略均为 0。解析器 84 项、协调器 46 项，原有其他套件 368 项。lint 为 0 错误、0 警告、1 条既有模糊效果建议。差异检查通过。可选组合的验证环境为本地 Previewer 和虚拟传输，真机碰卡及线上 App Linking 待实测。[测试摘要](../artifacts/validation/nfc-invite-optional-v1/local-test-summary.json) · [lint 报告](../artifacts/validation/nfc-invite-optional-v1/lint.json)
 
+### 浏览器 Deep Linking 逐状态验收
+
+| 状态 | 预期行为 |
+| --- | --- |
+| 系统分发 | HAP 中的独立 `viewData` / `browsable` skill 注册 `starward://invite`。系统浏览器、相机扫码打开的网页及定制邀请函页各自点击「打开赴星之约」时验证隐式拉起。 |
+| 冷启动与前台再次拉起 | `onCreate` 和 `onNewWant` 共用邀请入口。六种 v1 组合沿用上表行为，纯拉起保留会话、草稿与待处理路由。 |
+| URI 边界与路由回归 | 接受大小写不同的 scheme、host 和可选的单个尾斜杠。拒绝 userinfo、端口、额外路径、fragment、超长 URI 和非法字符。回归双域名 HTTPS、普通场次、Push 和桌面卡片。 |
+
+[构建、包内清单与本地用例结果](native-build-research.md#2026-12-04-浏览器-deep-linking)
+
 ## 2026-11-27：看图器开合与跟手翻页
 
 冻结 Web `46188fc` 的 `MediaViewer` 和 `ZoomableImage` 提供全屏预览、按点入图、边界、缩放和返回参照。原生在同一布局上用 ArkUI 全屏模态提供淡入缩放和反向退出，用 `Swiper` 提供跟手翻页和边缘回弹。沿用原图比例、按钮、页码和系统栏避让。
