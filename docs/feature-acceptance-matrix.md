@@ -21,7 +21,7 @@
 | `scripts/hm.sh test` | 通过。官方 Hvigor Previewer Local Test 全量 **573/573 通过**（0 失败、0 忽略，新增 `MinigameJsapi` 独立测试套件并扩充协议与会话边界测试）。 [测试摘要](../artifacts/validation/minigame-jsapi/local-test-summary.json) |
 | `scripts/hm.sh lint` | 通过。**0 错误、0 警告**，仅保留既有信笺模糊效果的 1 条建议。 [检查报告](../artifacts/validation/minigame-jsapi/lint.json) |
 | 改动与配置 | `git diff --check` 通过，根 `build-profile.json5` 的 SHA-256（`ac787ac4...`）前后一致。 |
-| 真机和联调 | `customExit` 隐藏与 `ui.requestExit` 真机 ArkWeb 端口联调待后续接入声明 `customExit: true` 的测试游戏或正式游戏包在预览真机补拍实测；上一轮固定预览（`com.sitkin.starward.preview` + `starward_preview`）与 `star-pulse`（默认不声明 `customExit`）链路已在真机通过。 |
+| 真机和联调 | 已在 USB API 26 直板真机（`com.sitkin.starward.preview` + 隔离 PocketBase HTTPS + 线上实发 `https://games.sitkin.top/minigames/star-pulse/7c2e2e2f2f/index.html`）完成浅色主题端到端实测：竖屏（`1260×2720`）与全窗横屏（`2720×1260`）就绪声明 `customExit: true` 后原生 `minigame-exit` 均完全隐藏（数量为 0）、仅显示 `star-pulse` 自绘「退出游戏」按钮，状态栏隐藏；点击 `star-pulse` 自绘按钮经真实 ArkWeb `WebMessagePort` 发出 `game:jsapi` `ui.requestExit`，正式挑战固定弹出原生 `StarwardGlassDialog` 确认层，点「继续挑战」保留局内计时与星辰状态不清空，点「确认退出」回到原题并恢复状态栏与竖屏；复玩模式点自绘「退出游戏」返回 `closed` 后无确认框直接退回战绩题卡。真机深色主题对照、系统侧滑返回与减少动画开关复测及正式包 `com.sitkin.starward` 联调待后续专项补齐。复测结束后已清理隔离容器并恢复固定预览包（`starward_preview`）。 |
 
 可复现的项目门禁命令如下。
 
