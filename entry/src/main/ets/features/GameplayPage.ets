@@ -3,7 +3,7 @@ import { Binding, curves, PromptAction, promptAction } from '@kit.ArkUI';
 import { GameNotification } from '../business/GameNotification';
 import { clueImageSources, combinationClues, isNarrativeClue,
   nextNarrativeAttention, ordinaryClues } from '../business/GameplayClues';
-import { GameplayClue, GameplayCompletionTarget, GameplayContentBlock, GameplayLevel, GameplayMinigameMode, GameplayOption,
+import { GameplayClue, GameplayCompletionTarget, GameplayContentBlock, GameplayLevel, GameplayOption,
   GameplaySnapshot } from '../business/GameplayModels';
 import { QUEST_BGM_MARGIN, QUEST_BGM_SIZE, questBgmCoordinate } from '../business/QuestBgmDock';
 import { AppLifecycle } from '../platform/AppLifecycle';
@@ -14,6 +14,7 @@ import { externalClueLinkHref, openExternalClueLink } from '../platform/External
 import { AssignmentAtmosphereState } from './AssignmentAtmosphereState';
 import { QuestNarrativeAttentionPreference } from '../platform/QuestNarrativeAttentionPreference';
 import { GameplayAnswerBurst, GameplayAnswerJudgment, GameplayRankUp, GameplayViewModel } from './GameplayViewModel';
+import { GameplayMinigameSession } from './GameplayMinigameSession';
 import { MiniGameHostOverlay } from './MiniGameHostOverlay';
 import { GAMEPLAY_COMPOSER_MIN_HEIGHT, GAMEPLAY_COMPOSER_SIDE_GUTTER, GAMEPLAY_MAX_CONTENT_WIDTH,
   GAMEPLAY_TITLE_CLEARANCE, GAMEPLAY_TITLE_MIN_TOP,
@@ -62,7 +63,7 @@ import { StarwardBgmControl } from '../ui/StarwardBgmControl';
 import { StarwardSyncNotice } from '../ui/StarwardSyncNotice';
 import { JOURNEY_LAUNCHER_SIZE, JourneyDockObstacle, StarwardJourneyLauncher } from '../ui/StarwardJourneyLauncher';
 import { StarwardJourneyNotificationDialog } from '../ui/StarwardJourneyNotificationDialog';
-import { StarwardMinigameDock } from '../ui/StarwardMinigameDock';
+import { StarwardMinigameRecord } from '../ui/StarwardMinigameDock';
 
 class ClueDialogRequest {
   id: number = -1;
@@ -425,7 +426,8 @@ export struct GameplayPage {
 
   private showComposer(): boolean {
     return this.play.visible && this.play.error.length === 0 && this.readableQuestionId().length > 0 &&
-      this.play.snapshot?.detail.status !== 'cancelled' && this.play.currentLevel()?.question?.kind !== 'minigame';
+      this.play.snapshot?.detail.status !== 'cancelled' &&
+      (!this.composerView.buttonOnly || this.composerView.action !== 'none');
   }
 
   @Monitor('playerId', 'accountCovered', 'narrativeCovered', 'minigameAccess', 'play.error', 'play.minigame.session')
@@ -438,10 +440,6 @@ export struct GameplayPage {
   private minigameOwnerReady(): boolean {
     return this.minigameAccess && this.foreground && !this.accountCovered && !this.narrativeCovered &&
       this.gameplayOwnerCurrent();
-  }
-
-  private minigameCooldownSeconds(): number {
-    return Math.max(0, Math.ceil(((Date.parse(this.play.currentLevel()?.cooldownUntil ?? '') || 0) - this.play.now) / 1000));
   }
 
   private minigamePlaybackReady(): Promise<boolean> {
@@ -869,6 +867,34 @@ export struct GameplayPage {
     StarwardVideoViewer({ model: this.videoViewer, sessionId: this.videoViewer.sessionId,
       motionEnabled: this.foreground && !this.reducedMotion && this.videoViewer.visible && !this.videoViewer.closing,
       reducedMotion: this.reducedMotion })
+  }
+
+  private minigameHostCoverOptions(): ContentCoverOptions {
+    const session: GameplayMinigameSession | null = this.play.minigame.session;
+    return {
+      backgroundColor: $r('app.color.canvas'),
+      enableSafeArea: false,
+      modalTransition: this.reducedMotion ? ModalTransition.NONE : ModalTransition.ALPHA,
+      onWillDismiss: (action: DismissContentCoverAction) => {
+        if (session !== null && this.play.minigame.session === session &&
+          session.requestExit() && this.play.minigame.session === null) {
+          action.dismiss();
+        }
+      },
+      onDisappear: () => {
+        // 系统关闭全屏层时只清理对应回合，宿主销毁时恢复窗口。
+        if (session !== null && this.play.minigame.session === session) { session.close(); }
+      }
+    };
+  }
+
+  @Builder
+  private minigameHostCover() {
+    if (this.play.minigame.session !== null) {
+      MiniGameHostOverlay({ session: this.play.minigame.session, viewportWidth: this.viewportWidth,
+        reducedMotion: this.reducedMotion, muted: !this.atmosphere.musicEnabled,
+        playbackReady: () => this.minigamePlaybackReady() })
+    }
   }
 
   private currentClues(): GameplayClue[] {
@@ -1939,31 +1965,48 @@ export struct GameplayPage {
 
   @Computed
   get composerView(): GameplayComposerView {
+    const minigame = this.play.minigameDock();
     const answer: string = this.shownAnswer();
     const option: GameplayOption | undefined = this.currentOption(answer);
-    const interactionReady: boolean = this.questionInteractionReady(true);
+    const interactionReady: boolean = this.questionInteractionReady(minigame === null);
     const completed: boolean = this.currentCompleted();
-    const action: GameplayComposerAction = completed ?
+    const answerAction: GameplayComposerAction = completed ?
       this.play.canMoveTo(this.play.activeIndex + 1) ? 'next' : 'none' :
       this.play.retryAnswer && !this.play.submitting ? 'retry' : 'submit';
+    const action: GameplayComposerAction = minigame?.action ?? answerAction;
+    const minigameLaunchEnabled = minigame?.launchEnabled === true && interactionReady && this.minigameOwnerReady();
+    let actionEnabled = interactionReady && action !== 'none';
+    if (action === 'submit') { actionEnabled = actionEnabled && this.play.answerAllowed(); }
+    else if (action === 'launch' || action === 'replay') { actionEnabled = minigameLaunchEnabled; }
+    else if (action === 'next' && minigame !== null) { actionEnabled = actionEnabled && minigame.nextEnabled; }
     return {
+      buttonOnly: minigame !== null, actionLabel: minigame?.actionLabel ?? '',
+      replayInField: minigame?.replayInField ?? false, minigameLaunchEnabled: minigameLaunchEnabled,
       choice: this.play.currentLevel()?.question?.kind === 'choice', choiceKey: option?.key ?? '',
       choiceLabel: option ? option.text || `选项 ${option.key}` : '', answer: answer,
       placeholder: this.play.currentLevel()?.question?.placeholder || '输入你的答案',
-      editable: this.play.answerEditable(), completed: completed, interactionReady: interactionReady,
-      action: action, actionEnabled: interactionReady && (action !== 'submit' || this.play.answerAllowed()),
+      editable: minigame === null && this.play.answerEditable(), completed: completed, interactionReady: interactionReady,
+      action: action, actionEnabled: actionEnabled,
       submitting: this.play.submitting, advancing: this.play.advancing
     };
   }
 
   private performComposerAction(action: GameplayComposerAction): void {
-    if (!this.questionInteractionReady(true) || action !== this.composerView.action) { return; }
-    if (action === 'submit' && this.play.answerAllowed()) {
+    const view = this.composerView;
+    if (action === 'replay' && view.replayInField) {
+      if (view.minigameLaunchEnabled) { void this.play.startMinigame('replay', this.autoNextDelay); }
+      return;
+    }
+    if (action !== view.action || !view.actionEnabled) { return; }
+    if (action === 'launch' || action === 'replay') {
+      void this.play.startMinigame(action === 'launch' ? 'play' : 'replay', this.autoNextDelay);
+    } else if (action === 'submit') {
       this.submit();
     } else if (action === 'retry') {
       this.showRecovery();
     } else if (action === 'next') {
-      this.play.nextQuestion();
+      if (view.buttonOnly) { this.selectQuestion(this.play.activeIndex + 1); }
+      else { this.play.nextQuestion(); }
     }
   }
 
@@ -2161,6 +2204,19 @@ export struct GameplayPage {
             }.width('100%').margin({ top: 16 })
           }
         }
+        if (this.levelById(levelId)?.question?.kind === 'minigame') {
+          if ((this.levelById(levelId)?.completedAt ?? '').length > 0) {
+            StarwardMinigameRecord({ meta: this.levelById(levelId)?.lastSubmissionMeta ?? null })
+              .margin({ top: 16 })
+          }
+          if (this.levelById(levelId)?.question?.minigame === null ||
+            (levelId === this.readableQuestionId() && this.play.minigame.error.length > 0)) {
+            Text(this.levelById(levelId)?.question?.minigame === null ? '当前挑战暂不可用。' : this.play.minigame.error)
+              .id(levelId === this.readableQuestionId() ? 'gameplay-minigame-status' : '')
+              .width('100%').fontSize(14).fontColor($r('app.color.muted')).margin({ top: 12 })
+              .accessibilityDescription('小游戏启动状态')
+          }
+        }
         if (this.questionPreviewClues.has(levelId)) {
           StarwardClueArchive({ clues: this.questionPreviewClues.get(levelId) ?? [],
             active: levelId === this.readableQuestionId(), reducedMotion: this.reducedMotion,
@@ -2177,7 +2233,7 @@ export struct GameplayPage {
 
   @Builder
   questionBody() {
-    Column({ space: this.play.currentLevel()?.question?.kind === 'minigame' ? 12 : 16 }) {
+    Column({ space: 16 }) {
       if (this.readableQuestionId().length > 0) {
         if (this.hasQuestionSwiper()) {
           StarwardQuestionSwiper({ pages: this.swipeableQuestionIds, currentId: this.readableQuestionId(),
@@ -2188,21 +2244,6 @@ export struct GameplayPage {
             settled: (id: string) => this.questionSwiperSettled(id) })
         } else {
           this.questionCard(this.readableQuestionId())
-        }
-        if (this.play.currentLevel()?.question?.kind === 'minigame') {
-          StarwardMinigameDock({ config: this.play.currentLevel()?.question?.minigame ?? null,
-            meta: this.play.currentLevel()?.lastSubmissionMeta ?? null, completed: this.currentCompleted(),
-            cooldownSeconds: this.minigameCooldownSeconds(), launching: this.play.minigameLaunching,
-            launchError: this.play.minigame.error,
-            available: this.minigameOwnerReady() && this.questionInteractionReady() &&
-              this.play.minigameAllowed(this.currentCompleted() ? 'replay' : 'play'),
-            canMoveNext: this.currentCompleted() && this.questionInteractionReady() &&
-              this.play.canMoveTo(this.play.activeIndex + 1),
-            launch: (mode: GameplayMinigameMode) => {
-              if (this.minigameOwnerReady() && this.questionInteractionReady()) {
-                void this.play.startMinigame(mode, this.autoNextDelay);
-              }
-            }, next: () => this.selectQuestion(this.play.activeIndex + 1) })
         }
       } else {
         Text('题目尚未解锁，请同步进度后重试。').id('gameplay-question-unavailable').width('100%')
@@ -2395,6 +2436,7 @@ export struct GameplayPage {
           if (this.sheet === 'choice' && this.sheetVisible) { this.dismissChoicePopup(this.sheetRevision); }
           else { this.openGameplaySheet('choice'); }
         }, closeChoices: (revision: number) => this.dismissChoicePopup(revision),
+        replay: () => { if (this.composerOwnerCurrent(owner)) { this.performComposerAction('replay'); } },
         choiceStateChanged: (revision: number, visible: boolean) => this.choicePopupStateChanged(revision, visible),
         changeAnswer: (value: string) => {
           if (this.composerOwnerCurrent(owner)) { this.play.editAnswer(value); }
@@ -2412,6 +2454,7 @@ export struct GameplayPage {
   private answerAction(layout: Binding<StarwardAnswerDockLayout>) {
     ForEach([this.positionKey()], (owner: string) => {
       GameplayAnswerAction({ view: this.composerView, maxWidth: layout.value.actionMaxWidth,
+        fullWidth: layout.value.fullWidthAction,
         reducedMotion: this.reducedMotion,
         revealOnMount: owner === this.composerRevealOwner, primaryAction: (action: GameplayComposerAction) => {
           if (this.composerOwnerCurrent(owner)) { this.performComposerAction(action); }
@@ -2424,7 +2467,9 @@ export struct GameplayPage {
     Stack() {
       StarwardAnswerDock({ nativeGlass: this.nativeAnswerDock, visible: this.showComposer(),
         active: this.foreground && !this.narrativeCovered && !this.accountCovered,
-        hasAction: this.composerView.action !== 'none', actionEnabled: this.composerView.actionEnabled,
+        hasAction: this.composerView.buttonOnly ? this.composerView.replayInField : this.composerView.action !== 'none',
+        fullWidthAction: this.composerView.buttonOnly && !this.composerView.replayInField &&
+          this.composerView.action !== 'replay', actionEnabled: this.composerView.actionEnabled,
         placementLocked: this.answerFocused || this.keyboardVisible || this.sheet !== null || this.titleCovered ||
           this.play.submitting || this.play.advancing,
         editing: this.answerEditing && this.composerView.editable, reducedMotion: this.reducedMotion,
@@ -2476,13 +2521,9 @@ export struct GameplayPage {
           }, (burst: GameplayAnswerBurst) => burst.id.toString())
         }.width('100%').height('100%')
       }
-      if (this.play.minigame.session !== null && this.minigameOwnerReady()) {
-        MiniGameHostOverlay({ session: this.play.minigame.session, viewportWidth: this.viewportWidth,
-          topInset: this.statusInset, rightInset: this.rightInset, bottomInset: Math.max(0, this.bottomClearance - 24),
-          leftInset: this.leftInset,
-          reducedMotion: this.reducedMotion, muted: !this.atmosphere.musicEnabled,
-          playbackReady: () => this.minigamePlaybackReady() })
-      }
+      Column() {}.width(0).height(0)
+        .bindContentCover(this.play.minigame.session !== null && this.minigameOwnerReady(),
+          this.minigameHostCover(), this.minigameHostCoverOptions())
     }.width('100%').height('100%')
   }
 }

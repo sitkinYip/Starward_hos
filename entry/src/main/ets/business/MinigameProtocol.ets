@@ -1,5 +1,7 @@
 import { GameplayMinigameConfig, GameplayMinigameMode, GameplayMinigameOutcome, GameplayMinigamePayload, GameplayMinigameStats,
   GameplayMinigameJudgeMode, GameplayMinigameSubmitInput } from './GameplayModels';
+import { createDefaultMinigameJsapiRegistry } from '../jsapi/DefaultMinigameJsapi';
+import { JsapiManifest, JsapiRequest, parseJsapiRequest } from '../jsapi/JsapiProtocol';
 
 export const MINIGAME_PROTOCOL_VERSION: number = 1;
 export const CONNECT_MESSAGE_TYPE: string = 'starward:connect';
@@ -69,6 +71,7 @@ export type MinigameSubmitResult = 'correct' | 'incorrect' | 'already_completed'
 export interface MinigameCapabilities {
   inGameCooldown: boolean;
   inGameRetry: boolean;
+  customExit: boolean;
 }
 
 interface MinigameRules {
@@ -84,6 +87,7 @@ interface MinigameInit extends MinigameContext {
   config: Object;
   rules: MinigameRules;
   state: MinigameHostState;
+  jsapi: JsapiManifest;
 }
 
 interface MinigameSuccess extends MinigameHostState {
@@ -102,6 +106,7 @@ export class MinigameGameMessage {
   requestId: string = '';
   submit: GameplayMinigamePayload | null = null;
   capabilities: MinigameCapabilities | null = null;
+  jsapi: JsapiRequest | null = null;
   eventName: string = '';
 }
 
@@ -110,13 +115,14 @@ export function encodeConnectMessage(sessionId: string): string {
 }
 
 export function encodeHostInitMessage(sessionId: string, mode: GameplayMinigameMode, config: GameplayMinigameConfig,
-  hasPenalty: boolean, context: MinigameContext, state: MinigameHostState): string {
+  hasPenalty: boolean, context: MinigameContext, state: MinigameHostState,
+  jsapi: JsapiManifest = createDefaultMinigameJsapiRegistry().manifest()): string {
   const payload: MinigameInit = {
     protocolVersion: MINIGAME_PROTOCOL_VERSION, sessionId, mode,
     theme: context.theme, muted: context.muted, reducedMotion: context.reducedMotion, safeArea: context.safeArea,
     config: JSON.parse(config.gameConfigJson) as Object,
     rules: { hasPenalty, judgeMode: config.judgeMode, minScore: config.minScore ?? undefined },
-    state
+    state, jsapi
   };
   return JSON.stringify({ type: 'host:init', payload });
 }
@@ -193,8 +199,14 @@ export function parseGameMessage(raw: string): MinigameGameMessage | null {
       const flags = objectRecord(payload['capabilities']);
       if (flags === null || typeof flags['inGameCooldown'] !== 'boolean' ||
         typeof flags['inGameRetry'] !== 'boolean') { return null; }
+      const customExit = flags['customExit'];
+      if (customExit !== undefined && typeof customExit !== 'boolean') { return null; }
       message.capabilities = { inGameCooldown: flags['inGameCooldown'] as boolean,
-        inGameRetry: flags['inGameRetry'] as boolean };
+        inGameRetry: flags['inGameRetry'] as boolean, customExit: customExit === true };
+    } else if (type === 'game:jsapi') {
+      const request = parseJsapiRequest(envelope['requestId'], payload);
+      if (request === null) { return null; }
+      message.jsapi = request;
     } else if (type === 'game:submit') {
       const id = envelope['requestId'];
       if (typeof id !== 'string' || id.trim().length === 0 || id.length > 100) { return null; }

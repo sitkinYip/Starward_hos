@@ -532,6 +532,24 @@ ArkWeb 使用无痕模式，关闭文件访问、定位、缩放、混合内容�
 
 协议通过指定 Origin 的 `WebMessagePort` 传递 JSON，12 秒内等待 `game:ready`，只发送显示上下文、题目配置及公开回合状态。账号凭据、开局票据、后端幂等标识留在原生侧。正式挑战由服务端签票、判题和轮换票据，复玩结果在本地应答。切号、失权、后台和离页清理端口与定时器，按会话代次丢弃旧响应并恢复窗口方向。弱网重试复用同一回合请求标识、载荷和票据。
 
+2026-12-07。题卡内承载通关战绩和启动异常。开始挑战、复玩、下一题和重新连接进入共用的原生 `HdsTabs` 悬浮作答栏，沿用玻璃材质、握持适配和浮标避让。ViewModel 根据当前题、回执和可达性提供按钮状态，页面继续检查遮挡、账号及交互条件。
+
+小游戏全屏与普通全屏视频共用主窗口更新队列。`portrait` 使用 `PORTRAIT`，`landscape` 使用 `AUTO_ROTATION_LANDSCAPE_RESTRICTED`，`any` 使用 `AUTO_ROTATION_RESTRICTED`，两种自动旋转模式遵从系统旋转开关。小游戏入场隐藏系统状态栏，动画遵循减少动画设置。退出、销毁和解绑恢复状态栏及进入前的方向，两个恢复操作各自记录失败。普通视频沿用原有方向和系统栏策略。全屏游戏及退出按钮继续使用合并挖孔区的实时窗口边距，底部导航手势区保持系统管理。
+
+2026-12-07 USB 真机修订。答题页为小游戏单设零尺寸锚点，通过原生 `bindContentCover` 把宿主挂到全窗口模态层，避免横屏或宽屏下被根 `Navigation` 的 `Auto` 分栏裁剪。宿主用 `WINDOW_SIZE` 和含挖孔区的 `WINDOW_AVOID_AREA` 计算布局并同步游戏协议的 `safeArea`。退出时先交由当次会话处理，正式挑战的退出确认由同窗口 `PromptAction` 在全屏层之上呈现，蒙层由宿主绘制。全屏层被系统移除时只清理对应会话，宿主销毁时恢复主窗口方向和状态栏。[ArkUI 弹窗层级](https://developer.huawei.com/consumer/cn/doc/harmonyOS-guides/arkts-dialog-overview/)
+
+## ADR-045：小游戏 JSAPI 扩展桥接与自绘退出接管
+
+2026-12-07。小游戏在 ADR-044 的指定 Origin 和会话端口上增加 JSAPI v1。纯 ArkTS 的 `jsapi/` 按协议编解码、方法注册和分发、领域处理器、默认组装拆分。每个会话持有注册表，由同一注册表生成 `host:init.payload.jsapi` 清单并处理 `game:jsapi`。回包通过 `host:jsapiResponse` 和原 `requestId` 关联。`host:contextUpdate` 只更新显示上下文。后续方法在各自处理器校验参数，通过 `JsapiHostActions` 获得所需宿主能力。
+
+ArkWeb 的 12 秒握手仍以有效 `game:ready` 完成。握手前允许合法 JSAPI 请求获得 `NOT_READY`，关闭期间返回 `DISALLOWED`。未注册方法、非法方法参数和处理异常分别返回 `METHOD_NOT_FOUND`、`INVALID_PARAMS` 和 `INTERNAL_ERROR`。请求 ID 沿用答题消息的 100 字符上限，方法名最长 80 字符，注册时拒绝无效或重复的方法名。请求 ID、方法名或参数结构无效的消息不进入分发。会话结束时关闭端口并使其代次失效。
+
+`capabilities.customExit` 缺省为 `false`，仅当前就绪会话声明 `true` 时由游戏绘制退出入口，宿主隐藏右上角原生退出胶囊。失败、重试和关闭清除声明。全窗口系统返回和原生玻璃确认层持续有效，沿用现有安全区和减少动画设置。
+
+`ui.requestExit` 接受缺省、空对象或 `null` 参数，拒绝 `skipConfirm` 及任何其他字段。正式挑战打开退出确认，已打开时保持可见并返回 `confirm_shown`。复玩返回 `closed`，复用结算的短暂退场等待，给端口留出接收回包的时间。旧 `game:event` 的 `exit_requested` 共用幂等确认逻辑。宿主退出胶囊、系统返回和「继续挑战」保留现有开关语义。旧 `game:exit` 沿用协议 v1 的退场通知语义。
+
+基础协议对照本机 Web `5b07cc7fc41451202e3ec83af8e224252a833552` 和 `starward-minigame-kit` `a62a56679eaa9f36dadce21600cb76c3519e60d0`。当前可见的两端源码尚无 JSAPI 扩展，本轮扩展字段以 2026-12-07 确认的契约为准。
+
 ## 验证记录边界
 
 上述本机声明于 2026-10-27 只读核验，SDK 元数据 `apiVersion=26`、`version=26.0.0.105`、`releaseType=Release`。本文件不是构建或真机测试报告；实际执行结果必须记录在构建验收文档及对照表，失败和未执行项保留原状。

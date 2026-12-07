@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { GameplayAnswerResult, GameplayClue, GameplayEffect, GameplayMinigameStartResult, GameplayMinigameSubmitInput,
-  GameplaySnapshot } from '../main/ets/business/GameplayModels';
+import { GameplayAnswerResult, GameplayClue, GameplayEffect, GameplayLevel, GameplayMinigameStartResult,
+  GameplayMinigameSubmitInput, GameplaySnapshot } from '../main/ets/business/GameplayModels';
 import { parseGameMessage } from '../main/ets/business/MinigameProtocol';
 import { GameFailure, Player } from '../main/ets/business/models';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
@@ -106,14 +106,30 @@ function receive(session: GameplayMinigameSession, raw: string): void {
   session.receive(message);
 }
 
-function ready(vm: GameplayViewModel, replies: string[], cooldown: boolean = true): GameplayMinigameSession {
+function activeSession(vm: GameplayViewModel): GameplayMinigameSession {
   const session = vm.minigame.session;
   if (session === null) { throw new Error('小游戏未启动'); }
-  session.attach((message: string) => { replies.push(message); }, () => {});
-  receive(session, '{"type":"game:ready","payload":{"capabilities":{"inGameCooldown":' +
-    cooldown.toString() + ',"inGameRetry":true}}}');
-  expect(session.status).assertEqual('ready');
   return session;
+}
+
+function declareReady(session: GameplayMinigameSession, cooldown: boolean, customExit?: boolean): void {
+  const exitFlag = customExit === undefined ? '' : ',"customExit":' + customExit.toString();
+  receive(session, '{"type":"game:ready","payload":{"capabilities":{"inGameCooldown":' +
+    cooldown.toString() + ',"inGameRetry":true' + exitFlag + '}}}');
+  expect(session.status).assertEqual('ready');
+}
+
+function ready(vm: GameplayViewModel, replies: string[], cooldown: boolean = true): GameplayMinigameSession {
+  const session = activeSession(vm);
+  session.attach((message: string) => { replies.push(message); }, () => {});
+  declareReady(session, cooldown);
+  return session;
+}
+
+function callJsapi(session: GameplayMinigameSession, id: string, method: string = 'ui.requestExit',
+  params: Record<string, Object> = {}): void {
+  const payload = JSON.stringify({ method, params });
+  receive(session, '{"type":"game:jsapi","requestId":' + JSON.stringify(id) + ',"payload":' + payload + '}');
 }
 
 function submit(session: GameplayMinigameSession, id: string, passed: boolean): void {
@@ -146,6 +162,77 @@ export default function minigameDataAndViewModelTests(): void {
       expect(meta?.durationMs).assertEqual(12345);
       expect(meta?.stats?.['星数']).assertEqual(6);
       expect(decodeGameplay(GAMEPLAY_STARTED_JSON).levels[0].hasPenalty).assertFalse();
+    });
+
+    it('keepsTheLaunchActionAcrossCooldownSigningAndReconnect', 0, async () => {
+      const repository = new MinigameRepository();
+      const snapshot = entrySnapshot(MINIGAME_ACTIVE);
+      const level = snapshot.levels[1];
+      const vm = viewModel(repository, false, () => {}, snapshot);
+      expect(vm.minigameDock()?.action).assertEqual('launch');
+      expect(vm.minigameDock()?.actionLabel).assertEqual('开启星轨');
+      expect(vm.minigameDock()?.launchEnabled).assertTrue();
+
+      level.cooldownUntil = new Date(vm.now + 2400).toISOString();
+      expect(vm.minigameDock()?.actionLabel).assertEqual('3 秒后可挑战');
+      expect(vm.minigameDock()?.launchEnabled).assertFalse();
+      vm.now = Date.parse(level.cooldownUntil);
+      expect(vm.minigameDock()?.actionLabel).assertEqual('开启星轨');
+      expect(vm.minigameDock()?.launchEnabled).assertTrue();
+      level.cooldownUntil = '';
+
+      const ticket = new Deferred<GameplayMinigameStartResult>();
+      repository.nextStart = ticket.response;
+      const launch = vm.startMinigame('play');
+      expect(vm.minigameDock()?.action).assertEqual('launch');
+      expect(vm.minigameDock()?.actionLabel).assertEqual('正在启动…');
+      expect(vm.minigameDock()?.launchEnabled).assertFalse();
+      ticket.resolve(minigameTicket());
+      await launch;
+      vm.minigame.session?.close();
+
+      vm.retryAnswer = true;
+      expect(vm.minigameDock()?.action).assertEqual('retry');
+      vm.retryAnswer = false;
+      if (level.question !== null) { level.question.minigame = null; }
+      expect(vm.minigameDock()?.action).assertEqual('launch');
+      expect(vm.minigameDock()?.actionLabel).assertEqual('开始挑战');
+      expect(vm.minigameDock()?.launchEnabled).assertFalse();
+      vm.leave();
+    });
+
+    it('mapsAllCompletedDockCombinationsAndKeepsNextVisibleDuringTransientBlocks', 0, () => {
+      const snapshot = entrySnapshot(MINIGAME_COMPLETED);
+      const config = snapshot.levels[1].question?.minigame;
+      if (!config) { throw new Error('测试小游戏配置缺失'); }
+      const next = new GameplayLevel();
+      next.id = 'step2';
+      next.position = 3;
+      snapshot.levels.push(next);
+      snapshot.detail.totalLevels = 3;
+      const vm = viewModel(new MinigameRepository(), true, () => {}, snapshot);
+      expect(vm.minigameDock()?.action).assertEqual('replay');
+      expect(vm.minigameDock()?.replayInField).assertFalse();
+
+      config.allowReplay = false;
+      expect(vm.minigameDock()?.action).assertEqual('none');
+      next.question = snapshot.levels[0].question;
+      expect(vm.minigameDock()?.action).assertEqual('next');
+      expect(vm.minigameDock()?.replayInField).assertFalse();
+      expect(vm.minigameDock()?.nextEnabled).assertTrue();
+
+      config.allowReplay = true;
+      expect(vm.minigameDock()?.action).assertEqual('next');
+      expect(vm.minigameDock()?.replayInField).assertTrue();
+      vm.minigame.busy = true;
+      expect(vm.minigameDock()?.action).assertEqual('next');
+      expect(vm.minigameDock()?.nextEnabled).assertFalse();
+      expect(vm.minigameDock()?.launchEnabled).assertFalse();
+      vm.minigame.busy = false;
+      vm.nextQuestion();
+      expect(vm.currentLevel()?.id).assertEqual(next.id);
+      expect(vm.minigameDock()).assertNull();
+      vm.leave();
     });
 
     it('rejectsMissingOrIncompatibleMinigameConfigurationAndRecord', 0, () => {
@@ -375,6 +462,95 @@ export default function minigameDataAndViewModelTests(): void {
       await vm.startMinigame('replay');
       expect(vm.minigame.session?.requestExit()).assertTrue();
       expect(vm.minigame.session).assertNull();
+      vm.leave();
+    });
+
+    it('resetsCustomExitAcrossLoadFailureRetryAndClose', 0, async () => {
+      const vm = viewModel(new MinigameRepository());
+      await vm.startMinigame('play');
+      const session = activeSession(vm);
+      expect(session.status).assertEqual('loading');
+      expect(session.customExit).assertFalse();
+      let releases = 0;
+      session.attach(() => {}, () => { releases++; });
+      declareReady(session, true, true);
+      expect(session.customExit).assertTrue();
+      declareReady(session, true, false);
+      expect(session.customExit).assertTrue();
+      session.fail();
+      expect(session.status).assertEqual('failed');
+      expect(session.customExit).assertFalse();
+      expect(releases).assertEqual(1);
+      session.retryLoad();
+      expect(session.status).assertEqual('loading');
+      expect(session.customExit).assertFalse();
+      declareReady(session, true);
+      expect(session.customExit).assertFalse();
+      session.fail();
+      session.retryLoad();
+      declareReady(session, true, true);
+      session.close();
+      expect(session.customExit).assertFalse();
+      expect(vm.minigame.session).assertNull();
+      vm.leave();
+    });
+
+    it('gatesJsapiAndKeepsPlayConfirmationOpenAcrossRepeatedGameRequests', 0, async () => {
+      const repository = new MinigameRepository();
+      const vm = viewModel(repository);
+      await vm.startMinigame('play');
+      const session = activeSession(vm);
+      const replies: string[] = [];
+      session.attach((message: string) => { replies.push(message); }, () => {});
+      callJsapi(session, 'loading');
+      expect(replies[0].includes('"requestId":"loading","ok":false,"error":{"code":"NOT_READY"')).assertTrue();
+      expect(session.status).assertEqual('loading');
+      expect(session.confirming).assertFalse();
+      declareReady(session, true, true);
+      callJsapi(session, 'invalid-params', 'ui.requestExit', { 'skipConfirm': true });
+      expect(replies[1].includes('"requestId":"invalid-params","ok":false,"error":{"code":"INVALID_PARAMS"'))
+        .assertTrue();
+      callJsapi(session, 'missing', 'ui.other');
+      expect(replies[2].includes('"requestId":"missing","ok":false,"error":{"code":"METHOD_NOT_FOUND"')).assertTrue();
+      expect(session.confirming).assertFalse();
+      for (const id of ['first-exit', 'second-exit']) {
+        callJsapi(session, id);
+        expect(replies[replies.length - 1]).assertEqual('{"type":"host:jsapiResponse","requestId":"' + id +
+          '","ok":true,"data":{"outcome":"confirm_shown"}}');
+        expect(session.confirming).assertTrue();
+      }
+      receive(session, '{"type":"game:event","payload":{"name":"exit_requested"}}');
+      expect(session.confirming).assertTrue();
+      expect(session.requestExit()).assertTrue();
+      expect(session.confirming).assertFalse();
+      expect(vm.minigame.session === session).assertTrue();
+      expect(repository.submissions.length).assertEqual(0);
+      vm.leave();
+    });
+
+    it('acknowledgesReplayJsapiExitBeforeClosingAndRejectsRequestsDuringClose', 0, async () => {
+      const repository = new MinigameRepository();
+      const vm = viewModel(repository, true);
+      await vm.startMinigame('replay');
+      const session = activeSession(vm);
+      const replies: string[] = [];
+      let released = false;
+      session.attach((message: string) => { replies.push(message); }, () => { released = true; });
+      declareReady(session, false, true);
+      callJsapi(session, 'replay-exit');
+      expect(replies[0]).assertEqual('{"type":"host:jsapiResponse","requestId":"replay-exit","ok":true,' +
+        '"data":{"outcome":"closed"}}');
+      expect(session.confirming).assertFalse();
+      expect(released).assertFalse();
+      callJsapi(session, 'closing');
+      expect(replies[1].includes('"requestId":"closing","ok":false,"error":{"code":"DISALLOWED"')).assertTrue();
+      receive(session, '{"type":"game:event","payload":{"name":"exit_requested"}}');
+      expect(released).assertFalse();
+      await wait(160);
+      expect(released).assertTrue();
+      expect(session.customExit).assertFalse();
+      expect(vm.minigame.session).assertNull();
+      expect(repository.submissions.length).assertEqual(0);
       vm.leave();
     });
 

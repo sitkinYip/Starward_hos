@@ -4,7 +4,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { ImmersiveSurfaces } from './ImmersiveSurfaces';
 import { VideoFullscreenOrientation } from './VideoFullscreenOrientation';
 
-/** Main-window edge-to-edge policy. System bars stay visible above the app. */
+/** 主窗口沉浸布局与系统栏外观。全屏媒体单独管理窗口临时状态。 */
 export class ImmersiveWindow {
   private target: window.Window | null = null;
   private generation: number = 0;
@@ -39,7 +39,7 @@ export class ImmersiveWindow {
     this.target = null;
     this.surfaceDark = false;
     if (target !== null) {
-      VideoFullscreenOrientation.detach(target);
+      void VideoFullscreenOrientation.detach(target);
       ImmersiveSurfaces.reset();
     }
   }

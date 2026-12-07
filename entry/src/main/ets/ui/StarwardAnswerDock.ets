@@ -16,6 +16,7 @@ export interface StarwardAnswerDockLayout {
   popupAnchorLeft: number;
   fieldGlass: boolean;
   actionMaxWidth: number;
+  fullWidthAction: boolean;
 }
 
 /** A transparent native TabBar provides the scope for two separate material surfaces. */
@@ -25,6 +26,7 @@ export struct StarwardAnswerDock {
   @Param visible: boolean = false;
   @Param active: boolean = false;
   @Param hasAction: boolean = false;
+  @Param fullWidthAction: boolean = false;
   @Param actionEnabled: boolean = false;
   @Param placementLocked: boolean = false;
   @Param editing: boolean = false;
@@ -50,7 +52,8 @@ export struct StarwardAnswerDock {
     popupWidth: this.groupWidth(),
     popupAnchorLeft: this.popupAnchorLeft(),
     fieldGlass: this.material !== undefined,
-    actionMaxWidth: this.actionMaxWidth()
+    actionMaxWidth: this.actionMaxWidth(),
+    fullWidthAction: this.fullWidthAction
   }));
 
   aboutToAppear(): void {
@@ -155,7 +158,7 @@ export struct StarwardAnswerDock {
   private actionCapsule() {
     Row() {
       this.action(this.layout)
-    }.id('gameplay-answer-action-capsule').width(LayoutPolicy.wrapContent)
+    }.id('gameplay-answer-action-capsule').width(this.fullWidthAction ? '100%' : LayoutPolicy.wrapContent)
       .height(COMPOSER_HEIGHT).borderRadius(COMPOSER_HEIGHT / 2).clip(this.idleMaterial() !== undefined)
       .backgroundColor(this.actionBackground())
       .backgroundEffect(this.idleMaterial() !== undefined && !this.actionEnabled ? {
@@ -171,20 +174,24 @@ export struct StarwardAnswerDock {
       } : undefined)
       .onAreaChange((_previous: Area, area: Area) => {
         const width: number = Number(area.width);
-        if (width > 0 && Number.isFinite(width) && width !== this.actionWidth) { this.actionWidth = width; }
+        if (!this.fullWidthAction && width > 0 && Number.isFinite(width) && width !== this.actionWidth) {
+          this.actionWidth = width;
+        }
       })
   }
 
   @Builder
   private controls() {
     Row({ space: ACTION_GAP }) {
-      Column() {
-        this.composer(this.layout)
-      }.id('gameplay-answer-field-capsule').layoutWeight(1).height(this.capsuleHeight())
-        .justifyContent(FlexAlign.Center)
-        .borderRadius(STARWARD_ANSWER_BAR_HEIGHT / 2)
-        .systemMaterial(this.idleMaterial())
-      if (this.hasAction) { this.actionCapsule() }
+      if (!this.fullWidthAction) {
+        Column() {
+          this.composer(this.layout)
+        }.id('gameplay-answer-field-capsule').layoutWeight(1).height(this.capsuleHeight())
+          .justifyContent(FlexAlign.Center)
+          .borderRadius(STARWARD_ANSWER_BAR_HEIGHT / 2)
+          .systemMaterial(this.idleMaterial())
+      }
+      if (this.hasAction || this.fullWidthAction) { this.actionCapsule() }
     }.width(this.groupWidth()).height(this.capsuleHeight())
       .direction(Direction.Ltr).reverse(this.actionOnLeft)
       .onTouch((event: TouchEvent) => this.trackTouch(event))

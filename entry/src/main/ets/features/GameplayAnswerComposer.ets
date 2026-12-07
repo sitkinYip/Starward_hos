@@ -4,10 +4,15 @@ import { StarwardMaterial } from '../ui/StarwardMaterial';
 import { starwardPageReveal } from '../ui/StarwardMotion';
 import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/StarwardRadii';
 import { GameplayChoicePopup } from './GameplayQuestionOverlays';
+import { GameplayMinigameDockAction } from './GameplayViewModel';
 
-export type GameplayComposerAction = 'submit' | 'retry' | 'next' | 'none';
+export type GameplayComposerAction = 'submit' | GameplayMinigameDockAction;
 
 export interface GameplayComposerView {
+  buttonOnly: boolean;
+  actionLabel: string;
+  replayInField: boolean;
+  minigameLaunchEnabled: boolean;
   choice: boolean;
   choiceKey: string;
   choiceLabel: string;
@@ -39,6 +44,7 @@ export struct GameplayAnswerComposer {
   @Event openChoices: () => void = () => {};
   @Event closeChoices: (revision: number) => boolean = () => false;
   @Event choiceStateChanged: (revision: number, visible: boolean) => void = () => {};
+  @Event replay: () => void = () => {};
   @Event changeAnswer: (value: string) => void = () => {};
   @Event focusChanged: (focused: boolean) => void = () => {};
   @Event editingChanged: (editing: boolean) => void = () => {};
@@ -115,10 +121,23 @@ export struct GameplayAnswerComposer {
     return this.view.choiceKey.length > 0 ? $r('app.color.accent_border') : $r('app.color.border_strong');
   }
 
+  @Builder
+  private replayButton() {
+    Stack() {
+      if (!this.nativeDock) { StarwardAnswerCapsuleMaterial() }
+      Button(this.view.actionLabel, { type: ButtonType.Capsule, stateEffect: !this.reducedMotion })
+        .id('gameplay-minigame-replay').width('100%').height(50).fontSize(15).fontWeight(FontWeight.Medium)
+        .fontColor(this.view.minigameLaunchEnabled ? $r('app.color.strong') : $r('app.color.muted'))
+        .backgroundColor(Color.Transparent).enabled(this.view.minigameLaunchEnabled).onClick(() => this.replay())
+    }.layoutWeight(1).height(50)
+  }
+
   build() {
     Stack() {
       Row() {
-        if (this.view.choice) {
+        if (this.view.buttonOnly) {
+          this.replayButton()
+        } else if (this.view.choice) {
           this.choices()
         } else {
           StarwardAnswerInput({ value: this.view.answer, placeholder: this.view.placeholder,
@@ -149,6 +168,7 @@ export struct GameplayAnswerComposer {
 export struct GameplayAnswerAction {
   @Require @Param view: GameplayComposerView;
   @Require @Param maxWidth: number;
+  @Param fullWidth: boolean = false;
   @Param reducedMotion: boolean = true;
   @Param revealOnMount: boolean = false;
   @Event primaryAction: (action: GameplayComposerAction) => void = () => {};
@@ -165,7 +185,8 @@ export struct GameplayAnswerAction {
     } else if (this.view.action === 'retry') {
       Button('重新连接', { type: ButtonType.Capsule }).id('gameplay-answer-retry-inline')
         .height(50).padding({ left: 12, right: 12 }).fontSize(14).fontWeight(FontWeight.Medium)
-        .constraintSize({ maxWidth: this.maxWidth })
+        .width(this.fullWidth ? '100%' : LayoutPolicy.wrapContent)
+        .constraintSize({ maxWidth: this.fullWidth ? undefined : this.maxWidth })
         .fontColor(this.foreground()).backgroundColor(Color.Transparent)
         .enabled(this.view.actionEnabled).onClick(() => this.primaryAction('retry'))
     } else if (this.view.action === 'next') {
@@ -177,16 +198,27 @@ export struct GameplayAnswerAction {
             .accessibilityLevel('no')
         }
       }.id('gameplay-next').height(50).padding({ left: 20, right: 20 }).flexShrink(0)
-        .constraintSize({ maxWidth: this.maxWidth })
+        .width(this.fullWidth ? '100%' : LayoutPolicy.wrapContent)
+        .constraintSize({ maxWidth: this.fullWidth ? undefined : this.maxWidth })
         .backgroundColor(Color.Transparent)
-        .enabled(this.view.actionEnabled).onClick(() => this.primaryAction(this.view.action))
+        .enabled(this.view.actionEnabled).onClick(() => this.primaryAction('next'))
+    } else if (this.view.action === 'launch') {
+      Button({ type: ButtonType.Capsule, stateEffect: !this.reducedMotion }) {
+        Row({ space: 8 }) {
+          Image($r('app.media.icon_game_controller')).width(20).height(20).fillColor(this.foreground())
+            .accessibilityLevel('no')
+          Text(this.view.actionLabel).fontSize(16).fontWeight(FontWeight.Medium).fontColor(this.foreground())
+            .fontFeature("'tnum' 1").maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+        }.justifyContent(FlexAlign.Center)
+      }.id('gameplay-minigame-launch').width('100%').height(50).padding({ left: 16, right: 16 })
+        .backgroundColor(Color.Transparent).enabled(this.view.actionEnabled).onClick(() => this.primaryAction('launch'))
     }
   }
 
   build() {
     Row() {
       this.actionButton()
-    }.width(LayoutPolicy.wrapContent).height(50).flexShrink(0)
+    }.width(this.fullWidth ? '100%' : LayoutPolicy.wrapContent).height(50).flexShrink(0)
       .transition(starwardPageReveal(this.reducedMotion || !this.revealOnMount, 4))
   }
 }

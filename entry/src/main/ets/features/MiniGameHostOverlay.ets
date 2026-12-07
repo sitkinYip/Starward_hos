@@ -1,8 +1,10 @@
+import { window } from '@kit.ArkUI';
 import { MinigameContext, MinigameGameMessage } from '../business/MinigameProtocol';
 import { AppTheme, StarwardResolvedTheme } from '../platform/AppTheme';
 import { ArkWebMinigameBridge } from '../platform/ArkWebMinigameBridge';
 import { VideoFullscreenOrientation } from '../platform/VideoFullscreenOrientation';
-import { StarwardGlassDialog } from '../ui/StarwardGlassDialog';
+import { StarwardGlassBackdrop, StarwardModalBackdropState } from '../ui/StarwardGlassBackdrop';
+import { STARWARD_GLASS_DIALOG_FADE, StarwardGlassDialog } from '../ui/StarwardGlassDialog';
 import { StarwardMaterial } from '../ui/StarwardMaterial';
 import { StarwardMinigameAction } from '../ui/StarwardMinigameDock';
 import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
@@ -91,11 +93,12 @@ struct MinigameWebSurface {
 
 @ComponentV2
 export struct MiniGameHostOverlay {
-  @Require @Param session: GameplayMinigameSession;
-  @Param topInset: number = 0;
-  @Param bottomInset: number = 0;
-  @Param leftInset: number = 0;
-  @Param rightInset: number = 0;
+  @Env(ReadonlyEnvKey.WINDOW_SIZE) private windowSize: window.SizeInVP;
+  @Env(ReadonlyEnvKey.WINDOW_AVOID_AREA) private avoidArea: window.UIEnvWindowAvoidAreaInfoVP;
+  @Provider('starwardModalBackdrop') private confirmationBackdrop: StarwardModalBackdropState =
+    new StarwardModalBackdropState();
+  // 全屏退场期间保留挂载时的会话引用，销毁只清理该回合。
+  @Require @Param @Once session: GameplayMinigameSession;
   @Param viewportWidth: number = 0;
   @Param reducedMotion: boolean = true;
   @Param muted: boolean = false;
@@ -104,16 +107,34 @@ export struct MiniGameHostOverlay {
   private readonly orientationOwner: Object = new Object();
   private readonly allowsBlur: boolean = StarwardMaterial.backgroundBlurAllowed();
 
-  aboutToAppear(): void { VideoFullscreenOrientation.beginMinigame(this.orientationOwner, this.session.config.orientation); }
-
-  aboutToDisappear(): void {
-    this.session.close();
-    VideoFullscreenOrientation.end(this.orientationOwner);
+  aboutToAppear(): void {
+    void VideoFullscreenOrientation.beginMinigame(this.orientationOwner, this.session.config.orientation, this.reducedMotion);
   }
 
-  private context(): MinigameContext {
-    return { theme: this.theme.mode, muted: this.muted, reducedMotion: this.reducedMotion,
-      safeArea: { top: this.topInset, right: this.rightInset, bottom: this.bottomInset, left: this.leftInset } };
+  aboutToDisappear(): void {
+    VideoFullscreenOrientation.end(this.orientationOwner);
+    this.session.close();
+  }
+
+  @Computed
+  get context(): MinigameContext {
+    const statusBar = this.avoidArea.statusBar;
+    const cutout = this.avoidArea.cutout;
+    const navigation = this.avoidArea.navigationIndicator;
+    return {
+      theme: this.theme.mode, muted: this.muted, reducedMotion: this.reducedMotion,
+      safeArea: {
+        top: Math.max(statusBar.topRect.height, cutout.topRect.height, navigation.topRect.height),
+        right: Math.max(statusBar.rightRect.width, cutout.rightRect.width, navigation.rightRect.width),
+        bottom: Math.max(statusBar.bottomRect.height, cutout.bottomRect.height, navigation.bottomRect.height),
+        left: Math.max(statusBar.leftRect.width, cutout.leftRect.width, navigation.leftRect.width)
+      }
+    };
+  }
+
+  private confirmationWidth(): number {
+    const width = this.windowSize.width > 0 ? this.windowSize.width : this.viewportWidth;
+    return Math.min(380, Math.max(0, width - this.context.safeArea.left - this.context.safeArea.right - 24));
   }
 
   @Builder
@@ -131,7 +152,8 @@ export struct MiniGameHostOverlay {
         }
       }
     }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor($r('app.color.canvas'))
-      .padding({ left: this.leftInset + 16, right: this.rightInset + 16, top: this.topInset, bottom: this.bottomInset })
+      .padding({ left: this.context.safeArea.left + 16, right: this.context.safeArea.right + 16,
+        top: this.context.safeArea.top, bottom: this.context.safeArea.bottom })
   }
 
   @Builder
@@ -153,17 +175,25 @@ export struct MiniGameHostOverlay {
   build() {
     Stack({ alignContent: Alignment.TopEnd }) {
       if (this.session.status !== 'failed') {
-        MinigameWebSurface({ session: this.session, context: this.context(), playbackReady: this.playbackReady })
+        MinigameWebSurface({ session: this.session, context: this.context, playbackReady: this.playbackReady })
       }
       if (this.session.status !== 'ready') { this.status() }
-      Button('退出', { type: ButtonType.Capsule }).id('minigame-exit')
-        .fontSize(14).fontColor($r('app.color.strong')).height(44).padding({ left: 16, right: 16 })
-        .backgroundColor(this.allowsBlur ? $r('app.color.glass_floating') : $r('app.color.raised'))
-        .backgroundBlurStyle(this.allowsBlur ? BlurStyle.COMPONENT_THIN : BlurStyle.NONE)
-        .margin({ top: this.topInset + 12, right: this.rightInset + 12 }).zIndex(2)
-        .accessibilityText('退出小游戏').onClick(() => { this.session.requestExit(); })
+      if (!(this.session.status === 'ready' && this.session.customExit)) {
+        Button('退出', { type: ButtonType.Capsule }).id('minigame-exit')
+          .fontSize(14).fontColor($r('app.color.strong')).height(44).padding({ left: 16, right: 16 })
+          .backgroundColor(this.allowsBlur ? $r('app.color.glass_floating') : $r('app.color.raised'))
+          .backgroundBlurStyle(this.allowsBlur ? BlurStyle.COMPONENT_THIN : BlurStyle.NONE)
+          .margin({ top: this.context.safeArea.top + 12, right: this.context.safeArea.right + 12 }).zIndex(2)
+          .accessibilityText('退出小游戏').onClick(() => { this.session.requestExit(); })
+      }
+      if (this.confirmationBackdrop.visible) {
+        StarwardGlassBackdrop({ nodeId: 'minigame-confirmation-backdrop' }).zIndex(3)
+          .transition(TransitionEffect.OPACITY.animation({
+            duration: this.reducedMotion ? 0 : STARWARD_GLASS_DIALOG_FADE, curve: Curve.Ease
+          }))
+      }
       StarwardGlassDialog({ visible: this.session.confirming, reducedMotion: this.reducedMotion,
-        panelWidth: Math.min(380, Math.max(0, this.viewportWidth - this.leftInset - this.rightInset - 24)),
+        panelWidth: this.confirmationWidth(),
         content: (): void => { this.confirmation() },
         back: () => { if (this.session.confirming) { this.session.requestExit(); } },
         failed: () => { if (this.session.confirming) { this.session.requestExit(); } } })

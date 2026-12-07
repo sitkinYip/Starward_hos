@@ -110,8 +110,8 @@ export class ArkWebMinigameBridge {
       this.port.onMessageEvent((message: webview.WebMessage) => {
         if (generation !== this.generation || typeof message !== 'string') { return; }
         const parsed = parseGameMessage(message);
-        if (parsed === null || (!this.ready && parsed.capabilities === null)) { return; }
-        if (!this.ready) {
+        if (parsed === null || (!this.ready && parsed.capabilities === null && parsed.jsapi === null)) { return; }
+        if (!this.ready && parsed.capabilities !== null) {
           this.ready = true;
           clearTimeout(this.handshake);
         }

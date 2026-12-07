@@ -95,6 +95,16 @@ export interface GameplayAnswerJudgment {
   readonly message: string;
 }
 
+export type GameplayMinigameDockAction = 'launch' | 'replay' | 'next' | 'retry' | 'none';
+
+export interface GameplayMinigameDockView {
+  action: GameplayMinigameDockAction;
+  actionLabel: string;
+  launchEnabled: boolean;
+  replayInField: boolean;
+  nextEnabled: boolean;
+}
+
 /** Server-owned gameplay facts; page lifetime and account lifetime are separate. */
 @ObservedV2
 export class GameplayViewModel {
@@ -612,12 +622,16 @@ export class GameplayViewModel {
     this.feedback = '';
   }
 
+  private hasReadableQuestion(index: number): boolean {
+    return this.snapshot !== null && index >= 0 && index < this.snapshot.levels.length &&
+      this.snapshot.levels[index].question !== null;
+  }
+
   canMoveTo(index: number): boolean {
     return !this.minigameLaunching && this.minigame.session === null &&
       !this.presentingEntryClues() && !this.loading && !this.submitting && !this.retryAnswer &&
       (this.finaleStage === 'idle' || this.finaleStage === 'destination') &&
-      this.rankUp === null && this.snapshot !== null &&
-      index >= 0 && index < this.snapshot.levels.length && this.snapshot.levels[index].question !== null;
+      this.rankUp === null && this.hasReadableQuestion(index);
   }
 
   moveTo(index: number): void {
@@ -913,6 +927,30 @@ export class GameplayViewModel {
   }
 
   get minigameLaunching(): boolean { return this.minigame.busy; }
+
+  minigameDock(): GameplayMinigameDockView | null {
+    const level = this.currentLevel();
+    if (level === null || level.question?.kind !== 'minigame') { return null; }
+    const config = level.question.minigame;
+    const completed = level.completedAt.length > 0;
+    const replay = completed && config?.allowReplay === true;
+    const nextIndex = this.activeIndex + 1;
+    const showNext = completed && this.hasReadableQuestion(nextIndex);
+    let action: GameplayMinigameDockAction = 'none';
+    if (this.retryAnswer) { action = 'retry'; }
+    else if (!completed) { action = 'launch'; }
+    else if (showNext) { action = 'next'; }
+    else if (replay) { action = 'replay'; }
+
+    let label = completed ? '再次体验' : config?.actionLabel || '开始挑战';
+    const cooldownSeconds = Math.ceil((Date.parse(level.cooldownUntil) - this.now) / 1000);
+    if (this.minigameLaunching) { label = '正在启动…'; }
+    else if (!completed && cooldownSeconds > 0) { label = `${cooldownSeconds} 秒后可挑战`; }
+
+    return { action: action, actionLabel: label,
+      launchEnabled: this.minigameAllowed(completed ? 'replay' : 'play'),
+      replayInField: action === 'next' && replay, nextEnabled: showNext && this.canMoveTo(nextIndex) };
+  }
 
   minigameAllowed(mode: GameplayMinigameMode): boolean {
     const level = this.currentLevel();

@@ -51,6 +51,7 @@ export default function minigameProtocolTests(): void {
       const ready = parseGameMessage('{"type":"game:ready","payload":{"capabilities":{"inGameCooldown":true,"inGameRetry":false}}}');
       expect(ready?.capabilities?.inGameCooldown).assertTrue();
       expect(ready?.capabilities?.inGameRetry).assertFalse();
+      expect(ready?.capabilities?.customExit).assertFalse();
       const submit = parseGameMessage('{"type":"game:submit","requestId":"session:1","payload":' +
         '{"outcome":"passed","score":3.5,"answer":"星","summary":"通关","durationMs":0,"stats":{"步数":5,"难度":"普通"}}}');
       expect(submit?.requestId).assertEqual('session:1');
@@ -59,6 +60,30 @@ export default function minigameProtocolTests(): void {
       expect(parseGameMessage('{"type":"game:exit","payload":{"reason":"completed"}}')?.type).assertEqual('game:exit');
       expect(parseGameMessage('{"type":"game:event","payload":{"name":"exit_requested","payload":{}}}')?.eventName)
         .assertEqual('exit_requested');
+    });
+
+    it('acceptsOnlyBooleanCustomExitOnReady', 0, () => {
+      const prefix = '{"type":"game:ready","payload":{"capabilities":{"inGameCooldown":false,"inGameRetry":true,' +
+        '"customExit":';
+      expect(parseGameMessage(prefix + 'true}}}')?.capabilities?.customExit).assertTrue();
+      expect(parseGameMessage(prefix + 'false}}}')?.capabilities?.customExit).assertFalse();
+      for (const value of ['null', '1', '"true"', '{}', '[]']) {
+        expect(parseGameMessage(prefix + value + '}}}')).assertNull();
+      }
+      expect(parseGameMessage('{"type":"game:ready","payload":{"capabilities":{"customExit":true}}}')).assertNull();
+    });
+
+    it('parsesJsapiAsAnIndependentGameMessage', 0, () => {
+      const prefix = '{"type":"game:jsapi","requestId":"r","payload":';
+      const message = parseGameMessage(prefix + '{"method":"ui.requestExit","params":{}}}');
+      expect(message?.type).assertEqual('game:jsapi');
+      expect(message?.jsapi?.method).assertEqual('ui.requestExit');
+      expect(message?.jsapi?.requestId).assertEqual('r');
+      expect(message?.capabilities).assertNull();
+      expect(message?.submit).assertNull();
+      expect(parseGameMessage(prefix + '{"method":"ui.requestExit","params":[]}}')).assertNull();
+      expect(parseGameMessage(prefix + '{"method":"requestExit"}}')).assertNull();
+      expect(parseGameMessage('{"type":"game:jsapi","payload":{"method":"ui.requestExit"}}')).assertNull();
     });
 
     it('rejectsInvalidEnvelopeAndNonScalarStats', 0, () => {
@@ -90,8 +115,11 @@ export default function minigameProtocolTests(): void {
       const init = encodeHostInitMessage('session', 'play', config, true, context, state);
       expect(init.includes('"rules":{"hasPenalty":true,"judgeMode":"score","minScore":42}')).assertTrue();
       expect(init.includes('"config":{"test":{"stars":[1,2]}}')).assertTrue();
+      expect(init.includes('"jsapi":{"version":1,"methods":["ui.requestExit"]}')).assertTrue();
       expect(init.includes('attemptToken')).assertFalse();
-      expect(encodeHostContextUpdateMessage(context).includes('"muted":true,"reducedMotion":true')).assertTrue();
+      const update = encodeHostContextUpdateMessage(context);
+      expect(update.includes('"muted":true,"reducedMotion":true')).assertTrue();
+      expect(update.includes('"jsapi"')).assertFalse();
       expect(encodeHostStateUpdateMessage(state).includes('"cooldownUntil":null')).assertTrue();
       expect(encodeHostSubmitSuccessMessage('r', state, 'rejected', false, 'LOCKED').includes('"reason":"LOCKED"')).assertTrue();
       expect(encodeHostSubmitErrorMessage('r', 'TIMEOUT', '请重试'))

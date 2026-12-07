@@ -1,5 +1,79 @@
 # 原生迁移基线与功能验收对照表
 
+## 2026-12-07 小游戏 JSAPI v1 与自绘退出接管
+
+| 状态 | 验收约定 |
+| --- | --- |
+| 初始化与加载 | 仅 `host:init.payload.jsapi` 发布版本 1 和当前注册的方法。加载中保留右上角退出胶囊，合法 JSAPI 请求回 `NOT_READY`，继续等待有效的 `game:ready`。 |
+| 游戏就绪 | `customExit` 缺省或为 `false` 时保留原生退出胶囊，为 `true` 时隐藏。非法类型拒绝握手。核对同一游戏在深浅主题、横竖屏及实际安全区内的显隐。 |
+| 正式挑战 | 游戏调用 `ui.requestExit` 或发送 `exit_requested`，打开同一原生确认层。重复请求保持弹层打开，JSAPI 返回 `confirm_shown`。系统返回、原生「退出」和「继续挑战」沿用原有开关逻辑。确认退出回原题并恢复窗口，减少动画时检查相同操作路径。 |
+| 复玩 | `ui.requestExit` 返回 `closed` 后直接回原题，跳过确认，无答题写入。 |
+| 参数、异常与关闭 | 请求 ID、方法名或参数结构非法时丢弃消息。`ui.requestExit` 收到 `skipConfirm` 等字段时回 `INVALID_PARAMS`。未注册的方法回 `METHOD_NOT_FOUND`，处理异常回 `INTERNAL_ERROR`，关闭中回 `DISALLOWED`。 |
+| 失败、重试和清理 | 加载失败及重新加载时恢复原生退出胶囊，新页面就绪后再根据本次声明决定显隐。退出、后台、离页或切号时清理声明和端口，旧消息不得影响新会话。系统返回在各状态下仍可达。 |
+
+### 本次验证结果
+
+本地使用 DevEco Studio `26.0.0.851`、HarmonyOS SDK `26.0.0.105`（API 26）、DevEco CLI `1.3.0-stable` 与 Hypium `1.0.25`。
+
+| 环节 | 本次结果 |
+| --- | --- |
+| `scripts/hm.sh build` | 通过。官方 `devecocli build` 完成 `CompileArkTS`、`PackageHap` 与 `SignHap`，生成本地调试签名 HAP。 |
+| `scripts/hm.sh test` | 通过。官方 Hvigor Previewer Local Test 全量 **573/573 通过**（0 失败、0 忽略，新增 `MinigameJsapi` 独立测试套件并扩充协议与会话边界测试）。 [测试摘要](../artifacts/validation/minigame-jsapi/local-test-summary.json) |
+| `scripts/hm.sh lint` | 通过。**0 错误、0 警告**，仅保留既有信笺模糊效果的 1 条建议。 [检查报告](../artifacts/validation/minigame-jsapi/lint.json) |
+| 改动与配置 | `git diff --check` 通过，根 `build-profile.json5` 的 SHA-256（`ac787ac4...`）前后一致。 |
+| 真机和联调 | `customExit` 隐藏与 `ui.requestExit` 真机 ArkWeb 端口联调待后续接入声明 `customExit: true` 的测试游戏或正式游戏包在预览真机补拍实测；上一轮固定预览（`com.sitkin.starward.preview` + `starward_preview`）与 `star-pulse`（默认不声明 `customExit`）链路已在真机通过。 |
+
+可复现的项目门禁命令如下。
+
+```sh
+export STARWARD_VALIDATION_DIR=artifacts/validation/minigame-jsapi
+scripts/hm.sh build
+scripts/hm.sh test
+scripts/hm.sh lint
+git diff --check
+shasum -a 256 build-profile.json5
+```
+
+## 2026-12-07 小游戏作答栏与全屏窗口修订
+
+### USB 真机缺陷修订
+
+API 26 直板机原始截图记录了两个缺陷。竖屏 1260×2720 旋转到横屏 2720×1260 后，「启程」列表露出，小游戏只占 `Navigation` 的右栏。`01-hm-uncompleted-dock.jpeg` 中蓝底主胶囊的手柄仍呈黑边白心。
+
+| 状态 | 修订后真机验收约定 |
+| --- | --- |
+| 全屏、旋转与挖孔 | 横屏游戏覆盖整窗，「启程」与题卡均不可见，旋转前后保持同一回合。左、右横屏分别检查真实挖孔侧的 `safeArea`、右上角退出按钮和系统手势区。竖屏和普通全屏视频走各自入口，减少动画开关两态均检查。 |
+| 正式挑战与退出确认 | 游戏就绪后首次系统返回和点「退出」都显示确认弹层。确认面板和蒙层覆盖游戏；再按系统返回或点「继续挑战」只关闭确认层。点「确认退出」回到原题，并恢复状态栏及进入前的方向。 |
+| 复玩、加载与异常关闭 | 复玩以及尚未就绪、加载失败的宿主按系统返回直接关闭。后台、离页和系统关闭清理同一会话，并恢复方向及状态栏。再次进入时核对旧宿主的消失回调不会关闭新会话。 |
+| 作答栏手柄 | 对照同题的 Web Phosphor regular 手柄。启用时图标与文案同为白色，签票、冷却或锁定时两者沿用禁用前景，核对深浅主题。 |
+
+正式本地工具链验证记录保存在 `artifacts/validation/minigame-polish/`（DevEco Studio 26.0.0.851、API 26 SDK `26.0.0.105`、Hypium 1.0.25）：`scripts/hm.sh build` 通过（`CompileArkTS`、`PackageHap`、`SignHap` 均成功）；`scripts/hm.sh test` 全量 Hypium Previewer 单测 **562/562 通过**（0 失败、0 忽略）；`scripts/hm.sh lint` 为 **0 错误、0 警告**（仅保留既有 `StarwardNarrativeLetter.ets:231` 的 1 条建议）；根 `build-profile.json5` 未修改。
+
+随后在 USB API 26 直板真机以签名调试预览包（`com.sitkin.starward.preview`）连接一次性隔离 PocketBase HTTPS 与真实线上小游戏地址（`https://games.sitkin.top/minigames/star-pulse/b1bf070b33/index.html`）完成浅色主题复测：
+
+| 实测项 | 浅色直板真机复测结果 |
+| --- | --- |
+| 作答栏入口与图标着色 | 未通关题卡底部原生悬浮 `StarwardAnswerDock` 仅显示 50vp 冰蓝单胶囊（`开始星轨脉冲` / `开始横屏星轨挑战`），Phosphor 2.1.10 `regular` 手柄图标与文字同为纯白，无题卡外置启动卡。 |
+| ArkWeb 防盗链与握手 | `Referer: https://sitkin.top/` 成功加载真实 OSS 线上 `star-pulse`，`WebMessagePort` 握手完成（显示 `0/50`、`25.0 秒` 与浅色画布）。 |
+| 竖屏/横屏全窗与状态栏 | 竖屏与横屏小游戏均以全窗 `bindContentCover` 完整覆盖（横屏 `2720×1260` 整屏铺满，不再露出 `Navigation` 左栏「启程」）；进入后系统状态栏隐藏，右上角退出胶囊避让挖孔；退出后恢复竖屏（`1260×2720`）与状态栏。 |
+| 退出确认与复玩 | 正式挑战点右上角「退出」后，`StarwardGlassDialog` 正常浮于全窗宿主之上，点「确认退出」关闭并恢复状态栏与方向；已通关题在题卡内显示战绩（`已通关 · 星轨脉冲已点亮 / 120 分 · 3.6 秒`），底部悬浮双胶囊（`再次体验` + `前往下一题`），复玩退出无需二次确认。 |
+| 待专项补充项 | 真机深色主题对照、系统自动旋转开关双态与左右横屏切换、系统减少动画开关、真实通关点击结算与宿主 BGM 暂停恢复、线上正式包 `com.sitkin.starward` 联调待后续专项实测。 |
+
+复测完成后已销毁临时隔离容器与端口映射，重新构建并安装固定预览配置（`com.sitkin.starward.preview` + `starward_preview`），在真机确认登录停留在「启程」页后交付。
+
+下表保留本轮作答栏与全屏宿主实施前约定（供后续深色/旋转锁/减少动画复测对照）：
+
+| 状态 | 验收约定 |
+| --- | --- |
+| 未通关、签票、冷却、锁定 | 原生悬浮作答栏只显示一个 50vp 冰蓝主胶囊。验证自定义文案与默认文案、启动中防连点、冷却倒计时归零恢复、锁定和配置缺失时的禁用。配置缺失或启动失败在题卡显示。 |
+| 已通关、复玩、切题 | 题卡的反馈后、线索前展示成功图标、通关摘要及可用的分数和用时。作答栏按可重玩和下一题可达性显示复玩及下一题、仅复玩、仅下一题，或收起。双胶囊验证左右握持镜像和间距，单胶囊验证整宽。切回填空及选择题核对焦点、草稿和稳定控件标识。 |
+| 断线与浮标避让 | 需要重新连接时保留单胶囊入口并打开已有恢复流程。验证作答栏显示和收起时，BGM、组合线索、剧情浮标及页面滚动底距同步避让。分别核对深浅主题和系统减少动画。 |
+| 全屏方向与系统栏 | `portrait` 固定正向竖屏。`landscape` 和 `any` 使用服从系统旋转开关的枚举，分开关两态验证。仅隐藏状态栏，退出、销毁、窗口解绑后恢复状态栏和原方向。普通视频保持原策略。验证横竖屏挖孔、侧边及底部避让，游戏 `safeArea` 和右上角退出按钮随窗口更新。 |
+
+Web 内容与移动断点取自 `src/features/minigame/MinigameLauncher.tsx` 和 `src/styles/features/game.css`（本机 checkout `5b07cc7fc41451202e3ec83af8e224252a833552` 及对应未提交改动）。悬浮布局及系统栏策略按本轮确认的原生规则执行。线上版本未核验。
+
+可复现本地门禁命令：`STARWARD_VALIDATION_DIR=artifacts/validation/minigame-polish scripts/hm.sh build`、`scripts/hm.sh test`、`scripts/hm.sh lint` 与 `git diff --check`（最新结果见上文「USB 真机缺陷修订」）。
+
 ## 2026-12-04 H5 互动小游戏原生接入
 
 极光玻璃通用样式取自冻结 Web 提交 `46188fc585026066bd1e92d52ce162c3bb827cde`。小游戏组件和移动断点取自只读 Web 工作区的 `src/features/minigame/` 与 `src/styles/`，基于 `main` 的 `1668714f49b07b0694b299dc58dcbecf47093901` 及其未提交的 Slice 3 改动。该工作区提供原生对照输入。线上版本待专项确认。

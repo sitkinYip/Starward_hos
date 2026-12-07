@@ -6,6 +6,9 @@ import { computeRemainingCooldownMs, computeServerTimeOffsetMs, encodeHostContex
   '../business/MinigameProtocol';
 import { GameFailure } from '../business/models';
 import { ReadCancellation } from '../business/ReadCancellation';
+import { createDefaultMinigameJsapiRegistry } from '../jsapi/DefaultMinigameJsapi';
+import { encodeHostJsapiResponseMessage } from '../jsapi/JsapiProtocol';
+import { JsapiHostActions, JsapiOutcome, JsapiRegistry } from '../jsapi/JsapiRegistry';
 
 interface MinigameRound {
   gameRequestIds: Set<string>;
@@ -35,6 +38,7 @@ function hostState(level: GameplayLevel, serverTime: string): MinigameHostState 
 export class GameplayMinigameSession {
   @Trace status: 'loading' | 'ready' | 'failed' = 'loading';
   @Trace confirming: boolean = false;
+  @Trace customExit: boolean = false;
   readonly cancellation: ReadCancellation = new ReadCancellation();
   readonly mode: GameplayMinigameMode;
   readonly levelId: string;
@@ -44,6 +48,7 @@ export class GameplayMinigameSession {
   private readonly submitAnswer: (input: GameplayMinigameSubmitInput, requestId: string) => Promise<MinigameSettlement>;
   private readonly retryable: (failure: GameFailure) => boolean;
   private readonly onClose: () => void;
+  private readonly jsapiRegistry: JsapiRegistry;
   private readonly receipts: Map<string, MinigameReceipt> = new Map();
   private token: string | null;
   private state: MinigameHostState;
@@ -56,11 +61,18 @@ export class GameplayMinigameSession {
   private closed: boolean = false;
   private cooldownTimer: number = -1;
   private closeTimer: number = -1;
+  private readonly jsapiActions: JsapiHostActions = {
+    isReady: (): boolean => this.status === 'ready',
+    isClosing: (): boolean => this.closed || this.closeTimer !== -1,
+    // 复用结算的退场等待时间，为复玩端口留出接收回包的时间。
+    requestConfirmedExit: (): JsapiOutcome => this.confirmExitOr(() => this.closeSoon())
+  };
 
   constructor(mode: GameplayMinigameMode, level: GameplayLevel, config: GameplayMinigameConfig,
     token: string | null, serverTime: string, requestIdentity: () => string,
     submitAnswer: (input: GameplayMinigameSubmitInput, requestId: string) => Promise<MinigameSettlement>,
-    retryable: (failure: GameFailure) => boolean, onClose: () => void) {
+    retryable: (failure: GameFailure) => boolean, onClose: () => void,
+    jsapiRegistry: JsapiRegistry = createDefaultMinigameJsapiRegistry()) {
     this.mode = mode;
     this.levelId = level.id;
     this.hasPenalty = level.hasPenalty;
@@ -72,6 +84,7 @@ export class GameplayMinigameSession {
     this.submitAnswer = submitAnswer;
     this.retryable = retryable;
     this.onClose = onClose;
+    this.jsapiRegistry = jsapiRegistry;
   }
 
   attach(send: (message: string) => void, release: () => void): void {
@@ -81,7 +94,8 @@ export class GameplayMinigameSession {
   }
 
   initialMessage(id: string, context: MinigameContext): string {
-    return encodeHostInitMessage(id, this.mode, this.config, this.hasPenalty, context, this.currentState());
+    return encodeHostInitMessage(id, this.mode, this.config, this.hasPenalty, context, this.currentState(),
+      this.jsapiRegistry.manifest());
   }
 
   updateContext(context: MinigameContext): void {
@@ -103,9 +117,15 @@ export class GameplayMinigameSession {
 
   receive(message: MinigameGameMessage): void {
     if (this.closed || this.status === 'failed') { return; }
+    if (message.jsapi !== null) {
+      const response = this.jsapiRegistry.dispatch(message.jsapi, this.jsapiActions);
+      this.send(encodeHostJsapiResponseMessage(response));
+      return;
+    }
     if (this.status === 'loading') {
       if (message.capabilities === null) { return; }
       this.inGameCooldown = message.capabilities.inGameCooldown;
+      this.customExit = message.capabilities.customExit;
       this.status = 'ready';
       this.scheduleCooldown();
       return;
@@ -114,33 +134,40 @@ export class GameplayMinigameSession {
       void this.submit(message.requestId, message.submit);
     } else if (message.type === 'game:exit') {
       if (this.closeTimer === -1) { this.close(); }
-    } else if (message.eventName === EXIT_REQUEST_EVENT) {
-      this.requestExit();
+    } else if (message.eventName === EXIT_REQUEST_EVENT && this.closeTimer === -1) {
+      this.requestConfirmedExit();
     }
   }
 
   fail(): void {
     if (this.closed || this.closeTimer !== -1) { return; }
+    this.customExit = false;
     this.confirming = false;
     this.status = 'failed';
     this.disconnect();
   }
 
   retryLoad(): void {
-    if (!this.closed && this.status === 'failed') { this.status = 'loading'; }
+    if (!this.closed && this.status === 'failed') {
+      this.customExit = false;
+      this.status = 'loading';
+    }
   }
 
   requestExit(): boolean {
     if (this.closed || this.closeTimer !== -1) { return true; }
-    if (this.mode === 'replay' || this.status !== 'ready') { this.close(); } else {
-      this.confirming = !this.confirming;
-    }
+    if (this.confirming) { this.confirming = false; } else { this.requestConfirmedExit(); }
     return true;
+  }
+
+  requestConfirmedExit(): JsapiOutcome {
+    return this.confirmExitOr(() => this.close());
   }
 
   close(): void {
     if (this.closed) { return; }
     this.closed = true;
+    this.customExit = false;
     this.confirming = false;
     this.cancellation.cancel();
     clearTimeout(this.closeTimer);
@@ -149,6 +176,16 @@ export class GameplayMinigameSession {
     this.token = null;
     this.receipts.clear();
     this.onClose();
+  }
+
+  private confirmExitOr(close: () => void): JsapiOutcome {
+    if (this.closed || this.closeTimer !== -1) { return 'closed'; }
+    if (this.mode === 'replay' || this.status !== 'ready') {
+      close();
+      return 'closed';
+    }
+    this.confirming = true;
+    return 'confirm_shown';
   }
 
   private disconnect(): void {
