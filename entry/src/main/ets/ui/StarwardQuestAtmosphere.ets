@@ -1,4 +1,5 @@
 import { curves, UIUtils, window } from '@kit.ArkUI';
+import { starwardShadow } from './StarwardLighting';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AppEnvironment } from '../platform/AppEnvironment';
 
@@ -41,7 +42,7 @@ struct StarwardAtmosphereMote {
 
   build() {
     Circle().width(4).height(4).fill($r('app.color.accent'))
-      .shadow({ radius: this.getUIContext().vp2px(10), color: $r('app.color.quest_atmosphere_strong') })
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: 10, color: $r('app.color.quest_atmosphere_strong') }))
       .translate({ x: this.drifted ? 18 : 0, y: this.drifted ? -42 : 18 })
       .scale({ x: this.drifted ? 1.1 : 0.4, y: this.drifted ? 1.1 : 0.4 })
       .opacity(this.light).onAppear(() => this.start())
@@ -121,7 +122,7 @@ struct StarwardAtmosphereScene {
   halo(width: number) {
     Circle().width(width).height(width).fill(Color.Transparent)
       .stroke($r('app.color.quest_atmosphere_halo')).strokeWidth(1)
-      .shadow({ radius: this.getUIContext().vp2px(90), color: $r('app.color.quest_atmosphere_faint') })
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: 90, color: $r('app.color.quest_atmosphere_faint') }))
       .scale({ x: this.orbitMoved ? 1.04 : 1, y: this.orbitMoved ? 0.42 : 0.38 })
       .rotate({ angle: this.orbitMoved ? -10 : 8 }).opacity(this.orbitMoved ? 0.55 : 0.77)
       .position({ x: (this.windowSize.width - width) / 2, y: this.windowSize.height * 0.10 })

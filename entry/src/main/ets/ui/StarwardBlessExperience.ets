@@ -1,6 +1,7 @@
 import { curves, UIUtils } from '@kit.ArkUI';
 import { NarrativeBless, NarrativeBlessLine } from '../business/NarrativeModels';
 import { BlessPlayback } from './BlessPlayback';
+import { starwardShadow, starwardTextShadow } from './StarwardLighting';
 import { StarwardBlessSky } from './StarwardBlessSky';
 
 const CREDIT_LINE_HEIGHT: number = 76.8;
@@ -101,7 +102,7 @@ export struct StarwardBlessExperience {
           }.padding({ left: 20, right: 20, top: 13, bottom: 13 }).justifyContent(FlexAlign.Center)
         }.id('bless-launch').constraintSize({ minHeight: 48 }).padding(0)
           .backgroundColor('#B814141E').border({ width: 1, color: '#24FFFFFF', radius: 40 }).backdropBlur(20)
-          .shadow({ radius: this.launchPulse ? 34 : 23, color: '#55DAB3FA', offsetX: 0, offsetY: 0 })
+          .shadow(starwardShadow(this.getUIContext(), { radiusVp: this.launchPulse ? 34 : 23, color: '#55DAB3FA' }))
           .accessibilityText(this.launchTitle()).onClick(() => this.playback.start(this.scene, this.ownerKey))
           .onAreaChange((_old: Area, area: Area) => {
             this.launchWidth = Number(area.width);
@@ -123,7 +124,8 @@ export struct StarwardBlessExperience {
             .fontFamily(this.displayFont).fontSize(index === this.playback.creditIndex ? 20 : 16)
             .fontWeight(index === this.playback.creditIndex ? 500 : 400)
             .fontColor(index === this.playback.creditIndex ? '#FFFFFF' : '#69FFFFFF').textAlign(TextAlign.Center)
-            .textShadow({ radius: index === this.playback.creditIndex ? 15 : 0, color: '#66FFFFFF' })
+            .textShadow(starwardTextShadow(this.getUIContext(),
+              { radiusVp: index === this.playback.creditIndex ? 15 : 0, color: '#66FFFFFF' }))
             .animation({ duration: this.reducedMotion ? 0 : 800,
               curve: curves.cubicBezierCurve(0.22, 0.61, 0.36, 1) })
         }, (_line: NarrativeBlessLine, index: number): string => `${index}`)
@@ -187,8 +189,8 @@ export struct StarwardBlessExperience {
         .accessibilityLevel('no')
     }.id('bless-music').width(48).height(48).padding(0).backgroundColor('#4D000000').backdropBlur(10)
       .border({ width: 1, color: this.playback.musicState === 'playing' ? '#7AE0B0FF' : '#33FFFFFF', radius: 24 })
-      .shadow({ radius: this.playback.musicState === 'playing' ? (this.musicPulse ? 35 : 19) : 0,
-        color: '#44B4E4FF', offsetX: 0, offsetY: 0 })
+      .shadow(this.playback.musicState === 'playing' ? starwardShadow(this.getUIContext(),
+        { radiusVp: this.musicPulse ? 35 : 19, color: '#44B4E4FF' }) : undefined)
       .position({ x: Math.max(0, this.stageWidth - 68), y: Math.max(0, this.stageHeight - Math.max(this.bottomInset, 20) - 48) })
       .accessibilityText(this.playback.musicState === 'playing' || this.playback.musicState === 'loading' ? '暂停' : '播放')
       .onClick(() => this.playback.toggleMusic())

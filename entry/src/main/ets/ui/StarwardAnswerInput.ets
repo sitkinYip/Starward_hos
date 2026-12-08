@@ -1,5 +1,6 @@
-import { CommonModifier, curves } from '@kit.ArkUI';
+import { CommonModifier, curves, UIUtils } from '@kit.ArkUI';
 import { hdsEffect } from '@kit.UIDesignKit';
+import { starwardPress, starwardShadow } from './StarwardLighting';
 import { StarwardMaterial } from './StarwardMaterial';
 
 const ANSWER_EDIT_BLUR_RADIUS: number = 18;
@@ -9,21 +10,29 @@ const ANSWER_IDLE_BLUR_RADIUS: number = 10;
 @ComponentV2
 export struct StarwardAnswerCapsuleMaterial {
   @Param editing: boolean = false;
+  @Param reducedMotion: boolean = true;
   private blurAllowed: boolean = false;
-  private readonly idleLight: CommonModifier = new CommonModifier();
+  @Local private idleLight: CommonModifier = UIUtils.makeObserved(new CommonModifier());
 
   aboutToAppear(): void {
     this.blurAllowed = StarwardMaterial.backgroundBlurAllowed();
-    if (this.blurAllowed && canIUse('SystemCapability.UIDesign.HDSComponent.Core')) {
+    this.updateIdleLight();
+  }
+
+  @Monitor('reducedMotion')
+  private updateIdleLight(): void {
+    const modifier: CommonModifier = new CommonModifier();
+    if (!this.reducedMotion && this.blurAllowed && canIUse('SystemCapability.UIDesign.HDSComponent.Core')) {
       try {
-        this.idleLight.visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
+        modifier.visualEffect(new hdsEffect.HdsEffectBuilder().pointLight({
           sourceType: hdsEffect.PointLightSourceType.SOFT,
           illuminatedType: hdsEffect.PointLightIlluminatedType.DEFAULT_FEATHERING_BORDER
         }).buildEffect());
       } catch {
-        // The glass surface remains available when the optional light effect fails.
+        // 点光源不可用时仍保留玻璃底色。
       }
     }
+    this.idleLight = UIUtils.makeObserved(modifier);
   }
 
   build() {
@@ -40,7 +49,7 @@ export struct StarwardAnswerCapsuleMaterial {
           policy: BlurStyleActivePolicy.FOLLOWS_WINDOW_ACTIVE_STATE, inactiveColor: $r('app.color.raised')
         } : undefined)
         .attributeModifier(this.idleLight)
-        .shadow({ radius: 10, offsetY: 3, color: $r('app.color.shadow') })
+        .shadow(starwardShadow(this.getUIContext(), { radiusVp: 10, offsetYVp: 3, color: $r('app.color.shadow') }))
         .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
     }
   }
@@ -92,7 +101,7 @@ export struct StarwardAnswerInput {
   build() {
     Stack() {
       if (!this.nativeDock || (this.editable && this.editing)) {
-        StarwardAnswerCapsuleMaterial({ editing: this.editable && this.editing })
+        StarwardAnswerCapsuleMaterial({ editing: this.editable && this.editing, reducedMotion: this.reducedMotion })
       }
       TextInput({ text: this.value, placeholder: this.placeholder })
         .id('gameplay-answer-input')
@@ -154,6 +163,7 @@ export struct StarwardAnswerSubmit {
     }.id('gameplay-submit').width(50).height(50).padding(0).flexShrink(0)
       .backgroundColor(Color.Transparent)
       .enabled(this.actionEnabled && !this.submitting)
+      .clickEffect(starwardPress(this.reducedMotion, this.actionEnabled && !this.submitting))
       .accessibilityText(this.submitting ? '正在提交答案' : '提交答案')
       .onClick(() => this.action())
   }

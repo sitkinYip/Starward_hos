@@ -1,5 +1,7 @@
 import { PromptAction } from '@kit.ArkUI';
-import { STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/StarwardRadii';
+import { PrimaryAction } from '../ui/PrimaryAction';
+import { SecondaryAction } from '../ui/SecondaryAction';
+import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
 import { PushOnboardingViewModel } from './PushOnboardingViewModel';
 
 /** An optional native dialog; the host owns every eligibility and OS-permission decision. */
@@ -11,6 +13,7 @@ export struct StarwardPushOnboarding {
   @Param permission: boolean | null = null;
   @Param widthVp: number = 360;
   @Param heightVp: number = 640;
+  @Param reducedMotion: boolean = true;
   @Event notificationsConfirmed: () => void = () => {};
   private dialogId: number = -1;
   private serial: number = 0;
@@ -81,28 +84,24 @@ export struct StarwardPushOnboarding {
         }
         Column({ space: 8 }) {
           if (this.model.retryAvailable) {
-            Button('重试确认', { type: ButtonType.Capsule }).id('push-onboarding-retry')
-              .width('100%').constraintSize({ minHeight: 46 }).fontSize(16)
-              .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-              .enabled(!this.model.busy).onClick(() => { void this.model.retry(); })
+            PrimaryAction({ label: '重试确认', nodeId: 'push-onboarding-retry', minHeight: 46, weight: 500,
+              actionEnabled: !this.model.busy, reducedMotion: this.reducedMotion,
+              action: () => { void this.model.retry(); } })
           } else {
-            Button(this.model.busy ? '正在保存…' : this.model.phase === 'subscription' ? '订阅旅途动态' : '接收通知',
-              { type: ButtonType.Capsule }).id('push-onboarding-accept')
-              .width('100%').constraintSize({ minHeight: 46 }).fontSize(16)
-              .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-              .enabled(!this.model.busy).onClick(() => {
+            PrimaryAction({ label: this.model.busy ? '正在保存…' :
+              this.model.phase === 'subscription' ? '订阅旅途动态' : '接收通知',
+              nodeId: 'push-onboarding-accept', minHeight: 46, weight: 500,
+              actionEnabled: !this.model.busy, reducedMotion: this.reducedMotion, action: () => {
                 if (this.model.phase === 'subscription') { void this.model.acceptSubscription(); } else {
                   void this.model.confirmNotifications();
                 }
-              })
+              } })
           }
-          Button(this.model.phase === 'subscription' ? '以后再说' : '暂不接收', { type: ButtonType.Normal })
-            .id('push-onboarding-decline').width('100%').constraintSize({ minHeight: 44 })
-            .borderRadius(STARWARD_RADIUS_ROUND).fontSize(14)
-            .fontColor($r('app.color.muted')).backgroundColor(Color.Transparent)
-            .enabled(!this.model.busy).onClick(() => this.model.dismiss())
+          SecondaryAction({ label: this.model.phase === 'subscription' ? '以后再说' : '暂不接收',
+            nodeId: 'push-onboarding-decline', fullWidth: true, textColor: $r('app.color.muted'),
+            actionEnabled: !this.model.busy, reducedMotion: this.reducedMotion, action: () => this.model.dismiss() })
         }.width('100%')
-      }.width('100%').padding(24)
+      }.width('100%').padding({ left: 24, right: 24, top: 24, bottom: 26 })
     }.width('100%').constraintSize({ maxHeight: Math.max(200, Math.min(600, this.heightVp - 80)) })
       .scrollBar(BarState.Auto).backgroundColor($r('app.color.raised'))
       .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_PANEL })

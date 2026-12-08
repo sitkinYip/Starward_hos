@@ -1,10 +1,11 @@
 import { window } from '@kit.ArkUI';
 import { AvatarImage } from '../business/models';
 import { InlineError } from '../ui/ErrorMessages';
+import { SecondaryAction } from '../ui/SecondaryAction';
 import { StarwardModalBackdropState } from '../ui/StarwardGlassBackdrop';
+import { StarwardGlassCard } from '../ui/StarwardGlassCard';
 import { StarwardPageHeading } from '../ui/StarwardPageHeading';
 import { StarwardPassport } from '../ui/StarwardPassport';
-import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
 import { StarwardSheetHeader, StarwardSheetStyle } from '../ui/StarwardSheet';
 import { PassportSummary, summarizePassport } from '../business/PassportSummary';
 import { PassportPasswordEditor, PassportProfileEditor } from './ProfileEditors';
@@ -50,6 +51,7 @@ export struct ProfilePage {
   @Require @Param vm: SliceViewModel;
   @Param active: boolean = false;
   @Param motionEnabled: boolean = false;
+  @Param reducedMotion: boolean = true;
   @Param bottomClearance: number = 112;
   @Param pickingAvatar: boolean = false;
   @Param showPrivacyPolicy: boolean = false;
@@ -135,10 +137,10 @@ export struct ProfilePage {
         close: () => { this.editorVisible = false; } })
       Scroll() {
         if (this.editor === 'profile') {
-          PassportProfileEditor({ vm: this.vm, pickingAvatar: this.pickingAvatar,
+          PassportProfileEditor({ vm: this.vm, pickingAvatar: this.pickingAvatar, reducedMotion: this.reducedMotion,
             chooseAvatar: () => this.chooseAvatar() })
         } else if (this.editor === 'password') {
-          PassportPasswordEditor({ vm: this.vm, logout: () => this.logout() })
+          PassportPasswordEditor({ vm: this.vm, reducedMotion: this.reducedMotion, logout: () => this.logout() })
         } else if (this.editor === 'theme') {
           Column({ space: 8 }) {
             this.appearanceControls()
@@ -149,7 +151,7 @@ export struct ProfilePage {
         this.editor === 'password' ? 'passport-password-sheet' : 'passport-appearance-sheet')
         .width('100%').height(LayoutPolicy.wrapContent)
         .constraintSize({ maxHeight: Math.max(140, this.windowSize.height * 0.8) })
-        .padding({ left: 20, right: 20, top: 12, bottom: 24 }).scrollBar(BarState.Auto)
+        .padding({ left: 20, right: 20, top: 12, bottom: 26 }).scrollBar(BarState.Auto)
     }.width('100%')
   }
 
@@ -175,19 +177,15 @@ export struct ProfilePage {
       PassportSettingRow({ nodeId: this.vm.securityUnconfirmed ? 'profile-unconfirmed-logout' : 'logout',
         label: '退出登录', destructive: true, action: () => this.logout() })
     }.id('passport-settings-group').width('100%')
-      .linearGradient({ angle: 180, colors: [[$r('app.color.glass_card_top'), 0], [$r('app.color.glass_card_bottom'), 1]] })
-      .border({ width: 1, color: $r('app.color.border_strong'), radius: STARWARD_RADIUS_PANEL }).clip(true)
-      .shadow({ radius: 14, offsetY: 6, color: $r('app.color.shadow') })
   }
 
   @Builder
   private secondaryRoutes() {
     Column({ space: 4 }) {
       if (this.showPrivacyPolicy) {
-        Button('隐私政策', { type: ButtonType.Normal }).id('account-privacy-policy')
-          .constraintSize({ minHeight: 44 }).fontSize(13)
-          .fontColor($r('app.color.muted')).backgroundColor(Color.Transparent)
-          .onClick(() => this.openPrivacyPolicy())
+        SecondaryAction({ label: '隐私政策', nodeId: 'account-privacy-policy', fontSize: 13,
+          textColor: $r('app.color.muted'), reducedMotion: this.reducedMotion,
+          action: () => this.openPrivacyPolicy() })
       }
       if (this.environmentLabel.length > 0) {
         Text(this.environmentLabel).fontSize(11).fontColor($r('app.color.subtle')).textAlign(TextAlign.Center)
@@ -206,7 +204,9 @@ export struct ProfilePage {
         if (this.vm.securityUnconfirmed) {
           InlineError({ message: this.vm.securityError, fieldId: 'profile-security-unconfirmed' })
         }
-        this.settingRows()
+        StarwardGlassCard({ strongBorder: true }) {
+          this.settingRows()
+        }
         this.secondaryRoutes()
       }.width('100%').alignItems(HorizontalAlign.Start)
         .padding({ left: 18, right: 18, top: 16, bottom: this.bottomClearance })

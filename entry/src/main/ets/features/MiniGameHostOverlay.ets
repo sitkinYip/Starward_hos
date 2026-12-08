@@ -147,8 +147,9 @@ export struct MiniGameHostOverlay {
       } else {
         Text('挑战加载失败，请重新加载。').fontSize(16).fontColor($r('app.color.strong'))
         Row({ space: 12 }) {
-          StarwardMinigameAction({ label: '重新加载', primary: true, action: () => this.session.retryLoad() })
-          StarwardMinigameAction({ label: '退出', action: () => this.session.close() })
+          StarwardMinigameAction({ label: '重新加载', primary: true, reducedMotion: this.reducedMotion,
+            action: () => this.session.retryLoad() })
+          StarwardMinigameAction({ label: '退出', reducedMotion: this.reducedMotion, action: () => this.session.close() })
         }
       }
     }.width('100%').height('100%').justifyContent(FlexAlign.Center).backgroundColor($r('app.color.canvas'))
@@ -162,9 +163,10 @@ export struct MiniGameHostOverlay {
       Text('确认退出本次挑战？').fontSize(20).fontWeight(600).fontColor($r('app.color.strong'))
       Text('本轮挑战进度将不会保留。').fontSize(14).fontColor($r('app.color.muted'))
       Row({ space: 8 }) {
-        StarwardMinigameAction({ label: '继续挑战', primary: true, compact: true,
+        StarwardMinigameAction({ label: '继续挑战', primary: true, compact: true, reducedMotion: this.reducedMotion,
           action: () => { this.session.requestExit(); } })
-        StarwardMinigameAction({ label: '确认退出', compact: true, action: () => this.session.close() })
+        StarwardMinigameAction({ label: '确认退出', compact: true, reducedMotion: this.reducedMotion,
+          action: () => this.session.close() })
       }
     }.width('100%').padding(20).borderRadius(STARWARD_RADIUS_PANEL)
       .border({ width: 1, color: $r('app.color.border_strong'), radius: STARWARD_RADIUS_PANEL })

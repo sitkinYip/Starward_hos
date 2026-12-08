@@ -1,4 +1,6 @@
 import { UIUtils } from '@kit.ArkUI';
+import { SecondaryAction } from './SecondaryAction';
+import { starwardPress } from './StarwardLighting';
 import { STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from './StarwardRadii';
 
 @ComponentV2
@@ -59,6 +61,7 @@ export struct StarwardAnswerRecovery {
   @Require @Param maxHeight: number;
   @Param displayFont: string = 'serif';
   @Param motionEnabled: boolean = false;
+  @Param reducedMotion: boolean = true;
   @Event retry: () => void = () => {};
   @Event stay: () => void = () => {};
   @Local private panelWidth: number = 0;
@@ -99,7 +102,7 @@ export struct StarwardAnswerRecovery {
             .width('100%').fontSize(15).lineHeight('28.5fp').fontColor($r('app.color.muted'))
             .textAlign(TextAlign.Center)
           Column({ space: 10 }) {
-            Button({ type: ButtonType.Capsule }) {
+            Button({ type: ButtonType.Capsule, stateEffect: false }) {
               Row({ space: 8 }) {
                 if (this.motionEnabled && this.pending) {
                   StarwardRecoverySpinner()
@@ -114,12 +117,11 @@ export struct StarwardAnswerRecovery {
               .accessibilityText(this.pending ? '正在重新连接…' : '重新连接')
               .backgroundColor(Color.Transparent)
               .border({ width: 1, color: $r('app.color.answer_recovery_button_border'), radius: STARWARD_RADIUS_ROUND })
-              .enabled(!this.pending)
+              .enabled(!this.pending).clickEffect(starwardPress(this.reducedMotion, !this.pending))
               .onClick(() => this.retry())
-            Button('留在当前页面', { type: ButtonType.Capsule })
-              .id('gameplay-answer-retry-stay').width('100%').constraintSize({ minHeight: 46 })
-              .fontSize(16).fontWeight(600).fontColor($r('app.color.strong'))
-              .backgroundColor(Color.Transparent).enabled(!this.pending).onClick(() => this.stay())
+            SecondaryAction({ label: '留在当前页面', nodeId: 'gameplay-answer-retry-stay', fullWidth: true,
+              minHeight: 46, fontSize: 16, weight: 600, textColor: $r('app.color.strong'),
+              actionEnabled: !this.pending, reducedMotion: this.reducedMotion, action: () => this.stay() })
           }.width('100%').margin({ top: 28 })
         }.id('gameplay-answer-retry-dialog').width('100%').padding(24)
           .backgroundColor($r('app.color.raised'))

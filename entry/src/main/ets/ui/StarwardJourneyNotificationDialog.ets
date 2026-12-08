@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { curves, uiMaterial, UIUtils, window } from '@kit.ArkUI';
+import { starwardShadow } from './StarwardLighting';
 import { GameNotification } from '../business/GameNotification';
 import { ClueSpan } from '../business/GameplayClues';
 import { journeyNotificationBlocks, JourneyNotificationBlock, journeyNotificationHasLink,
@@ -8,6 +9,7 @@ import { isLegacyInternalLink } from '../business/LegacyRichContent';
 import { externalClueLinkHref, openExternalClueLink } from '../platform/ExternalClueLink';
 import { QuestionImageCache } from '../platform/QuestionImageCache';
 import { QuestionImageResult } from '../platform/QuestionImageLoader';
+import { PrimaryAction } from './PrimaryAction';
 import { StarwardFeedback } from './StarwardFeedback';
 import { StarwardGlassDialog } from './StarwardGlassDialog';
 import { StarwardImageViewerCover } from './StarwardImageViewer';
@@ -201,16 +203,14 @@ struct JourneyNotificationPanel {
           Text(`还有 ${this.queuedCount - 1} 条讯息`).fontSize(12).fontColor($r('app.color.muted'))
             .fontFeature("'tnum' 1")
         }
-        Button(this.pending ? '正在收下…' : this.acknowledgeLabel || this.note.buttonText || '✨ 知晓了',
-          { type: ButtonType.Capsule }).id('journey-notification-acknowledge')
-          .constraintSize({ minHeight: 46, maxWidth: Math.max(0, this.widthVp - 2 * this.horizontalInset(20) - 2) })
-          .padding({ left: 22, right: 22, top: 8, bottom: 8 }).fontSize(16).fontWeight(600)
-          .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-          .enabled(this.active && !this.pending).accessibilityDescription(this.error.length > 0 ? '重试收下' : '')
-          .onClick(() => this.acknowledge(this.note.id))
+        PrimaryAction({ label: this.pending ? '正在收下…' : this.acknowledgeLabel || this.note.buttonText || '✨ 知晓了',
+          nodeId: 'journey-notification-acknowledge', fullWidth: false, minHeight: 46, horizontalInset: 22,
+          maxWidth: Math.max(0, this.widthVp - 2 * this.horizontalInset(20) - 2), reducedMotion: this.reducedMotion,
+          actionEnabled: this.active && !this.pending, description: this.error.length > 0 ? '重试收下' : '',
+          action: () => this.acknowledge(this.note.id) })
       }.width('100%')
     }.id('journey-notification-footer').width('100%').flexShrink(0)
-      .padding({ left: this.horizontalInset(20), right: this.horizontalInset(20), top: 16, bottom: 16 })
+      .padding({ left: this.horizontalInset(20), right: this.horizontalInset(20), top: 16, bottom: 26 })
       .backgroundColor($r('app.color.glass_floating'))
       .border({ width: { top: 1 }, color: $r('app.color.border') })
   }
@@ -232,7 +232,8 @@ struct JourneyNotificationPanel {
       .backgroundColor(this.material ? Color.Transparent : $r('app.color.raised'))
       .systemMaterial(this.material)
       .border({ width: 1, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.border') }).clip(true)
-      .shadow({ radius: 44, color: $r('app.color.journey_notice_shadow'), offsetY: 22 })
+      .shadow(starwardShadow(this.getUIContext(),
+        { radiusVp: 44, color: $r('app.color.journey_notice_shadow'), offsetYVp: 22 }))
       .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
       .onAppear(() => {
         try { UIUtils.applySync(() => { this.revealed = true; }); } catch { this.revealed = true; }

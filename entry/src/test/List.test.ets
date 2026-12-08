@@ -34,6 +34,7 @@ import questionImageLoaderTests from './QuestionImageLoader.test';
 import questionImageCacheTests from './QuestionImageCache.test';
 import questionSwiperSelectionTests from './QuestionSwiperSelection.test';
 import immersiveSurfacesTests from './ImmersiveSurfaces.test';
+import starwardLightingTests from './StarwardLighting.test';
 import videoFullscreenOrientationTests from './VideoFullscreenOrientation.test';
 import pushRegistrationTests from './PushRegistration.test';
 import pushPermissionFlowTests from './PushPermissionFlow.test';
@@ -80,6 +81,7 @@ export default function testsuite(): void {
   questionImageCacheTests();
   questionSwiperSelectionTests();
   immersiveSurfacesTests();
+  starwardLightingTests();
   videoFullscreenOrientationTests();
   pushRegistrationTests();
   pushPermissionFlowTests();

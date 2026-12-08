@@ -2,12 +2,16 @@ import { QuestionSwiperSelection } from './QuestionSwiperSelection';
 import { STARWARD_PAGE_TRANSITION_MS } from './StarwardMotion';
 
 const ANIMATION_COMPLETION_GRACE_MS: number = 200;
+const SHADOW_TOP_SPACE: number = 8;
+const SHADOW_BOTTOM_SPACE: number = 22;
 
 /** Native horizontal paging. The owner supplies readable pages and owns selection. */
 @ComponentV2
 export struct StarwardQuestionSwiper {
   @Require @Param pages: string[];
   @Require @Param currentId: string;
+  @Require @Param leftGutter: number;
+  @Require @Param rightGutter: number;
   @Param swipeEnabled: boolean = false;
   @Param reducedMotion: boolean = true;
   @BuilderParam content: (id: string) => void;
@@ -114,10 +118,14 @@ export struct StarwardQuestionSwiper {
         Column() {
           this.content(id)
         }.width('100%')
+          .padding({ left: this.leftGutter, right: this.rightGutter, top: SHADOW_TOP_SPACE,
+            bottom: SHADOW_BOTTOM_SPACE })
           .hitTestBehavior(id === this.currentId ? HitTestMode.Default : HitTestMode.BLOCK_DESCENDANTS)
           .accessibilityLevel(id === this.currentId ? 'auto' : 'no-hide-descendants')
       }, (id: string) => id)
     }.id('gameplay-question-swiper').width('100%').align(Alignment.Top)
+      // 扩展投影视口，保持卡面在阅读流中的原有位置。
+      .margin({ top: -SHADOW_TOP_SPACE, bottom: -SHADOW_BOTTOM_SPACE })
       .displayCount(1).opacity(this.presented ? 1 : 0)
       .accessibilityLevel(this.presented ? 'auto' : 'no-hide-descendants')
       .loop(false).autoPlay(false).indicator(false).effectMode(EdgeEffect.None)

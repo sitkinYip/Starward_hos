@@ -1,6 +1,7 @@
 import { Binding, CommonModifier, curves, uiMaterial, UIUtils, window } from '@kit.ArkUI';
 import { DividerMode, HdsTabs } from '@kit.UIDesignKit';
 import { watchLeftHoldingHand } from '../platform/HoldingHand';
+import { starwardShadow, StarwardTopEdgeHighlight } from './StarwardLighting';
 import { StarwardMaterial } from './StarwardMaterial';
 
 const COMPOSER_HEIGHT: number = 50;
@@ -9,6 +10,7 @@ export const STARWARD_ANSWER_BAR_HEIGHT: number = COMPOSER_HEIGHT + STARWARD_ANS
 const COMPOSER_MAX_WIDTH: number = 680;
 const ACTION_GAP: number = 10;
 const ACTION_BLUR_RADIUS: number = 12;
+const ACTION_GLOW_RADIUS: number = 20;
 const HAND_CHANGE_CURVE: ICurve = curves.interpolatingSpring(0, 1, 200, 17);
 
 export interface StarwardAnswerDockLayout {
@@ -57,7 +59,7 @@ export struct StarwardAnswerDock {
   }));
 
   aboutToAppear(): void {
-    this.bar.id('gameplay-native-answer-bar').accessibilityLevel('no');
+    this.bar.id('gameplay-native-answer-bar').accessibilityLevel('no').clip(false);
     this.updateVisibility();
     this.updateMaterial();
     this.updateGripWatch();
@@ -155,23 +157,33 @@ export struct StarwardAnswerDock {
   }
 
   @Builder
+  private actionHighlight() {
+    if (this.actionEnabled) {
+      StarwardTopEdgeHighlight({ radius: COMPOSER_HEIGHT / 2, color: $r('app.color.btn_highlight') })
+    }
+  }
+
+  @Builder
   private actionCapsule() {
-    Row() {
-      this.action(this.layout)
-    }.id('gameplay-answer-action-capsule').width(this.fullWidthAction ? '100%' : LayoutPolicy.wrapContent)
-      .height(COMPOSER_HEIGHT).borderRadius(COMPOSER_HEIGHT / 2).clip(this.idleMaterial() !== undefined)
-      .backgroundColor(this.actionBackground())
-      .backgroundEffect(this.idleMaterial() !== undefined && !this.actionEnabled ? {
-        radius: ACTION_BLUR_RADIUS, color: $r('app.color.answer_action_disabled'),
-        policy: BlurStyleActivePolicy.FOLLOWS_WINDOW_ACTIVE_STATE, inactiveColor: $r('app.color.answer_action_disabled')
-      } : undefined)
-      .systemMaterial(this.actionEnabled ? this.idleMaterial() : undefined)
-      .linearGradient(this.actionEnabled ? { angle: 150,
-        colors: [[$r('app.color.answer_action_glass_start'), 0], [$r('app.color.answer_action_glass_end'), 1]] } :
-        undefined)
-      .shadow(this.actionEnabled && this.idleMaterial() === undefined ? {
-        radius: 12, offsetY: 4, color: $r('app.color.glow_accent_strong')
-      } : undefined)
+    Stack() {
+      Row() {
+        this.action(this.layout)
+      }.id('gameplay-answer-action-capsule').width(this.fullWidthAction ? '100%' : LayoutPolicy.wrapContent)
+        .height(COMPOSER_HEIGHT).borderRadius(COMPOSER_HEIGHT / 2).clip(this.idleMaterial() !== undefined)
+        .backgroundColor(this.actionBackground())
+        .backgroundEffect(this.idleMaterial() !== undefined && !this.actionEnabled ? {
+          radius: ACTION_BLUR_RADIUS, color: $r('app.color.answer_action_disabled'),
+          policy: BlurStyleActivePolicy.FOLLOWS_WINDOW_ACTIVE_STATE, inactiveColor: $r('app.color.answer_action_disabled')
+        } : undefined)
+        .systemMaterial(this.actionEnabled ? this.idleMaterial() : undefined)
+        .linearGradient(this.actionEnabled ? { direction: GradientDirection.Bottom,
+          colors: [[$r('app.color.answer_action_glass_start'), 0], [$r('app.color.answer_action_glass_end'), 1]] } :
+          undefined)
+        .overlay(this.actionHighlight(), { align: Alignment.Top })
+    }.width(this.fullWidthAction ? '100%' : LayoutPolicy.wrapContent).height(COMPOSER_HEIGHT)
+      .borderRadius(COMPOSER_HEIGHT / 2)
+      .shadow(this.actionEnabled ? starwardShadow(this.getUIContext(),
+        { radiusVp: ACTION_GLOW_RADIUS, offsetYVp: 4, color: $r('app.color.glow_accent'), fill: true }) : undefined)
       .onAreaChange((_previous: Area, area: Area) => {
         const width: number = Number(area.width);
         if (!this.fullWidthAction && width > 0 && Number.isFinite(width) && width !== this.actionWidth) {
@@ -212,7 +224,8 @@ export struct StarwardAnswerDock {
         .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
         .vertical(false).scrollable(false).barOverlap(true).animationDuration(0)
         .divider({ mode: DividerMode.NONE })
-        .barHeight(STARWARD_ANSWER_BAR_HEIGHT + this.bottomMargin * 2).barWidth(this.groupWidth())
+        .barHeight(STARWARD_ANSWER_BAR_HEIGHT + this.bottomMargin * 2)
+        .barWidth(this.groupWidth() + 2 * Math.min(ACTION_GLOW_RADIUS, this.leftMargin, this.rightMargin))
         .barBackgroundColor(Color.Transparent).barBackgroundBlurStyle(BlurStyle.NONE)
     } else {
       Stack() {

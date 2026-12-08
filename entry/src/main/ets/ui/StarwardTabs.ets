@@ -1,9 +1,11 @@
-import { CapsuleSegmentButtonV2, ColorMetrics, CommonModifier, curves, FrameCallback, FrameNode, LengthMetrics,
-  SegmentButtonV2Items, UIUtils } from '@kit.ArkUI';
+import { CommonModifier, curves, FrameCallback, FrameNode, SegmentButtonV2Item, SegmentButtonV2Items,
+  UIUtils } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { HdsTabs, HdsTabsController, hdsMaterial } from '@kit.UIDesignKit';
+import { HdsTabs, HdsTabsController, hdsEffect, hdsMaterial } from '@kit.UIDesignKit';
+import { starwardAccentGradient, starwardPress, starwardShadow, StarwardTopEdgeHighlight } from './StarwardLighting';
 import { StarwardMaterial } from './StarwardMaterial';
 import { STARWARD_PAGE_TRANSITION_MS } from './StarwardMotion';
+import { STARWARD_RADIUS_ROUND } from './StarwardRadii';
 
 const PANE_TRANSITION_CURVE: ICurve = curves.cubicBezierCurve(0.2, 0, 0, 1);
 
@@ -232,35 +234,135 @@ export struct StarwardBottomTabs {
   }
 }
 
-/** The page owns category state; ArkUI supplies the capsule, selection and input feedback. */
+const SEGMENT_HEIGHT: number = 44;
+const SEGMENT_INSET: number = 5;
+// Motion Prompt #060 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#060
+const SEGMENT_CURVE: ICurve = curves.cubicBezierCurve(0.65, 0, 0.35, 1);
+
+// 页面持有选择状态，滑块只跟随确认后的选中值。
 @ComponentV2
 export struct StarwardCapsuleSegment {
   @Require @Param items: SegmentButtonV2Items;
   @Param selectedIndex: number = 0;
   @Param reducedMotion: boolean = true;
   @Param nodeId: string = '';
+  @Param itemNodeIds: string[] = [];
+  @Param accessibilityLabel: string = '';
   @Event selectionChanged: (index: number) => void = () => {};
+  @Local private trackWidth: number = 0;
+  @Local private visualIndex: number = -1;
+  @Local private trackLight: VisualEffect | undefined = undefined;
+
+  aboutToAppear(): void { this.visualIndex = this.selectedIndex; }
+
+  @Monitor('selectedIndex', 'reducedMotion')
+  private syncSelection(): void {
+    if (this.reducedMotion) { this.trackLight = undefined; }
+    this.getUIContext().animateTo({ duration: this.reducedMotion ? 0 : 250, curve: SEGMENT_CURVE },
+      () => UIUtils.applySync(() => { this.visualIndex = this.selectedIndex; }));
+  }
+
+  private segmentWidth(): number {
+    return this.items.length > 0 ? this.trackWidth / this.items.length : 0;
+  }
+
+  private trackTouch(event: TouchEvent): void {
+    if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+      this.trackLight = undefined;
+    } else if (event.type === TouchType.Down && !this.reducedMotion) {
+      try {
+        if (!canIUse('SystemCapability.UIDesign.HDSComponent.Core') ||
+          !StarwardMaterial.backgroundBlurAllowed()) { return; }
+        this.trackLight = new hdsEffect.HdsEffectBuilder().pointLight({
+          illuminatedType: hdsEffect.PointLightIlluminatedType.DEFAULT_FEATHERING_BORDER,
+          options: { color: $r('app.color.accent'), intensity: 0.65, height: 36, bloom: 0.1 }
+        }).buildEffect();
+      } catch {
+        this.trackLight = undefined;
+      }
+    }
+  }
+
+  private labelColor(index: number): ResourceColor {
+    return index === this.visualIndex ? $r('app.color.on_accent') : $r('app.color.muted');
+  }
+
+  private spokenText(value: ResourceStr): string {
+    if (typeof value === 'string') { return value; }
+    try {
+      return this.getUIContext().getHostContext()?.resourceManager.getStringSync(value) ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  @Builder
+  private thumbEdge() {
+    StarwardTopEdgeHighlight({ radius: SEGMENT_HEIGHT / 2, color: $r('app.color.btn_highlight') })
+  }
+
+  @Builder
+  private thumb() {
+    if (this.visualIndex >= 0 && this.visualIndex < this.items.length && this.trackWidth > 0) {
+      Row().width(this.segmentWidth()).height(SEGMENT_HEIGHT).borderRadius(STARWARD_RADIUS_ROUND)
+        .linearGradient(starwardAccentGradient())
+        .overlay(this.thumbEdge(), { align: Alignment.Top })
+        .shadow(starwardShadow(this.getUIContext(),
+          { radiusVp: 16, offsetYVp: 4, color: $r('app.color.glow_accent'), fill: true }))
+        .position({ x: SEGMENT_INSET, y: SEGMENT_INSET }).translate({ x: this.segmentWidth() * this.visualIndex })
+        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+    }
+  }
+
+  @Builder
+  private segmentOption(item: SegmentButtonV2Item, index: number) {
+    Button({ type: ButtonType.Capsule, stateEffect: false }) {
+      Row({ space: 4 }) {
+        if (item.symbol !== undefined) {
+          SymbolGlyph(item.symbol).fontSize(16).fontColor([this.labelColor(index)])
+            .attributeModifier(item.symbolModifier).accessibilityLevel('no')
+        } else if (item.icon !== undefined) {
+          Image(item.icon).width(16).height(16).objectFit(ImageFit.Contain).fillColor(this.labelColor(index))
+            .attributeModifier(item.iconModifier).accessibilityLevel('no')
+        }
+        if (item.text !== undefined) {
+          Text(item.text).fontSize(item.icon !== undefined || item.symbol !== undefined ? 13 : 14)
+            .fontWeight(FontWeight.Medium)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).fontColor(this.labelColor(index))
+            .attributeModifier(item.textModifier)
+        }
+      }.justifyContent(FlexAlign.Center)
+    }.id(this.itemNodeIds[index] ?? '').layoutWeight(1).height(SEGMENT_HEIGHT).padding({ left: 4, right: 4 })
+      .backgroundColor(Color.Transparent).enabled(item.enabled)
+      .clickEffect(starwardPress(this.reducedMotion, item.enabled))
+      .accessibilityText(this.spokenText(item.accessibilityText ?? item.text ?? ''))
+      .accessibilityDescription(this.spokenText(item.accessibilityDescription ?? ''))
+      .accessibilityLevel(item.accessibilityLevel ?? 'auto').accessibilitySelected(index === this.selectedIndex)
+      .onClick(() => this.selectionChanged(index))
+  }
 
   build() {
-    Column() {
-      CapsuleSegmentButtonV2({
-        items: this.items,
-        selectedIndex: this.selectedIndex,
-        $selectedIndex: (index: number) => this.selectionChanged(index),
-        buttonPadding: LengthMetrics.vp(4),
-        buttonBorderRadius: LengthMetrics.vp(999),
-        buttonBackgroundColor: ColorMetrics.resourceColor($r('app.color.inset')),
-        itemSpace: LengthMetrics.vp(0),
-        itemMinHeight: LengthMetrics.vp(44),
-        itemBorderRadius: LengthMetrics.vp(999),
-        itemFontColor: ColorMetrics.resourceColor($r('app.color.muted')),
-        itemSelectedFontColor: ColorMetrics.resourceColor($r('app.color.on_accent')),
-        itemSelectedBackgroundColor: ColorMetrics.resourceColor($r('app.color.accent')),
-        itemFontWeight: FontWeight.Medium,
-        itemSelectedFontWeight: FontWeight.Medium,
-        enableStateAnimation: !this.reducedMotion
-      }).width('100%')
-    }.id(this.nodeId).width('100%').border({ width: 1, radius: 999, color: $r('app.color.border') })
+    Stack({ alignContent: Alignment.TopStart }) {
+      Row().width('100%').height('100%').backgroundColor($r('app.color.inset'))
+        .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_ROUND })
+        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+      if (this.trackLight !== undefined) {
+        // 普通描边会盖住 HDS 的亮边，受光层独立绘制。
+        Row().width('100%').height('100%').borderRadius(STARWARD_RADIUS_ROUND).visualEffect(this.trackLight)
+          .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+      }
+      this.thumb()
+      Row() {
+        ForEach(this.items, (item: SegmentButtonV2Item, index: number) => {
+          this.segmentOption(item, index)
+        }, (_item: SegmentButtonV2Item, index: number) => index.toString())
+      }.width('100%').padding(SEGMENT_INSET)
+        .onAreaChange((_previous: Area, current: Area) => {
+          const width: number = Number(current.width);
+          if (Number.isFinite(width) && width > SEGMENT_INSET * 2) { this.trackWidth = width - SEGMENT_INSET * 2; }
+        })
+    }.id(this.nodeId).width('100%').height(SEGMENT_HEIGHT + 2 * SEGMENT_INSET)
+      .accessibilityText(this.accessibilityLabel).onTouch((event: TouchEvent) => this.trackTouch(event))
   }
 }
 
@@ -328,9 +430,11 @@ export struct StarwardJourneyTabs {
 
   build() {
     Column() {
-      StarwardCapsuleSegment({ items: this.segments, selectedIndex: this.selectedCategory,
-        reducedMotion: this.reducedMotion, nodeId: 'journey-segment',
-        selectionChanged: (index: number) => this.select(index) }).margin({ bottom: 18 })
+      Column() {
+        StarwardCapsuleSegment({ items: this.segments, selectedIndex: this.selectedCategory,
+          reducedMotion: this.reducedMotion, nodeId: 'journey-segment',
+          selectionChanged: (index: number) => this.select(index) })
+      }.width('100%').padding({ left: 18, right: 18 }).margin({ bottom: 2 })
       StarwardPaneTabs({ selectedIndex: this.selectedCategory, reducedMotion: this.reducedMotion,
         nodeId: 'journey-panes', selectionChanged: (index: number) => this.select(index),
         first: () => { this.currentJourneys() }, second: () => { this.pastJourneys() } }).layoutWeight(1)

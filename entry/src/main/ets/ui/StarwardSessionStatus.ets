@@ -1,5 +1,6 @@
 import { StarwardLoadingStage } from './StarwardLoadingStage';
-import { STARWARD_RADIUS_ROUND } from './StarwardRadii';
+import { PrimaryAction } from './PrimaryAction';
+import { SecondaryAction } from './SecondaryAction';
 
 @ComponentV2
 export struct StarwardSessionStatus {
@@ -10,6 +11,7 @@ export struct StarwardSessionStatus {
   @Param safeTop: number = 0;
   @Param safeBottom: number = 0;
   @Param motionEnabled: boolean = false;
+  @Param reducedMotion: boolean = true;
   @Param hasInvite: boolean = false;
   @Event cancelInvite: () => void = () => {};
   @Event retry: () => void = () => {};
@@ -18,21 +20,15 @@ export struct StarwardSessionStatus {
   @Builder
   private recoveryActions() {
     Column({ space: 8 }) {
-      Button('重新尝试', { type: ButtonType.Normal })
-        .id(this.restoring ? 'session-restore-retry' : 'session-signout-retry')
-        .width('100%').constraintSize({ minHeight: 48 }).borderRadius(STARWARD_RADIUS_ROUND)
-        .fontSize(14).fontWeight(600).fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-        .onClick(() => this.retry())
+      PrimaryAction({ label: '重新尝试', nodeId: this.restoring ? 'session-restore-retry' : 'session-signout-retry',
+        minHeight: 48, fontSize: 14, reducedMotion: this.reducedMotion, action: () => this.retry() })
       if (this.restoring) {
-        Button('重新登录', { type: ButtonType.Normal }).id('session-use-login')
-          .width('100%').constraintSize({ minHeight: 44 }).borderRadius(STARWARD_RADIUS_ROUND)
-          .fontSize(14).fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
-          .onClick(() => this.useLogin())
+        SecondaryAction({ label: '重新登录', nodeId: 'session-use-login', fullWidth: true,
+          reducedMotion: this.reducedMotion, action: () => this.useLogin() })
       }
       if (this.hasInvite) {
-        Button('取消邀请', { type: ButtonType.Normal }).id('session-invite-cancel')
-          .width('100%').constraintSize({ minHeight: 44 }).fontSize(14).fontColor($r('app.color.muted'))
-          .backgroundColor(Color.Transparent).onClick(() => this.cancelInvite())
+        SecondaryAction({ label: '取消邀请', nodeId: 'session-invite-cancel', fullWidth: true,
+          textColor: $r('app.color.muted'), reducedMotion: this.reducedMotion, action: () => this.cancelInvite() })
       }
     }.width('100%').constraintSize({ maxWidth: 280 }).margin({ top: 4 })
   }

@@ -1,4 +1,5 @@
 import { curves, PathShape, UIUtils } from '@kit.ArkUI';
+import { starwardShadow } from './StarwardLighting';
 
 const ART_SIZE: number = 280;
 const CREST_GOLD: string = 'M 140 58 Q 146 130 222 140 Q 146 150 140 222 Q 134 150 58 140 Q 134 130 140 58 Z';
@@ -70,7 +71,8 @@ struct RankShockwave {
   build() {
     Circle().width(this.stageSize).height(this.stageSize).fill(Color.Transparent).strokeWidth(2)
       .stroke(this.gold ? $r('app.color.reward') : $r('app.color.accent_strong'))
-      .shadow({ radius: 20, color: this.gold ? $r('app.color.reward_glow') : $r('app.color.glow_accent_soft') })
+      .shadow(starwardShadow(this.getUIContext(),
+        { radiusVp: 20, color: this.gold ? $r('app.color.reward_glow') : $r('app.color.glow_accent_soft') }))
       .opacity(this.strength).scale({ x: this.expansion, y: this.expansion }).onAppear(() => this.play())
   }
 }
@@ -309,7 +311,7 @@ struct RankLevelBadge {
       .backgroundColor($r('app.color.raised')).border({ width: 1.5, color: $r('app.color.reward_border'), radius: 999 })
       .radialGradient({ center: ['50%', '24%'], radius: '62%',
         colors: [[$r('app.color.reward_soft'), 0], [$r('app.color.glow_accent_faint'), 0.58], [Color.Transparent, 1]] })
-      .shadow({ radius: 24, color: $r('app.color.reward_glow') })
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: 24, color: $r('app.color.reward_glow') }))
       .scale({ x: this.badgeScale, y: this.badgeScale }).onAppear(() => this.play())
   }
 }

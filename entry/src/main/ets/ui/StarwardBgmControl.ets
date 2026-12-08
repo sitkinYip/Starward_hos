@@ -1,4 +1,5 @@
 import { curves, UIUtils } from '@kit.ArkUI';
+import { starwardShadow } from './StarwardLighting';
 import { QUEST_BGM_SIZE, questBgmCoordinate, questBgmRatio, questBgmTravel } from '../business/QuestBgmDock';
 
 const DRAG_THRESHOLD: number = 5;
@@ -168,9 +169,9 @@ export struct StarwardBgmControl {
       .backgroundColor(this.state === 'playing' ? $r('app.color.accent') : $r('app.color.surface_hover'))
       .border({ width: 1, color: this.state === 'playing' ?
         $r('app.color.bgm_badge_active_border') : $r('app.color.answer_recovery_button_border') })
-      .shadow({ radius: this.getUIContext().vp2px(this.state === 'playing' ? 12 : 8),
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: this.state === 'playing' ? 12 : 8,
         color: this.state === 'playing' ? $r('app.color.bgm_badge_glow') : $r('app.color.choice_shadow'),
-        offsetY: this.getUIContext().vp2px(2) })
+        offsetYVp: 2 }))
   }
 
   build() {
@@ -193,9 +194,9 @@ export struct StarwardBgmControl {
       .backgroundColor($r('app.color.bgm_control_surface'))
       .border({ width: 1, radius: 28, color: this.state === 'playing' ?
         $r('app.color.accent') : $r('app.color.accent_border') })
-      .shadow({ radius: this.getUIContext().vp2px(this.state === 'playing' ? 46 : 42),
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: this.state === 'playing' ? 46 : 42,
         color: this.state === 'playing' ? $r('app.color.bgm_control_glow') : $r('app.color.bgm_control_shadow'),
-        offsetY: this.getUIContext().vp2px(this.state === 'playing' ? 8 : 12) })
+        offsetYVp: this.state === 'playing' ? 8 : 12 }))
       .animation({ duration: this.reducedMotion ? 0 : 320, curve: curves.cubicBezierCurve(0.32, 0.72, 0, 1) })
       .position({ x: questBgmCoordinate(this.x, this.viewportWidth, this.leftInset, this.rightInset),
         y: questBgmCoordinate(this.y, this.viewportHeight, this.topInset, this.bottomInset) })

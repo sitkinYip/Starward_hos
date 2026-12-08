@@ -1,4 +1,5 @@
 import { curves, UIUtils } from '@kit.ArkUI';
+import { PrimaryAction } from './PrimaryAction';
 import { StarwardAnswerResultOverlay } from './StarwardAnswerResultOverlay';
 import { STARWARD_PAGE_TRANSITION_MS } from './StarwardMotion';
 
@@ -73,14 +74,9 @@ export struct StarwardIncorrectAnswer {
       }.padding({ top: 12, bottom: 12, left: 28, right: 28 })
         .radialGradient({ center: ['50%', '50%'], radius: '58%',
           colors: [[$r('app.color.burst_glow_card'), 0], [$r('app.color.burst_glow_card_clear'), 1]] })
-      Button('知道了', { type: ButtonType.Capsule, stateEffect: !this.reducedMotion })
-        .id('gameplay-incorrect-answer-close').constraintSize({ minWidth: 132, minHeight: 48 })
-        .padding({ left: 20, right: 20 }).fontSize(16).fontWeight(600)
-        .backgroundColor($r('app.color.accent')).fontColor($r('app.color.on_accent'))
-        .linearGradient({ direction: GradientDirection.Bottom,
-          colors: [[$r('app.color.accent_strong'), 0], [$r('app.color.accent'), 1]] })
-        .shadow({ radius: 16, offsetY: 6, color: $r('app.color.glow_accent_soft') })
-        .defaultFocus(true).onClick(() => this.dismiss())
+      PrimaryAction({ label: '知道了', nodeId: 'gameplay-incorrect-answer-close', fullWidth: false,
+        minHeight: 48, minWidth: 132, horizontalInset: 20, reducedMotion: this.reducedMotion,
+        initialFocus: true, action: () => this.dismiss() })
       Progress({ value: this.remainingMs, total: INCORRECT_ANSWER_DISMISS_MS, type: ProgressType.Linear })
         .id('gameplay-incorrect-answer-countdown').width(132).height(3)
         .style({ strokeWidth: 3, enableSmoothEffect: !this.reducedMotion })

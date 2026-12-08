@@ -1,4 +1,7 @@
 import { LengthMetrics } from '@kit.ArkUI';
+import { PrimaryAction } from './PrimaryAction';
+import { SecondaryAction } from './SecondaryAction';
+import { starwardShadow } from './StarwardLighting';
 import { starwardPageReveal } from './StarwardMotion';
 import { STARWARD_RADIUS_PANEL } from './StarwardRadii';
 
@@ -20,19 +23,17 @@ export struct StarwardFinalDestination {
       }.width('100%').alignItems(HorizontalAlign.Start)
       Flex({ justifyContent: FlexAlign.End, alignItems: ItemAlign.Center, wrap: FlexWrap.Wrap,
         space: { main: LengthMetrics.vp(10), cross: LengthMetrics.vp(4) } }) {
-        Button('稍后前往', { type: ButtonType.Capsule }).id('gameplay-final-destination-later')
-          .constraintSize({ minHeight: 46 }).padding({ left: 20, right: 20, top: 7, bottom: 7 })
-          .fontSize(16).fontColor($r('app.color.muted')).backgroundColor(Color.Transparent)
-          .onClick(() => this.later())
-        Button('继续旅程', { type: ButtonType.Capsule }).id('gameplay-final-destination-continue')
-          .constraintSize({ minHeight: 46 }).padding({ left: 20, right: 20, top: 7, bottom: 7 })
-          .fontSize(16).fontWeight(600).fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-          .enabled(!this.launching).onClick(() => this.proceed())
+        SecondaryAction({ label: '稍后前往', nodeId: 'gameplay-final-destination-later', minHeight: 46,
+          horizontalInset: 20, fontSize: 16, textColor: $r('app.color.muted'), reducedMotion: this.reducedMotion,
+          action: () => this.later() })
+        PrimaryAction({ label: '继续旅程', nodeId: 'gameplay-final-destination-continue', minHeight: 46,
+          fullWidth: false, horizontalInset: 20, reducedMotion: this.reducedMotion, actionEnabled: !this.launching,
+          action: () => this.proceed() })
       }.width('100%')
-    }.id('gameplay-final-destination').width(this.panelWidth).padding({ top: 18, bottom: 18, left: 20, right: 20 })
+    }.id('gameplay-final-destination').width(this.panelWidth).padding({ top: 18, bottom: 26, left: 20, right: 20 })
       .alignItems(HorizontalAlign.Start).backgroundColor($r('app.color.raised'))
       .border({ width: 1, color: $r('app.color.accent_border'), radius: STARWARD_RADIUS_PANEL })
-      .shadow({ radius: 36, offsetY: 12, color: $r('app.color.choice_shadow') })
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: 36, offsetYVp: 12, color: $r('app.color.choice_shadow') }))
       .transition(starwardPageReveal(this.reducedMotion, 8))
   }
 }

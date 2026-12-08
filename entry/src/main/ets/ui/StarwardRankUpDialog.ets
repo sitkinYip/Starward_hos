@@ -1,4 +1,6 @@
 import { curves, UIUtils } from '@kit.ArkUI';
+import { PrimaryAction } from './PrimaryAction';
+import { starwardShadow, starwardTextShadow } from './StarwardLighting';
 import { StarwardRankCrest } from './StarwardRankCrest';
 
 const PANEL_RADIUS: number = 24;
@@ -70,7 +72,7 @@ struct RankUpCopy {
       Text(this.rankName).id('gameplay-rank-up-title').width('100%')
         .fontSize(this.headingSize).lineHeight(this.headingSize * 1.2).fontWeight(FontWeight.Bold)
         .fontColor($r('app.color.strong')).letterSpacing(-0.02 * this.headingSize)
-        .textShadow({ radius: 16, color: $r('app.color.reward_glow') })
+        .textShadow(starwardTextShadow(this.getUIContext(), { radiusVp: 16, color: $r('app.color.reward_glow') }))
         .textAlign(TextAlign.Center).wordBreak(WordBreak.BREAK_WORD).lineBreakStrategy(LineBreakStrategy.BALANCED)
       Text('Lv.' + this.rankOrder + ' · 新的冒险等级已经生效').id('gameplay-rank-up-detail')
         .width('100%').fontSize(14).lineHeight('22.4fp').fontFeature("'tnum' 1")
@@ -134,15 +136,10 @@ export struct StarwardRankUpDialog {
           badgeSize: this.compact() ? 68 : 78, motionEnabled: this.motionEnabled })
         RankUpCopy({ rankOrder: this.rankOrder, rankName: this.rankName,
           headingSize: Math.max(28, Math.min(38, this.viewportWidth * 0.064)), opening: this.opening && this.motionEnabled })
-        Button('继续冒险', { type: ButtonType.Capsule, stateEffect: this.motionEnabled })
-          .id('gameplay-rank-up-ack').constraintSize({ minHeight: 48,
-            minWidth: Math.max(1, Math.min(204, this.contentWidth() - 2 * this.sideInset() - 2)) })
-          .padding({ left: 20, right: 20, top: 8, bottom: 8 }).margin({ top: 6 })
-          .fontSize(16).fontWeight(FontWeight.Bold).fontColor($r('app.color.on_accent'))
-          .backgroundColor($r('app.color.accent'))
-          .linearGradient({ angle: 180, colors: [[$r('app.color.accent_strong'), 0], [$r('app.color.accent'), 1]] })
-          .shadow({ radius: 18, offsetY: 6, color: $r('app.color.glow_accent') })
-          .defaultFocus(true).onClick(() => this.acknowledge())
+        PrimaryAction({ label: '继续冒险', nodeId: 'gameplay-rank-up-ack', fullWidth: false, minHeight: 48,
+          minWidth: Math.max(1, Math.min(204, this.contentWidth() - 2 * this.sideInset() - 2)), horizontalInset: 20,
+          weight: 700, reducedMotion: !this.motionEnabled, initialFocus: true, action: () => this.acknowledge() })
+          .margin({ top: 6 })
       }.width('100%').alignItems(HorizontalAlign.Center)
         .padding({ top: this.compact() ? 26 : 40, bottom: this.compact() ? 24 : 34,
           left: this.sideInset(), right: this.sideInset() })
@@ -164,7 +161,7 @@ export struct StarwardRankUpDialog {
         .backgroundColor($r('app.color.rank_up_surface'))
         .border({ width: 1, radius: PANEL_RADIUS, color: $r('app.color.reward_border') })
         .borderRadius(PANEL_RADIUS).clip(true)
-        .shadow({ radius: 36, offsetY: 12, color: $r('app.color.reward_glow') })
+        .shadow(starwardShadow(this.getUIContext(), { radiusVp: 36, offsetYVp: 12, color: $r('app.color.reward_glow') }))
         .onAreaChange((_previous: Area, current: Area) => {
           const height: number = Number(current.height);
           if (Number.isFinite(height) && height > 0 && height !== this.panelHeight) { this.panelHeight = height; }

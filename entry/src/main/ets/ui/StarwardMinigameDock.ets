@@ -1,20 +1,24 @@
 import { GameplayMinigameSubmissionMeta } from '../business/GameplayModels';
+import { PrimaryAction } from './PrimaryAction';
+import { SecondaryAction } from './SecondaryAction';
 
 @ComponentV2
 export struct StarwardMinigameAction {
   @Require @Param label: string;
   @Param primary: boolean = false;
   @Param compact: boolean = false;
+  @Param reducedMotion: boolean = true;
   @Event action: () => void = () => {};
 
   build() {
-    Button(this.label, { type: ButtonType.Capsule }).constraintSize({ minHeight: this.compact ? 44 : 48 })
-      .fontSize(this.compact ? 14 : 16).fontWeight(600)
-      .fontColor(this.primary ? $r('app.color.on_accent') : $r('app.color.strong'))
-      .padding({ left: 16, right: 16 })
-      .backgroundColor(this.primary ? $r('app.color.accent') : $r('app.color.glass_floating'))
-      .border({ width: this.primary ? 0 : 1, color: $r('app.color.border_strong') })
-      .accessibilityText(this.label).onClick(() => this.action())
+    if (this.primary) {
+      PrimaryAction({ label: this.label, nodeId: '', fullWidth: false, minHeight: this.compact ? 44 : 48,
+        fontSize: this.compact ? 14 : 16, reducedMotion: this.reducedMotion, action: () => this.action() })
+    } else {
+      SecondaryAction({ label: this.label, tone: 'outlined', minHeight: this.compact ? 44 : 48,
+        fontSize: this.compact ? 14 : 16, weight: 600, textColor: $r('app.color.strong'), horizontalInset: 16,
+        reducedMotion: this.reducedMotion, action: () => this.action() })
+    }
   }
 }
 

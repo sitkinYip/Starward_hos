@@ -1,5 +1,8 @@
 import { StarwardLoadingStage } from './StarwardLoadingStage';
-import { STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from './StarwardRadii';
+import { PrimaryAction } from './PrimaryAction';
+import { SecondaryAction } from './SecondaryAction';
+import { StarwardGlassCard } from './StarwardGlassCard';
+import { STARWARD_RADIUS_ROUND } from './StarwardRadii';
 
 @ComponentV2
 export struct StarwardAssignmentRequest {
@@ -8,6 +11,7 @@ export struct StarwardAssignmentRequest {
   @Param message: string = '';
   @Param displayFont: string = 'serif';
   @Param motionEnabled: boolean = false;
+  @Param reducedMotion: boolean = true;
   @Param fullScreen: boolean = false;
   @Param topInset: number = 0;
   @Param bottomInset: number = 0;
@@ -43,27 +47,21 @@ export struct StarwardAssignmentRequest {
         .fontColor($r('app.color.muted')).textAlign(TextAlign.Center)
       Column({ space: 4 }) {
         if (this.retryable) {
-          Button('重新尝试', { type: ButtonType.Normal }).id('request-retry').width('100%')
-            .constraintSize({ minHeight: 46 }).borderRadius(STARWARD_RADIUS_ROUND)
-            .fontSize(14).fontWeight(FontWeight.Medium)
-            .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-            .onClick(() => this.retry())
+          PrimaryAction({ label: '重新尝试', nodeId: 'request-retry', minHeight: 46, fontSize: 14,
+            weight: 500, reducedMotion: this.reducedMotion, action: () => this.retry() })
         }
-        Button('回到首页', { type: ButtonType.Normal }).id('error-return-home').width('100%')
-          .constraintSize({ minHeight: 44 }).borderRadius(STARWARD_RADIUS_ROUND)
-          .fontSize(14).fontColor($r('app.color.accent_text'))
-          .backgroundColor(Color.Transparent).onClick(() => this.returnHome())
+        SecondaryAction({ label: '回到首页', nodeId: 'error-return-home', fullWidth: true,
+          reducedMotion: this.reducedMotion, action: () => this.returnHome() })
       }.width('100%').constraintSize({ maxWidth: 224 }).margin({ top: 6 })
-    }.width('100%').constraintSize({ maxWidth: 360 })
-      .padding({ left: 20, right: 20, top: 22, bottom: 14 })
-      .backgroundColor($r('app.color.surface'))
-      .border({ width: 1, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.border') })
+    }.width('100%').padding({ left: 19, right: 19, top: 21, bottom: 13 })
   }
 
   build() {
     Column() {
       if (this.message.length > 0) {
-        this.failure()
+        Column() {
+          StarwardGlassCard({ tone: 'danger', clipContent: false }) { this.failure() }
+        }.width('100%').constraintSize({ maxWidth: 360 })
       } else {
         this.loading()
       }

@@ -4,7 +4,8 @@ import { StarwardClueParagraph } from './StarwardClueParagraph';
 import { StarwardQuestionImages } from './StarwardQuestionImages';
 import { StarwardVideoPoster } from './StarwardVideoPoster';
 import { StarwardInlineVideo, StarwardVideoViewerState } from './StarwardVideoViewer';
-import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_ROUND } from './StarwardRadii';
+import { SecondaryAction } from './SecondaryAction';
+import { STARWARD_RADIUS_CONTROL } from './StarwardRadii';
 
 /** Inline text runs and ordered media share the containers already used by the quest. */
 @ComponentV2
@@ -75,13 +76,11 @@ export struct StarwardRichContent {
           }.width('100%').height(this.posterHeights.get(index) ?? 182).position({ x: 0, y: 0 })
         }
       }.width('100%').borderRadius(STARWARD_RADIUS_CONTROL).clip(true)
-      Button('展开视频', { type: ButtonType.Normal }).id(`${this.nodeId}-video-${index}-open`)
-        .constraintSize({ minHeight: 44 }).padding({ left: 14, right: 14 })
-        .fontSize(13).fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
-        .border({ width: 1, color: $r('app.color.border_strong'), radius: STARWARD_RADIUS_ROUND })
-        .enabled(this.active && this.interactive).onClick(() => {
+      SecondaryAction({ label: '展开视频', nodeId: `${this.nodeId}-video-${index}-open`, tone: 'outlined',
+        horizontalInset: 14, fontSize: 13, reducedMotion: this.reducedMotion,
+        actionEnabled: this.active && this.interactive, action: () => {
           if (this.active && this.interactive && this.ownerIsCurrent(this.ownerKey)) { this.openVideo(index); }
-        })
+        } })
     }.width('100%').alignItems(HorizontalAlign.Start).margin({ top: this.mediaMargin, bottom: this.mediaMargin })
   }
 

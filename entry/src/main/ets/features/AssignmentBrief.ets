@@ -3,6 +3,8 @@ import { assignmentKind, assignmentState } from '../business/assignmentState';
 import { AssignmentDetail } from '../business/models';
 import { DetailFact } from '../ui/DetailFact';
 import { ErrorNotice } from '../ui/ErrorMessages';
+import { PrimaryAction } from '../ui/PrimaryAction';
+import { SecondaryAction } from '../ui/SecondaryAction';
 import { starwardPageReveal } from '../ui/StarwardMotion';
 import { GameplaySurface } from './GameplayChrome';
 
@@ -57,30 +59,14 @@ export struct AssignmentBrief {
   @Builder
   private actions() {
     Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(12), cross: LengthMetrics.vp(12) } }) {
-      Button({ type: ButtonType.Capsule }) {
-        Row({ space: 12 }) {
-          Text(this.starting ? '正在进入…' : this.retryEntry ? '重试入场' : '开始本场冒险')
-            .fontSize(16).fontWeight(600).letterSpacing(0.6).fontColor($r('app.color.on_accent'))
-          Image($r('app.media.icon_arrow_right')).width(18).height(18)
-            .fillColor($r('app.color.on_accent')).accessibilityLevel('no')
-        }
-      }.id('start-assignment').constraintSize({ minHeight: 44 }).padding({ left: 20, right: 20 })
-        .linearGradient({ direction: GradientDirection.Bottom,
-          colors: [[$r('app.color.accent_strong'), 0], [$r('app.color.accent'), 1]] })
-        .shadow({ radius: 14, offsetY: 5, color: $r('app.color.glow_accent_faint') })
-        .enabled(this.entryAvailable && this.kind === 'ready')
-        .opacity(this.kind === 'ready' ? 1 : 0.45)
-        .onClick(() => this.start())
+      PrimaryAction({ label: this.starting ? '正在进入…' : this.retryEntry ? '重试入场' : '开始本场冒险',
+        nodeId: 'start-assignment', minHeight: 44, horizontalInset: 20, letterSpacing: 0.6,
+        fullWidth: false, arrow: true, reducedMotion: this.reducedMotion,
+        actionEnabled: this.entryAvailable && this.kind === 'ready', action: () => this.start() })
       if (this.kind === 'expired') {
-        Button({ type: ButtonType.Capsule }) {
-          Row({ space: 8 }) {
-            Image($r('app.media.icon_house')).width(16).height(16)
-              .fillColor($r('app.color.accent_text')).accessibilityLevel('no')
-            Text('回到首页').fontSize(14).fontWeight(600).fontColor($r('app.color.accent_text'))
-          }
-        }.id('expired-return-home').constraintSize({ minHeight: 44 }).padding({ left: 18, right: 18 })
-          .backgroundColor($r('app.color.accent_faint'))
-          .accessibilityText('回到首页，当前场次已过开放时间').onClick(() => this.returnHome())
+        SecondaryAction({ label: '回到首页', nodeId: 'expired-return-home', tone: 'soft', leadingIcon: $r('app.media.icon_house'),
+          horizontalInset: 18, weight: 600, accessibilityLabel: '回到首页，当前场次已过开放时间',
+          reducedMotion: this.reducedMotion, action: () => this.returnHome() })
       }
     }.width('100%')
   }
@@ -92,10 +78,8 @@ export struct AssignmentBrief {
         .fontColor($r('app.color.strong'))
       Text('如需继续，请联系游戏管理员重新安排。').textAlign(TextAlign.Center)
         .fontSize(14).lineHeight('24.5fp').fontColor($r('app.color.muted'))
-      Button('回到首页', { type: ButtonType.Capsule }).id('briefing-cancelled-home')
-        .constraintSize({ minHeight: 44 }).padding({ left: 18, right: 18 })
-        .fontSize(14).fontWeight(600).fontColor($r('app.color.accent_text'))
-        .backgroundColor($r('app.color.accent_faint')).onClick(() => this.returnHome())
+      SecondaryAction({ label: '回到首页', nodeId: 'briefing-cancelled-home', tone: 'soft', horizontalInset: 18,
+        weight: 600, reducedMotion: this.reducedMotion, action: () => this.returnHome() })
     }.width('100%').constraintSize({ minHeight: 240 }).justifyContent(FlexAlign.Center).padding(24)
   }
 
@@ -115,7 +99,8 @@ export struct AssignmentBrief {
         Text(this.stateHint()).id('detail-state-hint').fontSize(13).lineHeight('23.4fp')
           .fontColor($r('app.color.muted')).margin({ bottom: 12 })
       }
-      ErrorNotice({ message: this.error, retryable: this.retryEntry && !this.starting, retry: () => this.start() })
+      ErrorNotice({ message: this.error, retryable: this.retryEntry && !this.starting, reducedMotion: this.reducedMotion,
+        retry: () => this.start() })
       this.actions()
       Text('解谜进度会自动保存，随时可以回来继续。')
         .fontSize(13).lineHeight('23.4fp').fontColor($r('app.color.muted')).margin({ top: 12, bottom: 13 })

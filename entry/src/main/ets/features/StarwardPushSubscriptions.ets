@@ -1,5 +1,8 @@
 import { PromptAction } from '@kit.ArkUI';
-import { STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/StarwardRadii';
+import { PrimaryAction } from '../ui/PrimaryAction';
+import { SecondaryAction } from '../ui/SecondaryAction';
+import { StarwardGlassCard } from '../ui/StarwardGlassCard';
+import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
 import { PushSubscriptionsViewModel } from './PushSubscriptionsViewModel';
 
 /** One personal journey scope with independent native notification consent. */
@@ -8,11 +11,18 @@ export struct StarwardPushSubscriptions {
   @Require @Param model: PushSubscriptionsViewModel;
   @Param active: boolean = false;
   @Param permission: boolean | null = null;
+  @Param reducedMotion: boolean = true;
   @Event openSystemSettings: () => void = () => {};
   @Local private panelWidth: number = 320;
   private dialogId: number = -1;
   private dialogSerial: number = 0;
   private opening: boolean = false;
+
+  @Computed
+  get canEdit(): boolean {
+    return !this.model.pending && !this.model.busy && !this.model.saving &&
+      !this.model.needsSync && this.model.error.length === 0;
+  }
 
   aboutToAppear(): void { this.model.setActive(this.active); }
 
@@ -56,16 +66,12 @@ export struct StarwardPushSubscriptions {
         '通知服务启用后，提醒你之后分配给你的新场次、剧情来信与关卡动态。无需逐场开启，可随时在设置中取消订阅。')
         .fontSize(14).lineHeight('22fp').fontColor($r('app.color.muted')).textAlign(TextAlign.Center)
       Column({ space: 8 }) {
-        Button('接收通知', { type: ButtonType.Capsule }).id('push-subscription-confirm')
-          .width('100%').constraintSize({ minHeight: 46 }).fontSize(16)
-          .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-          .enabled(!this.model.saving && !this.model.busy && !this.model.pending &&
-            !this.model.needsSync && this.model.error.length === 0)
-          .onClick(() => { void this.model.confirmNotifications(); })
-        Button('暂不接收', { type: ButtonType.Normal }).id('push-subscription-decline')
-          .width('100%').constraintSize({ minHeight: 44 }).fontSize(14)
-          .fontColor($r('app.color.muted')).backgroundColor(Color.Transparent)
-          .onClick(() => this.model.dismissConfirmation())
+        PrimaryAction({ label: '接收通知', nodeId: 'push-subscription-confirm', minHeight: 46, weight: 500,
+          actionEnabled: this.canEdit, reducedMotion: this.reducedMotion,
+          action: () => { void this.model.confirmNotifications(); } })
+        SecondaryAction({ label: '暂不接收', nodeId: 'push-subscription-decline', fullWidth: true,
+          textColor: $r('app.color.muted'), reducedMotion: this.reducedMotion,
+          action: () => this.model.dismissConfirmation() })
       }.width('100%')
     }.width('100%').padding(24).backgroundColor($r('app.color.raised'))
       .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_PANEL })
@@ -121,33 +127,51 @@ export struct StarwardPushSubscriptions {
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       Column({ space: 0 }) {
         if (!this.model.subscription?.subscribed) {
-          Button('订阅', { type: ButtonType.Normal })
-            .id('push-journey-subscribe')
-            .fontSize(13).fontColor($r('app.color.accent_text')).backgroundColor($r('app.color.accent_faint'))
-            .constraintSize({ minHeight: 44, minWidth: 62 }).borderRadius(STARWARD_RADIUS_ROUND)
-            .enabled(!this.model.pending && !this.model.busy && !this.model.saving &&
-              !this.model.needsSync && this.model.error.length === 0)
-            .onClick(() => { void this.model.subscribe(); })
+          SecondaryAction({ label: '订阅', nodeId: 'push-journey-subscribe', tone: 'soft', minWidth: 62,
+            fontSize: 13, actionEnabled: this.canEdit, reducedMotion: this.reducedMotion,
+            action: () => { void this.model.subscribe(); } })
         } else {
           if (!this.model.subscription?.pushEnabled) {
-            Button('接收通知', { type: ButtonType.Normal })
-              .id('push-journey-enable')
-              .fontSize(12).fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
-              .constraintSize({ minHeight: 44 }).padding({ left: 8, right: 8 })
-              .enabled(!this.model.pending && !this.model.busy && !this.model.saving &&
-                !this.model.needsSync && this.model.error.length === 0)
-              .onClick(() => this.model.requestNotifications())
+            SecondaryAction({ label: '接收通知', nodeId: 'push-journey-enable', fontSize: 12, horizontalInset: 8,
+              actionEnabled: this.canEdit, reducedMotion: this.reducedMotion,
+              action: () => this.model.requestNotifications() })
           }
-          Button('取消订阅', { type: ButtonType.Normal })
-            .id('push-journey-unsubscribe')
-            .fontSize(12).fontColor($r('app.color.muted')).backgroundColor(Color.Transparent)
-            .constraintSize({ minHeight: 44 }).padding({ left: 8, right: 8 })
-            .enabled(!this.model.pending && !this.model.busy && !this.model.saving &&
-              !this.model.needsSync && this.model.error.length === 0)
-            .onClick(() => { void this.model.unsubscribe(); })
+          SecondaryAction({ label: '取消订阅', nodeId: 'push-journey-unsubscribe', fontSize: 12, horizontalInset: 8,
+            textColor: $r('app.color.muted'), actionEnabled: this.canEdit, reducedMotion: this.reducedMotion,
+            action: () => { void this.model.unsubscribe(); } })
         }
       }
     }.width('100%').padding(14)
+  }
+
+  @Builder
+  private subscriptionCard() {
+    Column() {
+      if (this.model.loaded) {
+        if (this.model.subscription !== null) { this.row() }
+      } else if (this.model.busy) {
+        Text('正在读取订阅…').fontSize(13).fontColor($r('app.color.muted')).padding(14)
+      }
+      if (this.model.error.length > 0) {
+        Column({ space: 4 }) {
+          Text(this.model.error).id('push-subscriptions-error').fontSize(13).lineHeight('20fp')
+            .fontColor($r('app.color.muted'))
+          SecondaryAction({ label: '重新读取', nodeId: 'push-subscriptions-retry', fontSize: 13,
+            actionEnabled: !this.model.busy, reducedMotion: this.reducedMotion,
+            action: () => { void this.model.refresh(); } })
+        }.width('100%').alignItems(HorizontalAlign.Start).padding(14)
+      }
+      if (this.model.writeError.length > 0 || this.model.saving) {
+        Column({ space: 4 }) {
+          Text(this.model.saving ? '正在保存订阅…' : this.model.writeError).id('push-subscription-write-state')
+            .fontSize(13).lineHeight('20fp').fontColor($r('app.color.muted'))
+          if (!this.model.saving && this.model.pending) {
+            SecondaryAction({ label: '重试确认', nodeId: 'push-subscription-retry', fontSize: 13,
+              reducedMotion: this.reducedMotion, action: () => { void this.model.retry(); } })
+          }
+        }.width('100%').alignItems(HorizontalAlign.Start).padding(14)
+      }
+    }.width('100%')
   }
 
   build() {
@@ -156,40 +180,10 @@ export struct StarwardPushSubscriptions {
         .margin({ left: 2 })
       Text('一次订阅之后分配给你的新场次、剧情来信与关卡动态，可随时取消。')
         .fontSize(13).lineHeight('20fp').fontColor($r('app.color.muted')).margin({ left: 2, right: 2 })
-      Column() {
-        if (this.model.loaded) {
-          if (this.model.subscription !== null) { this.row() }
-        } else if (this.model.busy) {
-          Text('正在读取订阅…').fontSize(13).fontColor($r('app.color.muted')).padding(14)
-        }
-        if (this.model.error.length > 0) {
-          Column({ space: 4 }) {
-            Text(this.model.error).id('push-subscriptions-error').fontSize(13).lineHeight('20fp')
-              .fontColor($r('app.color.muted'))
-            Button('重新读取', { type: ButtonType.Normal }).id('push-subscriptions-retry')
-              .fontSize(13).fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
-              .constraintSize({ minHeight: 44 }).borderRadius(STARWARD_RADIUS_ROUND).enabled(!this.model.busy)
-              .onClick(() => { void this.model.refresh(); })
-          }.width('100%').alignItems(HorizontalAlign.Start).padding(14)
-        }
-        if (this.model.writeError.length > 0 || this.model.saving) {
-          Column({ space: 4 }) {
-            Text(this.model.saving ? '正在保存订阅…' : this.model.writeError).id('push-subscription-write-state')
-              .fontSize(13).lineHeight('20fp').fontColor($r('app.color.muted'))
-            if (!this.model.saving && this.model.pending) {
-              Button('重试确认', { type: ButtonType.Normal }).id('push-subscription-retry')
-                .fontSize(13).fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
-                .constraintSize({ minHeight: 44 }).borderRadius(STARWARD_RADIUS_ROUND)
-                .onClick(() => { void this.model.retry(); })
-            }
-          }.width('100%').alignItems(HorizontalAlign.Start).padding(14)
-        }
-      }.width('100%').backgroundColor($r('app.color.surface'))
-        .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_PANEL })
+      StarwardGlassCard() { this.subscriptionCard() }
       if (this.permission === false && this.model.subscription?.pushEnabled) {
-        Button('系统通知尚未开启，前往设置', { type: ButtonType.Normal }).id('push-subscriptions-system')
-          .fontSize(12).fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
-          .constraintSize({ minHeight: 44 }).onClick(() => this.openSystemSettings())
+        SecondaryAction({ label: '系统通知尚未开启，前往设置', nodeId: 'push-subscriptions-system',
+          fontSize: 12, reducedMotion: this.reducedMotion, action: () => this.openSystemSettings() })
       }
     }.id('push-subscriptions').width('100%').alignItems(HorizontalAlign.Start)
       .onAreaChange((_old: Area, area: Area) => {

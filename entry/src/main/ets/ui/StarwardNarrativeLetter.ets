@@ -1,4 +1,5 @@
 import { curves, LengthMetrics, MeasureUtils, UIUtils } from '@kit.ArkUI';
+import { starwardShadow, starwardTextShadow } from './StarwardLighting';
 import { NarrativeLetter, NarrativeParagraph } from '../business/NarrativeModels';
 import { LetterAudioPlayer, LetterMusicState } from '../platform/LetterAudioPlayer';
 import { QuestionImageCache } from '../platform/QuestionImageCache';
@@ -107,8 +108,8 @@ struct NarrativeLetterCurl {
         colors: [['#61000000', 0], ['#38FFFFFF', 0.18], [Color.Transparent, 0.44],
           ['#52000000', 0.7], ['#6BFFFFFF', 0.88], [Color.Transparent, 1]]
       })
-      .shadow({ radius: 12, color: '#38160F08', offsetX: this.horizontal ? -8 * this.turnSign : 0,
-        offsetY: this.horizontal ? 0 : -8 * this.turnSign })
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: 12, color: '#38160F08',
+        offsetXVp: this.horizontal ? -8 * this.turnSign : 0, offsetYVp: this.horizontal ? 0 : -8 * this.turnSign }))
       .rotate({ x: this.horizontal ? 0 : 1, y: this.horizontal ? 1 : 0, perspective: 900,
         angle: this.angle * this.turnSign * (this.horizontal ? -1 : 1) })
       .scale({ x: this.horizontal ? this.extent : 1, y: this.horizontal ? 1 : this.extent })
@@ -550,7 +551,7 @@ export struct StarwardNarrativeLetter {
     let color: ResourceColor = Color.Transparent;
     if (this.letter.variant === 'magic') { color = title ? '#EF081411' : '#E9D6C8A8'; }
     if (this.classical()) { color = title ? '#E944231E' : '#90D6C8A8'; }
-    return { color: color, radius: title ? 3 : 2.4, offsetY: title ? 1 : 0 };
+    return starwardTextShadow(this.getUIContext(), { color: color, radiusVp: title ? 3 : 2.4, offsetYVp: title ? 1 : 0 });
   }
 
   private controlOutline(panel: boolean = false): string {
@@ -616,7 +617,7 @@ export struct StarwardNarrativeLetter {
     }.id('narrative-letter-open').width(this.envelopeWidth()).height(this.envelopeHeight()).padding(0)
       .borderRadius(0).backgroundColor(this.colors().envelope)
       .border({ width: 1, color: this.classical() ? '#D9AF76' : this.letter.variant === 'magic' ? '#4D8D82' : '#958568' })
-      .shadow({ radius: 54, offsetY: 20, color: '#7A000000' }).clip(true)
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: 54, offsetYVp: 20, color: '#7A000000' })).clip(true)
       .accessibilityText(this.title || '一封未署名的来信').accessibilityDescription(this.letter.hintText)
       .onClick(() => this.open()).transition(this.envelopeTransition())
   }

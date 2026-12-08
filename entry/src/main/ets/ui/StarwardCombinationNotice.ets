@@ -1,4 +1,5 @@
 import { curves, UIUtils } from '@kit.ArkUI';
+import { PrimaryAction } from './PrimaryAction';
 import { StarwardGlassBackdrop } from './StarwardGlassBackdrop';
 
 @ComponentV2
@@ -115,6 +116,7 @@ export struct StarwardCombinationNotice {
   @Param finale: boolean = false;
   @Param displayFont: string = 'serif';
   @Param motionEnabled: boolean = false;
+  @Param reducedMotion: boolean = true;
   @Event acknowledge: () => void = () => {};
   @Local private panelHeight: number = 0;
   @Local private sigilAwake: boolean = false;
@@ -166,11 +168,9 @@ export struct StarwardCombinationNotice {
             `你已完成本次组合中的 ${this.completedCount} 道谜题。`).id(this.nodeId() + '-detail')
             .constraintSize({ maxWidth: 500 }).fontSize(16).lineHeight('28.8fp').textAlign(TextAlign.Center)
             .fontColor($r('app.color.muted')).margin({ bottom: 8 })
-          Button(this.finale ? '揭示最终线索' : this.hasResults ? '查看组合结果' : '知晓了', { type: ButtonType.Capsule })
-            .id(this.nodeId() + '-ack').constraintSize({ minHeight: 46, maxWidth: '100%' })
-            .padding({ left: 20, right: 20, top: 8, bottom: 8 }).fontSize(16).fontWeight(600)
-            .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-            .defaultFocus(true).onClick(() => this.acknowledge())
+          PrimaryAction({ label: this.finale ? '揭示最终线索' : this.hasResults ? '查看组合结果' : '知晓了',
+            nodeId: this.nodeId() + '-ack', minHeight: 46, maxWidth: '100%', fullWidth: false, horizontalInset: 20,
+            reducedMotion: this.reducedMotion, initialFocus: true, action: () => this.acknowledge() })
         }.width('100%').alignItems(HorizontalAlign.Center)
           // The outer and inner frames account for 8 vp of the content inset.
           .padding({ top: this.compact() ? 54 : this.wideInset() + 11,

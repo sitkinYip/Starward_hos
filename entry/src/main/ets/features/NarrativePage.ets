@@ -76,6 +76,7 @@ export struct NarrativePage {
         Scroll() {
           Column() {
             ReadFailureCard({ message: this.model.error, nodeId: 'narrative-error', retryable: this.model.retryable,
+              reducedMotion: this.reducedMotion,
               showReturn: true, returnLabel: this.failureReturnLabel(),
               retry: () => this.model.retry(), returnHome: () => this.returnHome() })
           }.width('100%').constraintSize({ maxWidth: 440 }).padding({ left: 16, right: 16, top: 8 })

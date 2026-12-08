@@ -1,6 +1,7 @@
 import { UIUtils } from '@kit.ArkUI';
 import { GameplayClue } from '../business/GameplayModels';
 import { QuestionImageCache } from '../platform/QuestionImageCache';
+import { PrimaryAction } from './PrimaryAction';
 import { StarwardRichContent } from './StarwardRichContent';
 import { StarwardVideoViewerState } from './StarwardVideoViewer';
 import { clueRevealAnimation, StarwardClueDialogDecoration } from './StarwardClueMotion';
@@ -46,11 +47,9 @@ export struct StarwardCombinationDialog {
 
   @Builder
   ackButton(full: boolean) {
-    Button(this.clue.content.buttonText || '我知道了', { type: ButtonType.Capsule })
-      .id('gameplay-combination-ack').constraintSize({ minHeight: 46, maxWidth: this.panelWidth - this.footerPadding() * 2 })
-      .width(full ? '100%' : undefined).padding({ left: 24, right: 24, top: 8, bottom: 8 })
-      .fontSize(16).fontWeight(600).fontColor($r('app.color.on_accent'))
-      .backgroundColor($r('app.color.accent')).onClick(() => this.acknowledge())
+    PrimaryAction({ label: this.clue.content.buttonText || '我知道了', nodeId: 'gameplay-combination-ack',
+      minHeight: 46, maxWidth: this.panelWidth - this.footerPadding() * 2, fullWidth: full, horizontalInset: 24,
+      reducedMotion: this.reducedMotion, action: () => this.acknowledge() })
   }
 
   @Builder
@@ -101,7 +100,7 @@ export struct StarwardCombinationDialog {
           }.width('100%').alignItems(VerticalAlign.Center)
         }
       }.id('gameplay-combination-footer').width('100%').flexShrink(0)
-        .padding({ left: this.footerPadding(), right: this.footerPadding(), top: 16, bottom: 16 })
+        .padding({ left: this.footerPadding(), right: this.footerPadding(), top: 16, bottom: 26 })
         .backgroundColor($r('app.color.glass_floating'))
         .border({ width: { top: 1 }, color: $r('app.color.border') })
     }.width('100%').height('auto').constraintSize({ maxHeight: this.maxHeight })

@@ -1,7 +1,10 @@
 import { ProgressAttempt, ProgressWatch } from '../business/ProgressWatch';
 import { InlineError, ReadFailureCard } from '../ui/ErrorMessages';
+import { PrimaryAction } from '../ui/PrimaryAction';
+import { SecondaryAction } from '../ui/SecondaryAction';
 import { StarwardErrorToast } from '../ui/StarwardErrorToast';
 import { StarwardRefresh } from '../ui/StarwardRefresh';
+import { StarwardGlassCard } from '../ui/StarwardGlassCard';
 import { StarwardGlassDialog } from '../ui/StarwardGlassDialog';
 import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
 import { ProgressWatchViewModel } from './ProgressWatchViewModel';
@@ -88,15 +91,12 @@ export struct ProgressWatchPage {
       Text(`开启后，手机会收到《${this.confirmation?.title ?? ''}》的` +
         `${this.confirmation?.eventKinds.map((kind: string) => EVENT_LABELS[kind]).join('、') ?? ''}通知。`)
         .fontSize(14).lineHeight('22fp').fontColor($r('app.color.muted')).textAlign(TextAlign.Center)
-      Button('接收通知', { type: ButtonType.Capsule }).id('progress-watch-confirm-push')
-        .width('100%').constraintSize({ minHeight: 44 }).fontSize(15)
-        .backgroundColor($r('app.color.accent')).fontColor($r('app.color.on_accent'))
-        .enabled(!this.model.loading && !this.model.saving)
-        .onClick(() => this.confirmNotifications())
-      Button('暂不接收', { type: ButtonType.Capsule }).id('progress-watch-decline-push')
-        .width('100%').constraintSize({ minHeight: 44 }).fontSize(14)
-        .backgroundColor(Color.Transparent).fontColor($r('app.color.muted'))
-        .onClick(() => { this.confirmation = null; })
+      PrimaryAction({ label: '接收通知', nodeId: 'progress-watch-confirm-push', minHeight: 44, fontSize: 15,
+        weight: 500, reducedMotion: this.reducedMotion, actionEnabled: !this.model.loading && !this.model.saving,
+        action: () => this.confirmNotifications() })
+      SecondaryAction({ label: '暂不接收', nodeId: 'progress-watch-decline-push', fullWidth: true,
+        textColor: $r('app.color.muted'), reducedMotion: this.reducedMotion,
+        action: () => { this.confirmation = null; } })
     }.width('100%').padding(24).backgroundColor($r('app.color.raised'))
       .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_PANEL })
   }
@@ -120,8 +120,7 @@ export struct ProgressWatchPage {
       } else {
         Text('尚未入场').fontSize(14).fontColor($r('app.color.muted'))
       }
-    }.width('100%').alignItems(HorizontalAlign.Start).padding(16).backgroundColor($r('app.color.surface'))
-      .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_PANEL })
+    }.width('100%').alignItems(HorizontalAlign.Start).padding(15)
   }
 
   @Builder
@@ -142,11 +141,10 @@ export struct ProgressWatchPage {
       this.eventOption(EVENT_LABELS['correct'], 'correct')
       this.eventOption(EVENT_LABELS['incorrect'], 'incorrect')
       this.eventOption(EVENT_LABELS['completed'], 'completed')
-      Button(this.model.detail?.watch.subscribed ? '保存提醒事件' : '订阅进度', { type: ButtonType.Capsule })
-        .id('progress-watch-save').width('100%').constraintSize({ minHeight: 44 })
-        .fontSize(15).backgroundColor($r('app.color.accent')).fontColor($r('app.color.on_accent'))
-        .enabled(this.model.draft.length > 0 && !this.model.saving && !this.model.loading && !this.model.retryPending)
-        .onClick(() => { void this.model.saveSelection(); })
+      PrimaryAction({ label: this.model.detail?.watch.subscribed ? '保存提醒事件' : '订阅进度',
+        nodeId: 'progress-watch-save', minHeight: 44, fontSize: 15, weight: 500, reducedMotion: this.reducedMotion,
+        actionEnabled: this.model.draft.length > 0 && !this.model.saving && !this.model.loading &&
+          !this.model.retryPending, action: () => { void this.model.saveSelection(); } })
       if (this.model.detail?.watch.subscribed) {
         Divider().color($r('app.color.border')).margin({ top: 4, bottom: 2 })
         Text(!this.model.detail.pushAvailable || !this.localPushEnabled ? '进度通知服务尚未启用' :
@@ -158,33 +156,28 @@ export struct ProgressWatchPage {
           if (!this.model.detail.watch.pushEnabled && this.model.hasUnsavedSelection()) {
             Text('请先保存提醒事件，再开启通知。').fontSize(13).fontColor($r('app.color.muted')).lineHeight('20fp')
           }
-          Button(this.model.detail.watch.pushEnabled ? '关闭进度通知' : '开启进度通知', { type: ButtonType.Capsule })
-            .id('progress-watch-push').constraintSize({ minHeight: 44 }).fontSize(14)
-            .fontColor($r('app.color.accent_text')).backgroundColor($r('app.color.accent_faint'))
-            .enabled(!this.model.saving && !this.model.loading && !this.model.retryPending && this.confirmation === null &&
-              (this.model.detail.watch.pushEnabled || !this.model.hasUnsavedSelection()))
-            .onClick(() => {
+          SecondaryAction({ label: this.model.detail.watch.pushEnabled ? '关闭进度通知' : '开启进度通知',
+            nodeId: 'progress-watch-push', tone: 'soft', reducedMotion: this.reducedMotion,
+            actionEnabled: !this.model.saving && !this.model.loading && !this.model.retryPending &&
+              this.confirmation === null && (this.model.detail.watch.pushEnabled || !this.model.hasUnsavedSelection()),
+            action: () => {
               const watch: ProgressWatch | undefined = this.model.detail?.watch;
               if (watch?.pushEnabled) {
                 void this.model.setPush(watch.id, watch.revision, false);
               } else if (!this.model.hasUnsavedSelection()) {
                 this.confirmation = watch ?? null;
               }
-            })
+            } })
         }
         if (this.model.detail.pushAvailable && this.localPushEnabled && this.permission !== true) {
-          Button('打开系统通知设置', { type: ButtonType.Capsule }).id('progress-watch-system-settings')
-            .constraintSize({ minHeight: 44 }).fontSize(14).fontColor($r('app.color.accent_text'))
-            .backgroundColor($r('app.color.accent_faint')).onClick(() => this.openSystemSettings())
+          SecondaryAction({ label: '打开系统通知设置', nodeId: 'progress-watch-system-settings', tone: 'soft',
+            reducedMotion: this.reducedMotion, action: () => this.openSystemSettings() })
         }
-        Button('取消订阅', { type: ButtonType.Capsule }).id('progress-watch-unsubscribe')
-          .constraintSize({ minHeight: 44 }).fontSize(14).fontColor($r('app.color.muted'))
-          .backgroundColor(Color.Transparent)
-          .enabled(!this.model.saving && !this.model.loading && !this.model.retryPending)
-          .onClick(() => { void this.model.unsubscribe(); })
+        SecondaryAction({ label: '取消订阅', nodeId: 'progress-watch-unsubscribe', textColor: $r('app.color.muted'),
+          reducedMotion: this.reducedMotion, actionEnabled: !this.model.saving && !this.model.loading &&
+            !this.model.retryPending, action: () => { void this.model.unsubscribe(); } })
       }
-    }.width('100%').alignItems(HorizontalAlign.Start).padding(16).backgroundColor($r('app.color.surface'))
-      .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_PANEL })
+    }.width('100%').alignItems(HorizontalAlign.Start).padding(15)
   }
 
   @Builder
@@ -194,10 +187,9 @@ export struct ProgressWatchPage {
     }
     InlineError({ message: this.model.writeError, fieldId: 'progress-watch-write-error' })
     if (this.model.retryPending) {
-      Button('重试保存', { type: ButtonType.Capsule }).id('progress-watch-retry-save')
-        .constraintSize({ minHeight: 44 }).backgroundColor($r('app.color.accent_faint'))
-        .fontColor($r('app.color.accent_text')).enabled(!this.model.loading)
-        .onClick(() => { void this.model.retrySave(); })
+      SecondaryAction({ label: '重试保存', nodeId: 'progress-watch-retry-save', tone: 'soft', fontSize: 16,
+        actionEnabled: !this.model.loading, reducedMotion: this.reducedMotion,
+        action: () => { void this.model.retrySave(); } })
     }
   }
 
@@ -223,8 +215,7 @@ export struct ProgressWatchPage {
           }
         }.width('100%').padding({ top: 5, bottom: 5 })
       }, (attempt: ProgressAttempt) => `${attempt.id}:${attempt.submittedAnswer.length > 0}:${attempt.submittedOptionLabel.length > 0}`)
-    }.width('100%').alignItems(HorizontalAlign.Start).padding(16).backgroundColor($r('app.color.surface'))
-      .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_PANEL })
+    }.width('100%').alignItems(HorizontalAlign.Start).padding(15)
   }
 
   @Builder
@@ -237,12 +228,12 @@ export struct ProgressWatchPage {
             .enabled(!this.model.saving).onSelect((index: number) => this.model.select(this.model.items[index]?.id ?? ''))
         }
         if (this.model.detail !== null) {
-          this.summary()
-          this.subscription()
+          StarwardGlassCard() { this.summary() }
+          StarwardGlassCard({ clipContent: false }) { this.subscription() }
           this.saveFeedback()
-          this.attempts()
+          StarwardGlassCard() { this.attempts() }
         } else if (this.model.readError.length > 0) {
-          ReadFailureCard({ message: this.model.readError, nodeId: 'progress-watch-error',
+          ReadFailureCard({ message: this.model.readError, nodeId: 'progress-watch-error', reducedMotion: this.reducedMotion,
             messageId: 'progress-watch-read-error', retryId: 'progress-watch-retry',
             retry: () => { void this.refresh(); } })
         } else if (this.model.confirmedEmpty) {

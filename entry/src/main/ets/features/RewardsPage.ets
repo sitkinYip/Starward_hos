@@ -10,8 +10,9 @@ import { StarwardSheetStyle } from '../ui/StarwardSheet';
 import { StarwardSyncNotice } from '../ui/StarwardSyncNotice';
 import { StarwardCapsuleSegment, StarwardPaneTabs } from '../ui/StarwardTabs';
 import {
-  STARWARD_RADIUS_BADGE, STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND
+  STARWARD_RADIUS_BADGE, STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL
 } from '../ui/StarwardRadii';
+import { SecondaryAction } from '../ui/SecondaryAction';
 import { RewardCard } from './RewardCard';
 import { RewardDetails } from './RewardDetails';
 import { RewardsViewModel } from './RewardsViewModel';
@@ -181,7 +182,7 @@ export struct RewardsPage {
         clearUnread: () => { if (this.active) { this.clearUnread(); } } }).margin({ bottom: 16 })
       StarwardCapsuleSegment({ items: this.categories, selectedIndex: this.selectedCategory,
         nodeId: 'rewards-segment', reducedMotion: this.reducedMotion,
-        selectionChanged: (index: number) => this.selectCategory(index) }).margin({ bottom: 18 })
+        selectionChanged: (index: number) => this.selectCategory(index) }).margin({ bottom: 2 })
     }.width('100%').constraintSize({ maxWidth: 760 }).alignItems(HorizontalAlign.Start)
       .padding({ left: 20, right: 20, top: 16 })
   }
@@ -195,11 +196,9 @@ export struct RewardsPage {
         .fontWeight(FontWeight.Medium).fontColor($r('app.color.strong')).textAlign(TextAlign.Center)
       Text('还没有获得奖品。完成场次后，再来看看你的收获。').fontSize(13).lineHeight('24.7fp')
         .fontColor($r('app.color.muted')).textAlign(TextAlign.Center)
-      Button('去探索新的故事', { type: ButtonType.Normal }).id('rewards-explore').constraintSize({ minHeight: 46 })
-        .fontSize(13).fontWeight(600).fontColor($r('app.color.accent_text')).padding({ left: 20, right: 20 })
-        .backgroundColor(Color.Transparent)
-        .border({ width: 1, color: $r('app.color.accent_border'), radius: STARWARD_RADIUS_ROUND })
-        .onClick(() => this.returnHome())
+      SecondaryAction({ label: '去探索新的故事', nodeId: 'rewards-explore', tone: 'outlined', minHeight: 46,
+        fontSize: 13, weight: 600, horizontalInset: 20, reducedMotion: this.reducedMotion,
+        action: () => this.returnHome() })
     }.id('rewards-empty').width('100%').constraintSize({ minHeight: 280 })
       .padding({ top: 32, bottom: 32, left: 20, right: 20 }).justifyContent(FlexAlign.Center)
       .backgroundColor($r('app.color.accent_faint')).borderRadius(STARWARD_RADIUS_PANEL)
@@ -230,7 +229,8 @@ export struct RewardsPage {
         }
         if (this.model.error.length > 0) {
           ReadFailureCard({ message: this.model.error, nodeId: 'rewards-error', messageId: 'rewards-error-message',
-            retryId: 'rewards-retry', retryable: !this.model.loading, retry: () => { void this.model.refresh(); } })
+            retryId: 'rewards-retry', retryable: !this.model.loading, reducedMotion: this.reducedMotion,
+            retry: () => { void this.model.refresh(); } })
         }
         if (this.categoryRewards(category).length > 0) {
           GridRow({ columns: 2, gutter: 12 }) {
@@ -248,9 +248,10 @@ export struct RewardsPage {
           else { this.emptyCategory(category) }
         }
       }.width('100%').constraintSize({ maxWidth: 760 }).alignItems(HorizontalAlign.Start)
-        .padding({ left: 20, right: 20, bottom: this.bottomClearance })
+        .padding({ left: 20, right: 20, top: 16, bottom: this.bottomClearance })
     }.id(category === 0 ? 'rewards-pending-scroll' : 'rewards-claimed-scroll')
       .width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
+      .clipContent(ContentClipMode.BOUNDARY)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 

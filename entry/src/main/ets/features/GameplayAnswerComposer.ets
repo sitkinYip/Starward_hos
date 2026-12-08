@@ -1,5 +1,6 @@
 import { curves, uiMaterial } from '@kit.ArkUI';
 import { StarwardAnswerCapsuleMaterial, StarwardAnswerInput, StarwardAnswerSubmit } from '../ui/StarwardAnswerInput';
+import { starwardPress } from '../ui/StarwardLighting';
 import { StarwardMaterial } from '../ui/StarwardMaterial';
 import { starwardPageReveal } from '../ui/StarwardMotion';
 import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/StarwardRadii';
@@ -86,7 +87,7 @@ export struct GameplayAnswerComposer {
   @Builder
   private choices() {
     Stack() {
-      if (!this.nativeDock) { StarwardAnswerCapsuleMaterial() }
+      if (!this.nativeDock) { StarwardAnswerCapsuleMaterial({ reducedMotion: this.reducedMotion }) }
       Button({ type: ButtonType.Capsule, stateEffect: !this.reducedMotion }) {
         Row({ space: 10 }) {
           if (this.view.choiceKey.length > 0) {
@@ -124,7 +125,7 @@ export struct GameplayAnswerComposer {
   @Builder
   private replayButton() {
     Stack() {
-      if (!this.nativeDock) { StarwardAnswerCapsuleMaterial() }
+      if (!this.nativeDock) { StarwardAnswerCapsuleMaterial({ reducedMotion: this.reducedMotion }) }
       Button(this.view.actionLabel, { type: ButtonType.Capsule, stateEffect: !this.reducedMotion })
         .id('gameplay-minigame-replay').width('100%').height(50).fontSize(15).fontWeight(FontWeight.Medium)
         .fontColor(this.view.minigameLaunchEnabled ? $r('app.color.strong') : $r('app.color.muted'))
@@ -200,7 +201,7 @@ export struct GameplayAnswerAction {
       }.id('gameplay-next').height(50).padding({ left: 20, right: 20 }).flexShrink(0)
         .width(this.fullWidth ? '100%' : LayoutPolicy.wrapContent)
         .constraintSize({ maxWidth: this.fullWidth ? undefined : this.maxWidth })
-        .backgroundColor(Color.Transparent)
+        .backgroundColor(Color.Transparent).clickEffect(starwardPress(this.reducedMotion, this.view.actionEnabled))
         .enabled(this.view.actionEnabled).onClick(() => this.primaryAction('next'))
     } else if (this.view.action === 'launch') {
       Button({ type: ButtonType.Capsule, stateEffect: !this.reducedMotion }) {
@@ -211,6 +212,7 @@ export struct GameplayAnswerAction {
             .fontFeature("'tnum' 1").maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
         }.justifyContent(FlexAlign.Center)
       }.id('gameplay-minigame-launch').width('100%').height(50).padding({ left: 16, right: 16 })
+        .clickEffect(starwardPress(this.reducedMotion, this.view.actionEnabled))
         .backgroundColor(Color.Transparent).enabled(this.view.actionEnabled).onClick(() => this.primaryAction('launch'))
     }
   }

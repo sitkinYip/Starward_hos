@@ -5,6 +5,7 @@ import { QuestionImageCache } from '../platform/QuestionImageCache';
 import { QuestionImageFailure, QuestionImageLoader, QuestionImageResult } from '../platform/QuestionImageLoader';
 import { StarwardVideoPoster } from './StarwardVideoPoster';
 import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_CONTROL } from './StarwardRadii';
+import { SecondaryAction } from './SecondaryAction';
 
 /** The platform owns Radio selection; its content modifier supplies the brand layout. */
 class ChoiceRadioStyle implements ContentModifier<RadioConfiguration> {
@@ -177,15 +178,13 @@ export struct StarwardChoiceOption {
         Column({ space: 4 }) {
           Text('图片加载失败').id(this.imageId + '-error').fontSize(13).lineHeight('22.1fp')
             .fontColor($r('app.color.muted'))
-          Button('重新加载', { type: ButtonType.Capsule }).id(this.imageId + '-retry')
-            .constraintSize({ minHeight: 44, minWidth: 88 }).fontSize(13)
-            .fontColor($r('app.color.accent_text')).backgroundColor($r('app.color.accent_faint'))
-            .enabled(this.canOpenMedia()).accessibilityText(`重新加载选项 ${this.optionKey} 图片`)
-            .onClick(() => {
+          SecondaryAction({ label: '重新加载', nodeId: this.imageId + '-retry', tone: 'soft', minWidth: 88, fontSize: 13,
+            reducedMotion: this.reducedMotion, actionEnabled: this.canOpenMedia(),
+            accessibilityLabel: `重新加载选项 ${this.optionKey} 图片`, action: () => {
               if (this.canOpenMedia() && this.imageState === 'failed' && this.ownerIsCurrent(this.ownerKey)) {
                 this.loadImage();
               }
-            })
+            } })
         }.width('100%').align(Alignment.Center)
       }
     }.id(this.imageId + '-frame').width('100%').height(130).backgroundColor($r('app.color.media_surface'))

@@ -1,5 +1,5 @@
 import { autoFillManager, common } from '@kit.AbilityKit';
-import { LengthMetrics, window, KeyboardAvoidMode as PageKeyboardAvoidMode } from '@kit.ArkUI';
+import { LengthMetrics, SegmentButtonV2Items, window, KeyboardAvoidMode as PageKeyboardAvoidMode } from '@kit.ArkUI';
 import { SliceViewModel } from '../features/SliceViewModel';
 import { endsInviteForPrivacy, InviteActions, NfcInviteCoordinator } from '../features/NfcInviteCoordinator';
 import { AssignmentBrief } from '../features/AssignmentBrief';
@@ -46,10 +46,13 @@ import { StarwardPushOnboarding } from '../features/StarwardPushOnboarding';
 import { LabeledInput } from '../ui/LabeledInput';
 import { ErrorNotice, InlineError, ReadFailureCard } from '../ui/ErrorMessages';
 import { PrimaryAction } from '../ui/PrimaryAction';
+import { SecondaryAction } from '../ui/SecondaryAction';
+import { StarwardCanvasBackdrop } from '../ui/StarwardCanvasBackdrop';
+import { StarwardGlassCard } from '../ui/StarwardGlassCard';
 import { StarwardStarRingEmblem } from '../ui/StarwardStarRingEmblem';
 import { StarwardAssignmentRequest } from '../ui/StarwardAssignmentRequest';
 import { StarwardMaterial, StarwardTitleSurface } from '../ui/StarwardMaterial';
-import { StarwardBottomTabs, StarwardJourneyTabs, StarwardSyncNote } from '../ui/StarwardTabs';
+import { StarwardBottomTabs, StarwardCapsuleSegment, StarwardJourneyTabs, StarwardSyncNote } from '../ui/StarwardTabs';
 import { StarwardRefresh } from '../ui/StarwardRefresh';
 import { StarwardAccountSheet } from '../ui/StarwardAccountSheet';
 import { STARWARD_LOBBY_TITLE_HEIGHT, StarwardLobbyHeader } from '../ui/StarwardLobbyHeader';
@@ -1188,29 +1191,18 @@ struct Index {
     return this.theme === ThemePreference.Dark ? '深色' : '跟随系统';
   }
 
-  @Builder
-  private passportThemeChoice(mode: ThemePreference, label: string, source: Resource, nodeId: string) {
-    Button({ type: ButtonType.Normal }) {
-      Row({ space: 4 }) {
-        Image(source).width(16).height(16).objectFit(ImageFit.Contain)
-          .fillColor(this.theme === mode ? $r('app.color.on_accent') : $r('app.color.muted'))
-          .accessibilityLevel('no')
-        Text(label).fontSize(13).fontWeight(FontWeight.Medium)
-          .fontColor(this.theme === mode ? $r('app.color.on_accent') : $r('app.color.muted'))
-      }.justifyContent(FlexAlign.Center)
-    }.id(nodeId).layoutWeight(1).constraintSize({ minHeight: 44 }).padding(4).borderRadius(STARWARD_RADIUS_ROUND)
-      .backgroundColor(this.theme === mode ? $r('app.color.accent') : Color.Transparent)
-      .accessibilityText(label).accessibilitySelected(this.theme === mode).onClick(() => this.setTheme(mode))
-  }
+  private readonly themeModes: ThemePreference[] = [ThemePreference.System, ThemePreference.Light, ThemePreference.Dark];
+  private readonly themeSegments: SegmentButtonV2Items = new SegmentButtonV2Items([
+    { text: '跟随系统', icon: $r('app.media.icon_desktop') },
+    { text: '浅色', icon: $r('app.media.icon_sun') },
+    { text: '深色', icon: $r('app.media.icon_moon') }
+  ]);
 
   @Builder
   private passportThemePicker() {
-    Row({ space: 2 }) {
-      this.passportThemeChoice(ThemePreference.System, '跟随系统', $r('app.media.icon_desktop'), 'theme-system')
-      this.passportThemeChoice(ThemePreference.Light, '浅色', $r('app.media.icon_sun'), 'theme-light')
-      this.passportThemeChoice(ThemePreference.Dark, '深色', $r('app.media.icon_moon'), 'theme-dark')
-    }.id('theme-picker').width('100%').padding(4).backgroundColor($r('app.color.inset'))
-      .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_ROUND }).accessibilityText('主题')
+    StarwardCapsuleSegment({ items: this.themeSegments, selectedIndex: this.themeModes.indexOf(this.theme),
+      nodeId: 'theme-picker', itemNodeIds: ['theme-system', 'theme-light', 'theme-dark'], accessibilityLabel: '主题',
+      reducedMotion: this.motion.reduced, selectionChanged: (index: number) => this.setTheme(this.themeModes[index]) })
   }
 
   private openSettings(): void {
@@ -1346,7 +1338,8 @@ struct Index {
         if (!this.vm.loginNetworkError) {
           InlineError({ message: this.vm.error, fieldId: 'error-message' })
         }
-        PrimaryAction({ label: this.vm.busy ? '正在打开故事…' : '进入冒险', arrow: true,
+        PrimaryAction({ label: this.vm.busy ? '正在打开故事…' : '进入冒险', arrow: true, letterSpacing: 0.96,
+          reducedMotion: this.motion.reduced,
           actionEnabled: !this.vm.busy && this.vm.mode !== 'unavailable',
           action: () => { void this.submitLogin(); } })
       }.width('100%')
@@ -1363,11 +1356,8 @@ struct Index {
 
   @Builder
   private loginHelpLink() {
-    Button({ type: ButtonType.Normal }) {
-      Text('还没有账号，或忘记了密码？').fontSize(12).lineHeight('20.4fp')
-        .fontColor($r('app.color.muted')).width('100%').textAlign(TextAlign.Center)
-    }.id('login-help').width('100%').constraintSize({ minHeight: 44 }).backgroundColor(Color.Transparent)
-      .onClick(() => { this.showHelp = true; })
+    SecondaryAction({ label: '还没有账号，或忘记了密码？', nodeId: 'login-help', fullWidth: true, fontSize: 12,
+      textColor: $r('app.color.muted'), reducedMotion: this.motion.reduced, action: () => { this.showHelp = true; } })
   }
 
   @Builder
@@ -1403,26 +1393,26 @@ struct Index {
           changed: (value: string) => { this.confirmation = value; this.invite.editForm(); } })
         InlineError({ message: this.vm.error, fieldId: 'error-message' })
         if (this.vm.securityUnconfirmed) {
-          PrimaryAction({ label: '重新登录', action: () => {
+          PrimaryAction({ label: '重新登录', letterSpacing: 0.96, reducedMotion: this.motion.reduced, action: () => {
             this.invite.recoverPassword(this.vm.player.account);
             this.signOutAndClear(true);
           } })
         } else {
-          PrimaryAction({ label: this.vm.busy ? '正在保存…' : '保存新密码',
+          PrimaryAction({ label: this.vm.busy ? '正在保存…' : '保存新密码', letterSpacing: 0.96,
+            reducedMotion: this.motion.reduced,
             actionEnabled: !this.vm.busy && this.vm.mode !== 'unavailable',
             action: () => { void this.invite.changePassword(this.vm, this.oldPassword, this.newPassword, this.confirmation); } })
         }
-        Button('退出登录', { type: ButtonType.Normal }).id('forced-logout').width('100%').height(44)
-          .fontSize(14).fontColor($r('app.color.muted')).backgroundColor(Color.Transparent).onClick(() => this.logout())
+        SecondaryAction({ label: '退出登录', nodeId: 'forced-logout', fullWidth: true,
+          textColor: $r('app.color.muted'), reducedMotion: this.motion.reduced, action: () => this.logout() })
       }.width('100%')
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   privacyPolicyLink(nodeId: string) {
-    Button('隐私政策', { type: ButtonType.Normal }).id(nodeId).constraintSize({ minHeight: 44 })
-      .padding({ left: 10, right: 10 }).fontSize(13).fontColor($r('app.color.accent_text'))
-      .backgroundColor(Color.Transparent).onClick(() => { void this.openHostedPrivacyPolicy(); })
+    SecondaryAction({ label: '隐私政策', nodeId: nodeId, horizontalInset: 10, fontSize: 13,
+      reducedMotion: this.motion.reduced, action: () => { void this.openHostedPrivacyPolicy(); } })
   }
 
   @Builder
@@ -1449,22 +1439,20 @@ struct Index {
   @Builder
   private authEntry() {
     Column() {
-      Column() {
-        InlineError({ message: this.themeError, fieldId: 'theme-error-message' })
-        if (this.vm.gate === 'login') {
-          this.login()
-        } else {
-          this.changePassword()
-        }
-        if (this.invite.active()) {
-          Button('取消邀请', { type: ButtonType.Normal }).id('invite-cancel').constraintSize({ minHeight: 44 })
-            .fontSize(14).fontColor($r('app.color.muted')).backgroundColor(Color.Transparent)
-            .onClick(() => this.cancelInvite())
-        }
-      }.id('auth-form-card').width('100%').padding({ left: 20, right: 20, top: 24, bottom: 24 })
-        .border({ width: 1, color: $r('app.color.border_strong'), radius: STARWARD_RADIUS_PANEL })
-        .linearGradient({ angle: 180,
-          colors: [[$r('app.color.glass_card_top'), 0], [$r('app.color.glass_card_bottom'), 1]] })
+      StarwardGlassCard({ strongBorder: true, clipContent: false }) {
+        Column() {
+          InlineError({ message: this.themeError, fieldId: 'theme-error-message' })
+          if (this.vm.gate === 'login') {
+            this.login()
+          } else {
+            this.changePassword()
+          }
+          if (this.invite.active()) {
+            SecondaryAction({ label: '取消邀请', nodeId: 'invite-cancel', textColor: $r('app.color.muted'),
+              reducedMotion: this.motion.reduced, action: () => this.cancelInvite() })
+          }
+        }.id('auth-form-card').width('100%').padding({ left: 20, right: 20, top: 24, bottom: 24 })
+      }
       if (AppEnvironment.hostedPrivacy) {
         this.privacyPolicyLink('login-privacy-policy')
       }
@@ -1503,6 +1491,7 @@ struct Index {
       hasInvite: this.invite.active(), cancelInvite: () => this.cancelInvite(),
       displayFont: this.displayFont, viewport: this.windowSize.height, safeTop: this.safeTop(),
       safeBottom: this.safeBottom(), motionEnabled: this.foreground && !this.motion.reduced,
+      reducedMotion: this.motion.reduced,
       retry: () => {
         if (this.vm.gate === 'restore-error') { void this.vm.restoreSession(); }
         else if (this.vm.gate === 'signout-error') { this.signOutAndClear(true); }
@@ -1533,7 +1522,8 @@ struct Index {
         if (this.vm.listBusy && !this.vm.lobbyHasList) {
           StarwardJourneyLoading({ animated: history === this.history && this.lobbyVisible() && !this.motion.reduced })
         } else if (!this.vm.lobbyHasList) {
-          ReadFailureCard({ message: this.vm.listError, retry: () => { void this.vm.refresh(); } })
+          ReadFailureCard({ message: this.vm.listError, reducedMotion: this.motion.reduced,
+            retry: () => { void this.vm.refresh(); } })
         }
         if (this.vm.lobbyHasList && this.visibleItems(history).length === 0) {
           this.emptyState(history)
@@ -1549,9 +1539,9 @@ struct Index {
             open: (id: string) => { void this.openAssignment(id); } })
         }, (item: AssignmentSummary, index: number) => `${index}:${JSON.stringify(item)}`)
         StarwardSyncNote({ tailClearance: this.bottomContentClearance() })
-      }.width('100%').padding({ left: 6, right: 6 })
+      }.width('100%').padding({ left: 24, right: 24, top: 16 })
     }.id(history ? 'history-scroll' : 'current-scroll').width('100%').height('100%')
-      .scrollBar(BarState.Off).align(Alignment.Top)
+      .scrollBar(BarState.Off).align(Alignment.Top).clipContent(ContentClipMode.BOUNDARY)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
@@ -1577,16 +1567,18 @@ struct Index {
   journeys() {
     Navigation(this.lobbyTitlePaths) {
       Column() {
-        StarwardPageHeading({ title: '启程', nodeId: 'journey-heading', unreadCount: this.unreadAssignmentIds.length,
-          clearUnread: () => {
-            if (this.lobbyVisible()) { this.vm.lobbyUnread.acknowledgeAssignments(this.unreadAssignmentIds); }
-          } }).margin({ bottom: 14 })
+        Column() {
+          StarwardPageHeading({ title: '启程', nodeId: 'journey-heading', unreadCount: this.unreadAssignmentIds.length,
+            clearUnread: () => {
+              if (this.lobbyVisible()) { this.vm.lobbyUnread.acknowledgeAssignments(this.unreadAssignmentIds); }
+            } })
+        }.width('100%').padding({ left: 18, right: 18 }).margin({ bottom: 14 })
         StarwardJourneyTabs({ selectedCategory: this.history ? 1 : 0, reducedMotion: this.motion.reduced,
           categoryChanged: (index: number) => { this.history = index === 1; },
           currentJourneys: () => { this.currentJourneys() }, pastJourneys: () => { this.pastJourneys() }
         }).layoutWeight(1)
       }.width('100%').height('100%')
-        .padding({ left: 18, right: 18, top: 16 + STARWARD_LOBBY_TITLE_HEIGHT + this.safeTop() })
+        .padding({ top: 16 + STARWARD_LOBBY_TITLE_HEIGHT + this.safeTop() })
     }.mode(NavigationMode.Stack).hideBackButton(true)
       .title({ builder: this.lobbyTitle, height: STARWARD_LOBBY_TITLE_HEIGHT + this.safeTop() },
         StarwardMaterial.overlayTitleOptions())
@@ -1658,7 +1650,7 @@ struct Index {
   profile() {
     Column() {
       ProfilePage({ vm: this.vm, active: this.profileActive(),
-        motionEnabled: this.foreground && !this.motion.reduced,
+        motionEnabled: this.foreground && !this.motion.reduced, reducedMotion: this.motion.reduced,
         bottomClearance: this.bottomContentClearance(), pickingAvatar: this.avatarPicking,
         showPrivacyPolicy: AppEnvironment.hostedPrivacy,
         themeLabel: this.themeLabel(), themeError: this.themeError,
@@ -1765,6 +1757,7 @@ struct Index {
             if (this.vm.detailError.length > 0) {
               StarwardAssignmentRequest({ loadingId: 'briefing-loading', loadingLabel: '正在准备本场冒险…',
                 displayFont: this.displayFont, message: this.vm.detailError, retryable: !this.vm.detailBusy,
+                reducedMotion: this.motion.reduced,
                 motionEnabled: this.assignmentDestinationActive() && !this.showAvatarCrop && !this.motion.reduced,
                 retry: () => {
                   if (this.selectedId.length > 0) { this.vm.openAssignment(this.selectedId); }
@@ -1888,7 +1881,7 @@ struct Index {
           }
           if (this.assignmentFirstLoading()) {
             StarwardAssignmentRequest({ loadingId: 'briefing-loading', loadingLabel: '正在准备本场冒险…', fullScreen: true,
-              topInset: this.safeTop(), bottomInset: this.safeBottom(),
+              topInset: this.safeTop(), bottomInset: this.safeBottom(), reducedMotion: this.motion.reduced,
               motionEnabled: this.foreground && !this.showAvatarCrop && !this.motion.reduced })
           } else if (this.vm.play.visible) {
             GameplayPage({ play: this.vm.play, journey: this.vm.journey, autoNextDelay: 1500,
@@ -1928,7 +1921,7 @@ struct Index {
         .hideTitleBar(this.gameplayTitleHidden || this.gameplayTitleCovered || this.gameplayTitleText().length === 0,
           !this.gameplayTitleCovered && !this.motion.reduced)
         .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
-        .hideBackButton(true).backgroundColor($r('app.color.canvas'))
+        .hideBackButton(true).backgroundColor($r('app.color.canvas')).background(this.canvasBackdrop())
         .onBackPressed(() => param === this.assignmentDestinationRevision && this.handleAssignmentJourneyBack())
         .onShown((reason: VisibilityChangeReason) => {
           if (param === this.assignmentDestinationRevision && reason === VisibilityChangeReason.TRANSITION) {
@@ -1949,6 +1942,7 @@ struct Index {
         if (this.vm.gate === 'home') {
           SettingsPage({
             bottomInset: this.safeBottom(), leftInset: this.safeLeft(), rightInset: this.safeRight(),
+            reducedMotion: this.motion.reduced,
             answerHapticsEnabled: this.answerHapticsEnabled, answerHapticsError: this.answerHapticsError,
             answerHapticsChanged: (enabled: boolean) => this.setAnswerHaptics(enabled),
             openSystemHapticsSettings: () => this.showSystemHapticsSettings(),
@@ -1965,7 +1959,7 @@ struct Index {
       }.systemTransition(this.motion.reduced ? NavigationSystemTransitionType.NONE :
         NavigationSystemTransitionType.SLIDE_RIGHT)
         .title({ builder: this.settingsTitle, height: 60 + this.safeTop() }, StarwardMaterial.titleOptions())
-        .hideBackButton(true).backgroundColor($r('app.color.canvas'))
+        .hideBackButton(true).backgroundColor($r('app.color.canvas')).background(this.canvasBackdrop())
         .onBackPressed(() => this.closeSettings())
     } else if (name === 'progress-watches') {
       NavDestination() {
@@ -1980,7 +1974,7 @@ struct Index {
         }
       }.systemTransition(this.motion.reduced ? NavigationSystemTransitionType.NONE : NavigationSystemTransitionType.SLIDE_RIGHT)
         .title({ builder: this.progressWatchesTitle, height: 60 + this.safeTop() }, StarwardMaterial.titleOptions())
-        .hideBackButton(true).backgroundColor($r('app.color.canvas'))
+        .hideBackButton(true).backgroundColor($r('app.color.canvas')).background(this.canvasBackdrop())
         .onBackPressed(() => this.closeProgressWatches())
     } else if (name === 'narrative') {
       NavDestination() {
@@ -2000,7 +1994,7 @@ struct Index {
         84 : this.detailTitleHeight() + 24) + this.safeTop() },
         StarwardMaterial.titleOptions())
         .hideTitleBar(this.vm.narrative.content !== null).hideBackButton(true)
-        .backgroundColor($r('app.color.canvas'))
+        .backgroundColor($r('app.color.canvas')).background(this.canvasBackdrop())
         .onBackPressed(() => this.closeNarrative())
         .onWillDisappear(() => {
           if (this.vm.narrative.route === param) { this.vm.narrative.close(); }
@@ -2097,7 +2091,7 @@ struct Index {
 
   @Builder
   avatarCropContent() {
-    StarwardAvatarCrop({ selection: this.avatarSelection,
+    StarwardAvatarCrop({ selection: this.avatarSelection, reducedMotion: this.motion.reduced,
       confirmed: (upload: AvatarUpload) => {
         if (this.vm.gate === 'home') {
           this.vm.selectProfileAvatar(upload);
@@ -2121,7 +2115,7 @@ struct Index {
       .navBarWidth('40%').navBarWidthRange([320, 440]).minContentWidth(360)
       .title({ builder: this.authTitle, height: AUTH_TITLE_HEIGHT + this.safeTop() }, StarwardMaterial.titleOptions())
       .hideTitleBar(!this.authTitleVisible()).hideBackButton(true)
-      .width('100%').height('100%').backgroundColor($r('app.color.canvas'))
+      .width('100%').height('100%').backgroundColor(Color.Transparent)
   }
 
   @Builder
@@ -2133,7 +2127,7 @@ struct Index {
     if (this.pushOnboarding !== null) {
       StarwardPushOnboarding({ model: this.pushOnboarding, permission: this.pushFlow?.permission ?? null,
         owner: this.pushOnboardingOwner(), eligible: this.pushOnboardingEligible(),
-        widthVp: this.windowSize.width, heightVp: this.windowSize.height,
+        widthVp: this.windowSize.width, heightVp: this.windowSize.height, reducedMotion: this.motion.reduced,
         notificationsConfirmed: () => this.syncPush('sync') })
     }
     JourneyUnreadEvents({ journey: this.vm.journey, arrived: (count: number) => this.journeyArrived(count),
@@ -2169,10 +2163,16 @@ struct Index {
     }
   }
 
+  @Builder
+  private canvasBackdrop() {
+    StarwardCanvasBackdrop()
+  }
+
   build() {
     Stack() {
+      this.canvasBackdrop()
       StarwardPrivacySheet({
-        visible: !this.privacyAllowed, busy: this.privacyBusy,
+        visible: !this.privacyAllowed, busy: this.privacyBusy, reducedMotion: this.motion.reduced,
         error: this.vm.gate === 'signout-error' ? this.vm.error : this.privacyError,
         cleanupFailed: this.vm.gate === 'signout-error', retryCleanup: () => this.signOutAndClear(true),
         hasInvite: this.invite.active(), cancelInvite: () => this.cancelInvite(),

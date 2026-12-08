@@ -1,4 +1,5 @@
 import { curves, UIUtils } from '@kit.ArkUI';
+import { starwardShadow, starwardTextShadow } from './StarwardLighting';
 import { AvatarImage } from '../business/models';
 import { StarwardPlayerAvatar } from './StarwardPlayerAvatar';
 
@@ -31,7 +32,7 @@ export struct StarwardQuestAvatar {
         Stack().width(56).height(56).position({ x: -6, y: -6 }).borderRadius(28)
           .border({ width: 1, color: $r('app.color.quest_avatar_outline') })
           .backgroundColor($r('app.color.accent_faint'))
-          .shadow({ radius: 34, color: $r('app.color.quest_avatar_glow') })
+          .shadow(starwardShadow(this.getUIContext(), { radiusVp: 34, color: $r('app.color.quest_avatar_glow') }))
           .id('quest-avatar-aura').accessibilityLevel('no').hitTestBehavior(HitTestMode.None)
         StarwardPlayerAvatar({ name: this.name, avatar: this.avatar, avatarSize: 44,
           outlineTint: $r('app.color.accent'), decodeFailed: (avatar: AvatarImage) => this.decodeFailed(avatar) })
@@ -106,7 +107,7 @@ export struct StarwardQuestProgress {
     Column({ space: 6 }) {
       Text(`${this.completed}/${this.total}`).id('quest-progress-count').fontFamily('monospace').fontSize(27)
         .fontWeight(FontWeight.Medium).lineHeight('27fp').fontColor($r('app.color.strong'))
-        .textShadow({ radius: 22, color: $r('app.color.quest_avatar_glow') })
+        .textShadow(starwardTextShadow(this.getUIContext(), { radiusVp: 22, color: $r('app.color.quest_avatar_glow') }))
         .opacity(this.entered ? 1 : 0).translate({ y: this.entered ? 0 : 8 })
         .scale({ x: this.entered ? 1 : 0.82, y: this.entered ? 1 : 0.82 })
       Text('已完成').fontSize(11).lineHeight('17fp').fontColor($r('app.color.subtle'))

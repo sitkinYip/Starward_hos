@@ -94,11 +94,11 @@
     },
     {
       "name": "answer_action_glass_start",
-      "value": "#D9173E91"
+      "value": "#EE326CD8"
     },
     {
       "name": "answer_action_glass_end",
-      "value": "#E6295DC4"
+      "value": "#F02350B3"
     },
     {
       "name": "answer_action_solid",
@@ -412,6 +412,9 @@
       "name": "star_edge",
       "value": "#79A7FF"
     },
+    { "name": "star_node_glow", "value": "#AD9EC4FF" },
+    { "name": "btn_highlight", "value": "#6BFFFFFF" },
+    { "name": "reward_highlight", "value": "#57FFF0C8" },
     {
       "name": "glow_accent",
       "value": "#8F8DB4FF"
@@ -459,6 +462,14 @@
     {
       "name": "glass_card_active_bottom",
       "value": "#DB111A2E"
+    },
+    {
+      "name": "media_viewer_background",
+      "value": "#050605"
+    },
+    {
+      "name": "media_viewer_accent",
+      "value": "#8DB4FF"
     }
   ]
 }

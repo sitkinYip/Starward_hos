@@ -94,11 +94,11 @@
     },
     {
       "name": "answer_action_glass_start",
-      "value": "#D917439F"
+      "value": "#F2235ABE"
     },
     {
       "name": "answer_action_glass_end",
-      "value": "#E6255DC8"
+      "value": "#F02B64D1"
     },
     {
       "name": "answer_action_solid",
@@ -412,6 +412,9 @@
       "name": "star_edge",
       "value": "#2F6BDB"
     },
+    { "name": "star_node_glow", "value": "#803B78EA" },
+    { "name": "btn_highlight", "value": "#7AFFFFFF" },
+    { "name": "reward_highlight", "value": "#9EFFF6DC" },
     {
       "name": "glow_accent",
       "value": "#702F6BDB"

@@ -1,11 +1,14 @@
 import { image } from '@kit.ImageKit';
 import { AvatarUpload, GameFailure } from '../business/models';
 import { AvatarSelection, AvatarPreview, releaseAvatarPixelMap } from '../platform/AvatarEditor';
+import { PrimaryAction } from './PrimaryAction';
+import { SecondaryAction } from './SecondaryAction';
 
 /** Content for an official bindSheet. Native gestures and sliders describe the same square crop. */
 @ComponentV2
 export struct StarwardAvatarCrop {
   @Param selection: AvatarSelection | null = null;
+  @Param reducedMotion: boolean = true;
   @Event confirmed: (upload: AvatarUpload) => void = () => {};
   @Event cancelled: () => void = () => {};
   @Event reselect: () => void = () => {};
@@ -188,15 +191,13 @@ export struct StarwardAvatarCrop {
         if (this.error.length > 0) {
           Text(this.error).id('avatar-crop-error').fontColor($r('app.color.danger_strong')).fontSize(13)
         }
-        Button(this.processing ? '正在压缩…' : '使用此头像').id('avatar-crop-confirm').width('100%').height(52)
-          .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-          .enabled(!this.loading && !this.processing && this.pixels !== undefined).onClick(() => this.confirm())
-        Button('重新选择照片').id('avatar-crop-reselect').width('100%').height(44)
-          .fontColor($r('app.color.accent_text')).backgroundColor($r('app.color.accent_faint'))
-          .enabled(!this.processing).onClick(() => this.reselect())
-        Button('取消').id('avatar-crop-cancel').width('100%').height(44)
-          .fontColor($r('app.color.accent_text')).backgroundColor($r('app.color.accent_faint'))
-          .enabled(!this.processing).onClick(() => this.cancelled())
+        PrimaryAction({ label: this.processing ? '正在压缩…' : '使用此头像', nodeId: 'avatar-crop-confirm',
+          reducedMotion: this.reducedMotion,
+          actionEnabled: !this.loading && !this.processing && this.pixels !== undefined, action: () => this.confirm() })
+        SecondaryAction({ label: '重新选择照片', nodeId: 'avatar-crop-reselect', fullWidth: true, tone: 'soft',
+          fontSize: 16, actionEnabled: !this.processing, reducedMotion: this.reducedMotion, action: () => this.reselect() })
+        SecondaryAction({ label: '取消', nodeId: 'avatar-crop-cancel', fullWidth: true, tone: 'soft', fontSize: 16,
+          actionEnabled: !this.processing, reducedMotion: this.reducedMotion, action: () => this.cancelled() })
       }.width('100%').padding(24).alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%').scrollBar(BarState.Off)
   }

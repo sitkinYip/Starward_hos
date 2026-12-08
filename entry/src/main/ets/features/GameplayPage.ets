@@ -30,6 +30,7 @@ import { STARWARD_ANSWER_BAR_HEIGHT, STARWARD_ANSWER_BAR_VERTICAL_PADDING, Starw
   StarwardAnswerDockLayout } from '../ui/StarwardAnswerDock';
 import { starwardImmersiveTabsAvailable } from '../ui/StarwardTabs';
 import { PrimaryAction } from '../ui/PrimaryAction';
+import { SecondaryAction } from '../ui/SecondaryAction';
 import { StarwardFeedback } from '../ui/StarwardFeedback';
 import { StarwardKeyboard } from '../ui/StarwardKeyboard';
 import { StarwardGlassDialog } from '../ui/StarwardGlassDialog';
@@ -491,8 +492,12 @@ export struct GameplayPage {
     return Math.max(0, Math.max(GAMEPLAY_TITLE_MIN_TOP, this.statusInset) - this.viewportTop);
   }
 
-  private readingGutter(): number {
-    return this.viewportWidth <= 620 ? 14 : 20;
+  private readingGutter(safeInset: number): number {
+    return Math.max(this.viewportWidth <= 620 ? 14 : 20, safeInset);
+  }
+
+  private readingSidePadding(): Padding {
+    return { left: this.readingGutter(this.leftInset), right: this.readingGutter(this.rightInset) };
   }
 
   @Monitor('answerFocused', 'keyboardVisible')
@@ -1371,6 +1376,7 @@ export struct GameplayPage {
   @Builder
   answerRecovery() {
     StarwardAnswerRecovery({ pending: this.play.submitting, displayFont: this.displayFont,
+      reducedMotion: this.reducedMotion,
       maxHeight: this.clueDialogHeight(), motionEnabled: this.foreground && !this.reducedMotion && this.recoveryVisible,
       retry: () => this.retryAnswer(), stay: () => this.stayOnQuestion() })
   }
@@ -1387,7 +1393,7 @@ export struct GameplayPage {
     if (this.completionNotice === request) {
       StarwardCombinationNotice({ completedCount: request.count, hasResults: request.hasResults,
         panelWidth: width, maxHeight: height, viewportWidth: this.viewportWidth, displayFont: this.displayFont,
-        finale: request.finale,
+        finale: request.finale, reducedMotion: this.reducedMotion,
         motionEnabled: this.foreground && !this.reducedMotion,
         acknowledge: () => {
           if (request.closing || !this.isCompletionNoticeCurrent(request)) { return; }
@@ -2022,9 +2028,12 @@ export struct GameplayPage {
 
   @Builder
   questionNavigation() {
-    GameplayProgress({ items: this.questionNavigationItems(), activeIndex: this.play.activeIndex,
-      reducedMotion: this.reducedMotion,
-      select: (index: number) => this.selectQuestion(index) })
+    Column() {
+      GameplayProgress({ items: this.questionNavigationItems(), activeIndex: this.play.activeIndex,
+        reducedMotion: this.reducedMotion,
+        active: this.foreground && !this.titleCovered && !this.narrativeCovered && !this.accountCovered,
+        select: (index: number) => this.selectQuestion(index) })
+    }.width('100%').padding(this.readingSidePadding())
   }
 
   @Builder
@@ -2237,21 +2246,24 @@ export struct GameplayPage {
       if (this.readableQuestionId().length > 0) {
         if (this.hasQuestionSwiper()) {
           StarwardQuestionSwiper({ pages: this.swipeableQuestionIds, currentId: this.readableQuestionId(),
+            leftGutter: this.readingGutter(this.leftInset), rightGutter: this.readingGutter(this.rightInset),
             swipeEnabled: this.questionInteractionReady() && this.play.canMoveTo(this.play.activeIndex),
             reducedMotion: this.reducedMotion,
             content: (id: string) => { this.questionCard(id) },
             select: (id: string) => this.selectSwipedQuestion(id),
             settled: (id: string) => this.questionSwiperSettled(id) })
         } else {
-          this.questionCard(this.readableQuestionId())
+          Column() {
+            this.questionCard(this.readableQuestionId())
+          }.width('100%').padding(this.readingSidePadding())
         }
       } else {
         Text('题目尚未解锁，请同步进度后重试。').id('gameplay-question-unavailable').width('100%')
-          .fontSize(14).lineHeight('25.2fp').fontColor($r('app.color.muted'))
+          .padding(this.readingSidePadding()).fontSize(14).lineHeight('25.2fp').fontColor($r('app.color.muted'))
       }
       if (this.play.snapshot?.detail.status === 'completed') {
         Text('本次场次已完成。').id('gameplay-completed-state').width('100%')
-          .fontSize(14).lineHeight('25.2fp').fontColor($r('app.color.accent_text'))
+          .padding(this.readingSidePadding()).fontSize(14).lineHeight('25.2fp').fontColor($r('app.color.accent_text'))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -2260,10 +2272,37 @@ export struct GameplayPage {
   questionRegion() {
     Column({ space: 16 }) {
       if (this.hasLevelMessages()) {
-        StarwardQuestMessages({ groupId: 'gameplay-level-extra', items: this.play.currentLevel()?.extraDisplay ?? [] })
+        Column() {
+          StarwardQuestMessages({ groupId: 'gameplay-level-extra', items: this.play.currentLevel()?.extraDisplay ?? [] })
+        }.width('100%').padding(this.readingSidePadding())
       }
       this.questionBody()
     }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  private gameplayStatus() {
+    Column({ space: this.viewportWidth <= 620 ? 14 : 16 }) {
+      if (this.play.error.length > 0) {
+        StarwardAssignmentRequest({ loadingId: 'gameplay-loading', loadingLabel: '正在展开你的旅程…',
+          displayFont: this.displayFont, message: this.play.loading ? '' : this.play.error, reducedMotion: this.reducedMotion,
+          motionEnabled: this.foreground && !this.reducedMotion && !this.narrativeCovered && !this.accountCovered,
+          retryable: this.interactionReady(),
+          retry: () => this.play.reload(), returnHome: () => this.leave() })
+      } else if (this.play.snapshot !== null && this.play.snapshot.detail.status === 'cancelled') {
+        Text('本次场次已撤回').id('gameplay-cancelled').width('100%').fontFamily(this.displayFont)
+          .fontSize(26).lineHeight('37.7fp').fontColor($r('app.color.strong'))
+        Text('如需继续，请联系游戏管理员重新安排。').width('100%').fontSize(14).lineHeight('25.2fp')
+          .fontColor($r('app.color.muted'))
+        SecondaryAction({ label: '回到首页', nodeId: 'gameplay-leave', reducedMotion: this.reducedMotion,
+          action: () => this.leave() })
+      } else {
+        Text('尚未读取题目，请重新尝试。').id('gameplay-empty').width('100%')
+          .fontSize(14).lineHeight('25.2fp').fontColor($r('app.color.muted'))
+        PrimaryAction({ label: '重新尝试', reducedMotion: this.reducedMotion, letterSpacing: 0.96,
+          actionEnabled: this.interactionReady(), action: () => this.play.reload() })
+      }
+    }.width('100%').padding(this.readingSidePadding()).alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -2272,38 +2311,25 @@ export struct GameplayPage {
       Column({ space: this.viewportWidth <= 620 ? 14 : 16 }) {
         if (this.play.error.length === 0 && this.play.snapshot !== null &&
           this.play.snapshot.detail.extraDisplay.length > 0) {
-          StarwardQuestMessages({ groupId: 'assignment-extra', items: this.play.snapshot.detail.extraDisplay })
+          Column() {
+            StarwardQuestMessages({ groupId: 'assignment-extra', items: this.play.snapshot.detail.extraDisplay })
+          }.width('100%').padding(this.readingSidePadding())
         }
-        if (this.play.error.length > 0) {
-          StarwardAssignmentRequest({ loadingId: 'gameplay-loading', loadingLabel: '正在展开你的旅程…',
-            displayFont: this.displayFont, message: this.play.loading ? '' : this.play.error,
-            motionEnabled: this.foreground && !this.reducedMotion && !this.narrativeCovered && !this.accountCovered,
-            retryable: this.interactionReady(),
-            retry: () => this.play.reload(), returnHome: () => this.leave() })
-        } else if (this.play.snapshot !== null && this.play.snapshot.detail.status === 'cancelled') {
-          Text('本次场次已撤回').id('gameplay-cancelled').width('100%').fontFamily(this.displayFont)
-            .fontSize(26).lineHeight('37.7fp').fontColor($r('app.color.strong'))
-          Text('如需继续，请联系游戏管理员重新安排。').width('100%').fontSize(14).lineHeight('25.2fp')
-            .fontColor($r('app.color.muted'))
-          Button('回到首页', { type: ButtonType.Capsule }).id('gameplay-leave').height(44)
-            .fontSize(14).fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
-            .onClick(() => this.leave())
-        } else if (this.play.snapshot !== null && this.play.snapshot.detail.id.length > 0) {
-          if (this.play.snapshot.detail.totalLevels > 1) {
-            this.questionNavigation()
-          }
-          this.questionRegion()
+        if (this.play.error.length === 0 && this.play.snapshot !== null && this.play.snapshot.detail.id.length > 0 &&
+          this.play.snapshot.detail.status !== 'cancelled') {
+          Column({ space: 6 }) {
+            if (this.play.snapshot.detail.totalLevels > 1) {
+              this.questionNavigation()
+            }
+            this.questionRegion()
+          }.width('100%')
         } else {
-          Text('尚未读取题目，请重新尝试。').id('gameplay-empty').width('100%')
-            .fontSize(14).lineHeight('25.2fp').fontColor($r('app.color.muted'))
-          PrimaryAction({ label: '重新尝试', actionEnabled: this.interactionReady(), action: () => this.play.reload() })
+          this.gameplayStatus()
         }
       }.width('100%').alignItems(HorizontalAlign.Start)
-        .constraintSize({ maxWidth: GAMEPLAY_MAX_CONTENT_WIDTH + Math.max(this.readingGutter(), this.leftInset) +
-          Math.max(this.readingGutter(), this.rightInset) })
-        .padding({ left: Math.max(this.readingGutter(), this.leftInset), right: Math.max(this.readingGutter(), this.rightInset),
-          top: this.readingTopInset(),
-          bottom: this.scrollBottomClearance() })
+        .constraintSize({ maxWidth: GAMEPLAY_MAX_CONTENT_WIDTH + this.readingGutter(this.leftInset) +
+          this.readingGutter(this.rightInset) })
+        .padding({ top: this.readingTopInset(), bottom: this.scrollBottomClearance() })
     }.id('gameplay-page').width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
       .clipContent(ContentClipMode.BOUNDARY)
       .onDidScroll(() => this.syncTitle())
@@ -2490,7 +2516,7 @@ export struct GameplayPage {
         StarwardAssignmentRequest({ loadingId: 'gameplay-loading', loadingLabel: '正在展开你的旅程…',
           motionEnabled: this.foreground &&
           !this.reducedMotion && !this.narrativeCovered && !this.accountCovered, fullScreen: true,
-          topInset: this.statusInset, bottomInset: this.safeBottom() })
+          topInset: this.statusInset, bottomInset: this.safeBottom(), reducedMotion: this.reducedMotion })
       } else {
         this.gameplayForeground()
       }

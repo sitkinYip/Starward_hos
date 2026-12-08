@@ -210,6 +210,7 @@ export struct StarwardBlessSky {
   private stars: BlessStar[] = [];
   private meteors: BlessMeteor[] = [];
   private glyphs: BlessGlyphs | null = null;
+  private glyphShadowPx: number = 0;
   private glyphsSampled: boolean = false;
   private preparedPhrase: string | null = null;
   private preparedReducedMotion: boolean = true;
@@ -239,6 +240,7 @@ export struct StarwardBlessSky {
       this.stopFrames();
     }
     if (this.particleBatches.length === 0) { this.seed(); }
+    this.glyphShadowPx = this.getUIContext().vp2px(22);
     this.updateGlyphs();
     if (!this.reducedMotion && this.sync === null) { this.startFrames(); }
     this.draw(this.reducedMotion || this.sync === null);
@@ -398,7 +400,7 @@ export struct StarwardBlessSky {
     this.canvas.textBaseline = 'middle';
     this.canvas.lineWidth = 1;
     this.canvas.shadowColor = 'rgba(135,206,250,0.4)';
-    this.canvas.shadowBlur = 22;
+    this.canvas.shadowBlur = this.glyphShadowPx;
     this.canvas.fillStyle = '#ecebff';
     this.canvas.strokeStyle = 'rgba(135,206,250,0.10)';
     const x: number = this.stageWidth / 2;

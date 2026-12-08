@@ -1,6 +1,8 @@
 import { curves, UIUtils } from '@kit.ArkUI';
 import { assignmentKind, assignmentState } from '../business/assignmentState';
 import { AssignmentSummary } from '../business/models';
+import { StarwardGlassCard, StarwardGlassTone } from '../ui/StarwardGlassCard';
+import { starwardPress, starwardShadow } from '../ui/StarwardLighting';
 import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/StarwardRadii';
 
 const RING_SIZE: number = 54;
@@ -11,6 +13,7 @@ struct JourneyCardGlow {
   @Require @Param cardWidth: number;
   @Require @Param cardHeight: number;
   @Param unreadId: string = '';
+  @Param inProgress: boolean = false;
   @Param animated: boolean = true;
   @Local private bright: boolean = false;
 
@@ -25,13 +28,14 @@ struct JourneyCardGlow {
     Stack() {
       if (this.unreadId.length > 0) {
         Column() {}.width('100%').height('100%')
-          .border({ width: 4, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.glow_accent') }).blur(4)
+          .border({ width: 2, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.glow_accent_soft') }).blur(2)
         Column() {}.width('100%').height('100%')
           .border({ width: 1, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.accent_border') })
-      } else {
+      }
+      if (this.inProgress) {
         Column() {}.width('100%').height('100%')
           .border({ width: 1, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.glow_accent') })
-          .radialGradient({ center: ['76%', '50%'], radius: 84,
+          .radialGradient({ center: ['76%', '50%'], radius: 128,
             colors: [[$r('app.color.glow_accent_soft'), 0], [$r('app.color.glow_accent_faint'), 0.48],
               [Color.Transparent, 1]] })
       }
@@ -84,6 +88,11 @@ export struct StarwardJourneyCard {
 
   @Computed
   get glowAnimated(): boolean { return this.active && this.inView && !this.reducedMotion; }
+
+  private glassTone(): StarwardGlassTone {
+    if (this.kind === 'locked') { return 'locked'; }
+    return this.kind === 'active' ? 'active' : 'default';
+  }
 
   private scheduleLabel(): string {
     const start: string = this.opensAtText.length > 0 ? `开放 ${this.opensAtText}` : '';
@@ -145,46 +154,48 @@ export struct StarwardJourneyCard {
     }
   }
 
+  @Builder
+  private cardContents() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      if (this.cardWidth > 0 && this.cardHeight > 0 && this.inView && (this.unread || this.kind === 'active')) {
+        JourneyCardGlow({ cardWidth: this.cardWidth, cardHeight: this.cardHeight,
+          unreadId: this.unread ? `assignment-unread-${this.item.id}` : '',
+          inProgress: this.kind === 'active', animated: this.glowAnimated }).position({ x: 0, y: 0 })
+      }
+      Row({ space: 14 }) {
+        Column() {
+          Text(this.item.title).width('100%').fontSize(19).lineHeight('25.65fp')
+            .fontWeight(FontWeight.Medium).fontColor($r('app.color.strong')).wordBreak(WordBreak.BREAK_WORD)
+          if (this.kind === 'waiting' || this.kind === 'expired' || this.kind === 'cancelled') {
+            Text(assignmentState(this.item, this.rank, this.now)).id(`assignment-state-${this.item.id}`)
+              .width('100%').fontSize(12).lineHeight('16fp').fontWeight(FontWeight.Medium)
+              .fontColor($r('app.color.accent_text')).margin({ top: 5 })
+          }
+          this.schedule()
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        this.trailing()
+      }.width('100%').padding({ top: 20, bottom: 20, left: 18, right: 18 })
+        .accessibilityLevel('no-hide-descendants')
+    }.width('100%')
+      .onAreaChange((_previous: Area, current: Area) => {
+        this.cardWidth = Number(current.width);
+        this.cardHeight = Number(current.height);
+      })
+  }
+
   build() {
     Button({ type: ButtonType.Normal }) {
-      Stack({ alignContent: Alignment.TopStart }) {
-        if (this.cardWidth > 0 && this.cardHeight > 0 &&
-          ((this.unread && this.inView) || (this.kind === 'active' && this.glowAnimated))) {
-          JourneyCardGlow({ cardWidth: this.cardWidth, cardHeight: this.cardHeight,
-            unreadId: this.unread ? `assignment-unread-${this.item.id}` : '',
-            animated: this.glowAnimated }).position({ x: 0, y: 0 })
-        }
-        Row({ space: 14 }) {
-          Column() {
-            Text(this.item.title).width('100%').fontSize(19).lineHeight('25.65fp')
-              .fontWeight(FontWeight.Medium).fontColor($r('app.color.strong')).wordBreak(WordBreak.BREAK_WORD)
-            if (this.kind === 'waiting' || this.kind === 'expired' || this.kind === 'cancelled') {
-              Text(assignmentState(this.item, this.rank, this.now)).id(`assignment-state-${this.item.id}`)
-                .width('100%').fontSize(12).lineHeight('16fp').fontWeight(FontWeight.Medium)
-                .fontColor($r('app.color.accent_text')).margin({ top: 5 })
-            }
-            this.schedule()
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          this.trailing()
-        }.width('100%').padding({ top: 20, bottom: 20, left: 18, right: 18 })
-          .accessibilityLevel('no-hide-descendants')
-      }.width('100%')
-        .onAreaChange((_previous: Area, current: Area) => {
-          this.cardWidth = Number(current.width);
-          this.cardHeight = Number(current.height);
-        })
+      StarwardGlassCard({ tone: this.glassTone() }) {
+        this.cardContents()
+      }
     }.id(`assignment-${this.item.id}`).width('100%').padding(0)
-      .border({ width: 1, radius: STARWARD_RADIUS_PANEL,
-        color: this.kind === 'active' ? $r('app.color.accent_border') : $r('app.color.border') })
-      .linearGradient({ angle: 180, colors: [
-        [this.kind === 'active' ? $r('app.color.glass_card_active_top') : $r('app.color.glass_card_top'), 0],
-        [this.kind === 'active' ? $r('app.color.glass_card_active_bottom') : $r('app.color.glass_card_bottom'), 1]
-      ] }).backgroundColor(Color.Transparent)
-      .opacity(this.entrancePending ? 0 : this.kind === 'locked' ? 0.72 : 1).clip(true)
+      .borderRadius(STARWARD_RADIUS_PANEL).backgroundColor(Color.Transparent).clip(false)
+      .stateEffect(!this.reducedMotion).clickEffect(starwardPress(this.reducedMotion))
+      .shadow(this.unread && this.kind !== 'active' && this.kind !== 'locked' ? starwardShadow(this.getUIContext(),
+        { radiusVp: 16, color: $r('app.color.glow_accent_soft') }) : undefined)
+      .opacity(this.entrancePending ? 0 : this.kind === 'locked' ? 0.72 : 1)
       .translate({ y: this.entrancePending ? 18 : 0 })
       .scale({ x: this.entrancePending ? 0.97 : 1, y: this.entrancePending ? 0.97 : 1 })
-      .shadow({ radius: this.kind === 'locked' ? 0 : 12, offsetY: 6,
-        color: this.kind === 'active' ? $r('app.color.glow_accent_soft') : $r('app.color.shadow') })
       .accessibilityText(this.accessibilityLabel()).accessibilityDescription('查看场次详情')
       .onAppear(() => this.enter())
       .onVisibleAreaChange([0], (_expanding: boolean, ratio: number) => { this.inView = ratio > 0; })

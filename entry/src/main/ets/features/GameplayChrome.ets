@@ -1,6 +1,9 @@
 import { Binding, uiMaterial, UIUtils } from '@kit.ArkUI';
+import { StarwardGlassCard } from '../ui/StarwardGlassCard';
 import { STARWARD_SESSION_TITLE_HEIGHT } from '../ui/StarwardGlassHeader';
+import { starwardShadow } from '../ui/StarwardLighting';
 import { StarwardMaterial } from '../ui/StarwardMaterial';
+import { STARWARD_PAGE_TRANSITION_MS } from '../ui/StarwardMotion';
 import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
 
 export const GAMEPLAY_TITLE_MIN_TOP: number = 14;
@@ -12,8 +15,9 @@ export const GAMEPLAY_COMPOSER_MIN_HEIGHT: number = 50;
 
 const PROGRESS_NODE_SIZE: number = 30;
 const PROGRESS_CURRENT_SIZE: number = 36;
+const PROGRESS_HALO_SIZE: number = 54;
 const PROGRESS_GAP: number = 10;
-const PROGRESS_RAIL_INSET: number = 8;
+const PROGRESS_RAIL_INSET: number = 14;
 const PROGRESS_STAR_FILL: string = 'M228.13 116.77 L162.94 93.06 L139.23 27.87 A11.95 11.95 0 0 0 116.77 27.87 ' +
   'L93.06 93.06 L27.87 116.77 A11.95 11.95 0 0 0 27.87 139.23 L93.06 162.94 L116.77 228.13 ' +
   'A11.95 11.95 0 0 0 139.23 228.13 L162.94 162.94 L228.13 139.23 A11.95 11.95 0 0 0 228.13 116.77 Z';
@@ -46,11 +50,9 @@ export struct GameplaySurface {
   build() {
     Column() {
       if (this.lightweight) {
-        Column() { this.content() }.width('100%')
-          .linearGradient({ direction: GradientDirection.Bottom,
-            colors: [[$r('app.color.glass_card_top'), 0], [$r('app.color.glass_card_bottom'), 1]] })
-          .border({ width: 1, radius: this.radius, color: $r('app.color.border_strong') })
-          .clip(true).shadow({ radius: 26, offsetY: 12, color: $r('app.color.shadow') })
+        StarwardGlassCard({ radius: this.radius, strongBorder: true }) {
+          this.content()
+        }
       } else {
         Column() { this.content() }.width('100%')
           .backgroundColor(this.material ? Color.Transparent : $r('app.color.raised'))
@@ -62,10 +64,41 @@ export struct GameplaySurface {
 }
 
 @ComponentV2
+struct GameplayProgressHalo {
+  @Param animated: boolean = false;
+  @Local private inView: boolean = false;
+  @Local private bright: boolean = false;
+
+  @Computed
+  get pulsing(): boolean { return this.animated && this.inView; }
+
+  @Monitor('animated', 'inView')
+  private updatePulse(): void {
+    const pulsing: boolean = this.pulsing;
+    this.getUIContext().animateTo({
+      duration: pulsing ? 2400 : 0, iterations: pulsing ? -1 : 1,
+      playMode: PlayMode.Alternate, curve: Curve.EaseInOut
+    }, () => UIUtils.applySync(() => { this.bright = pulsing; }));
+  }
+
+  build() {
+    Row().width(PROGRESS_CURRENT_SIZE).height(PROGRESS_CURRENT_SIZE)
+      .radialGradient({ center: ['50%', '50%'], radius: PROGRESS_CURRENT_SIZE / 2, colors: [
+        [$r('app.color.star_node_glow'), 0], [$r('app.color.glow_accent_soft'), 0.55], [Color.Transparent, 1]
+      ] })
+      .scale({ x: PROGRESS_HALO_SIZE / PROGRESS_CURRENT_SIZE, y: PROGRESS_HALO_SIZE / PROGRESS_CURRENT_SIZE })
+      .opacity(this.pulsing ? (this.bright ? 1 : 0.55) : 0.8)
+      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+      .onVisibleAreaChange([0], (_expanding: boolean, ratio: number) => { this.inView = ratio > 0; })
+  }
+}
+
+@ComponentV2
 export struct GameplayProgress {
   @Require @Param items: GameplayProgressItem[];
   @Param activeIndex: number = 0;
   @Param reducedMotion: boolean = true;
+  @Param active: boolean = false;
   @Event select: (index: number) => void = () => {};
   private readonly scroller: Scroller = new Scroller();
   private viewportWidth: number = 0;
@@ -87,26 +120,60 @@ export struct GameplayProgress {
     return `第 ${index + 1} 题${index === this.activeIndex ? '，当前题目' : ''}${state}`;
   }
 
+  private lightTransition(): TransitionEffect {
+    return this.reducedMotion ? TransitionEffect.IDENTITY :
+      TransitionEffect.OPACITY.animation({ duration: STARWARD_PAGE_TRANSITION_MS, curve: Curve.EaseInOut });
+  }
+
+  @Builder
+  private filledStar(size: number, color: ResourceColor) {
+    Shape() {
+      Path({ commands: PROGRESS_STAR_FILL }).fill(color)
+    }.width(size).height(size).viewPort({ x: '0px', y: '0px', width: '256px', height: '256px' })
+  }
+
+  @Builder
+  private starGlow(size: number, color: ResourceColor) {
+    Row().width(size).height(size)
+      .radialGradient({ center: ['50%', '50%'], radius: size / 2, colors: [[color, 0], [Color.Transparent, 1]] })
+      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+  }
+
+  @Builder
+  private currentStar() {
+    Stack() {
+      GameplayProgressHalo({ animated: this.active && !this.reducedMotion })
+      Row().width(PROGRESS_CURRENT_SIZE).height(PROGRESS_CURRENT_SIZE).borderRadius(PROGRESS_CURRENT_SIZE / 2)
+        .backgroundColor($r('app.color.accent_soft'))
+        .border({ width: 1, color: $r('app.color.accent_border'), radius: PROGRESS_CURRENT_SIZE / 2 })
+        .shadow(starwardShadow(this.getUIContext(),
+          { radiusVp: 18, color: $r('app.color.glow_accent'), fill: true }))
+      this.starGlow(22, $r('app.color.star_node_glow'))
+      this.filledStar(18, $r('app.color.star_edge'))
+      this.filledStar(14, $r('app.color.star_mid'))
+      this.filledStar(8, $r('app.color.star_core'))
+    }.width('100%').height('100%').transition(this.lightTransition())
+  }
+
   @Builder
   private question(position: Binding<number>) {
     Button({ type: ButtonType.Normal }) {
-      if (position.value === this.activeIndex || this.items[position.value]?.completed) {
-        Shape() {
-          Path({ commands: PROGRESS_STAR_FILL }).fill(position.value === this.activeIndex ?
-            $r('app.color.accent_text') : $r('app.color.accent'))
-        }.width(position.value === this.activeIndex ? 18 : 14).height(position.value === this.activeIndex ? 18 : 14)
-          .viewPort({ x: '0px', y: '0px', width: '256px', height: '256px' }).accessibilityLevel('no')
-      } else {
-        Image($r('app.media.icon_star_four')).width(14).height(14)
-          .fillColor($r('app.color.text_disabled')).accessibilityLevel('no')
-      }
+      Stack() {
+        if (position.value === this.activeIndex) {
+          this.currentStar()
+        } else if (this.items[position.value]?.completed) {
+          this.starGlow(24, $r('app.color.glow_accent_soft'))
+          this.filledStar(14, $r('app.color.accent'))
+        } else {
+          Image($r('app.media.icon_star_four')).width(14).height(14).fillColor($r('app.color.text_disabled'))
+        }
+      }.width('100%').height('100%').clip(false).accessibilityLevel('no-hide-descendants')
     }.id(`gameplay-question-${position.value}`).padding(0)
       .width(position.value === this.activeIndex ? PROGRESS_CURRENT_SIZE : PROGRESS_NODE_SIZE)
       .height(position.value === this.activeIndex ? PROGRESS_CURRENT_SIZE : PROGRESS_NODE_SIZE)
       .borderRadius(PROGRESS_CURRENT_SIZE / 2)
-      .backgroundColor(position.value === this.activeIndex ? $r('app.color.accent_soft') : Color.Transparent)
-      .shadow({ radius: position.value === this.activeIndex ? 12 : 0,
-        color: position.value === this.activeIndex ? $r('app.color.glow_accent_soft') : Color.Transparent })
+      .backgroundColor(Color.Transparent).clip(false).stateEffect(!this.reducedMotion)
+      .animation({ duration: this.reducedMotion ? 0 : STARWARD_PAGE_TRANSITION_MS, curve: Curve.EaseInOut })
       .accessibilityText(this.label(position.value)).accessibilitySelected(position.value === this.activeIndex)
       .enabled(this.items[position.value]?.enabled === true && this.items[position.value]?.locked === false)
       .onClick(() => this.select(position.value))
@@ -119,9 +186,9 @@ export struct GameplayProgress {
           this.question(UIUtils.makeBinding<number>(() =>
             this.items.findIndex((candidate: GameplayProgressItem) => candidate.id === item.id)))
         }, (item: GameplayProgressItem) => item.id)
-      }.padding({ top: 2, bottom: 2, left: PROGRESS_RAIL_INSET, right: PROGRESS_RAIL_INSET })
+      }.padding(PROGRESS_RAIL_INSET)
     }.id('gameplay-question-progress').width('100%').align(Alignment.Center)
-      .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
+      .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).clipContent(ContentClipMode.BOUNDARY)
       .onAreaChange((_previous: Area, current: Area) => {
         const width: number = Number(current.width);
         if (Number.isFinite(width) && width > 0 && width !== this.viewportWidth) {

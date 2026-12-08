@@ -1,4 +1,6 @@
 import { curves } from '@kit.ArkUI';
+import { starwardShadow } from './StarwardLighting';
+import { SecondaryAction } from './SecondaryAction';
 import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_ROUND } from './StarwardRadii';
 
 const NOTICE_TIMEOUT_MS: number = 8000;
@@ -63,10 +65,9 @@ export struct StarwardSyncNotice {
           .id(this.retryMessage.length > 0 ? this.retryNodePrefix + '-error' : this.nodePrefix + '-description')
           .width('100%').fontSize(13).lineHeight('19.5fp').fontColor($r('app.color.muted'))
         if (this.retryMessage.length > 0) {
-          Button('重新同步', { type: ButtonType.Capsule }).id(this.retryNodePrefix + '-retry')
-            .constraintSize({ minHeight: 44 }).fontSize(13).padding({ left: 10, right: 10 })
-            .fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
-            .enabled(this.retryEnabled).onClick(() => this.retry())
+          SecondaryAction({ label: '重新同步', nodeId: this.retryNodePrefix + '-retry', fontSize: 13,
+            horizontalInset: 10, actionEnabled: this.retryEnabled, reducedMotion: this.reducedMotion,
+            action: () => this.retry() })
         }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       Button({ type: ButtonType.Normal }) {
@@ -79,7 +80,7 @@ export struct StarwardSyncNotice {
       .alignItems(VerticalAlign.Center).padding({ left: 16, right: 8, top: 10, bottom: 10 })
       .backgroundColor($r('app.color.raised'))
       .border({ width: 1, color: $r('app.color.accent_border'), radius: STARWARD_RADIUS_CONTROL })
-      .shadow({ radius: 26, color: $r('app.color.choice_shadow'), offsetY: 10 })
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: 26, color: $r('app.color.choice_shadow'), offsetYVp: 10 }))
       .translate({ y: this.reducedMotion ? 0 : this.swipeY }).transition(this.noticeTransition())
       .gesture(PanGesture({ fingers: 1, direction: PanDirection.Up, distance: 8 })
         .onActionUpdate((event: GestureEvent) => { this.swipeY = Math.min(0, event.offsetY); })

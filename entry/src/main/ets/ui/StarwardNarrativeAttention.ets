@@ -1,4 +1,5 @@
 import { curves, uiMaterial, UIUtils } from '@kit.ArkUI';
+import { starwardShadow } from './StarwardLighting';
 import { clueTitle } from '../business/GameplayClues';
 import { GameplayClue } from '../business/GameplayModels';
 import { StarwardMaterial } from './StarwardMaterial';
@@ -108,7 +109,7 @@ export struct StarwardNarrativeAttention {
         Row({ space: 12 }) {
           Stack() {
             Circle().width(46).height(46).fill($r('app.color.accent'))
-              .shadow({ radius: 20, color: $r('app.color.glow_accent_soft') })
+              .shadow(starwardShadow(this.getUIContext(), { radiusVp: 20, color: $r('app.color.glow_accent_soft') }))
             Circle().width(58).height(58).fill(Color.Transparent).stroke($r('app.color.accent'))
               .strokeWidth(1).strokeDashArray([3, 2]).rotate({ angle: this.emblemAngle })
             Image(this.clue.kind === 'letter' ? $r('app.media.icon_clue_letter') : $r('app.media.icon_clue_bless'))
@@ -139,7 +140,8 @@ export struct StarwardNarrativeAttention {
       .systemMaterial(this.material)
       .radialGradient({ center: ['0%', '50%'], radius: '50%',
         colors: [[$r('app.color.glow_accent_soft'), 0], [Color.Transparent, 1]] })
-      .shadow({ radius: 24, color: $r('app.color.glow_accent_soft'), offsetY: 6 })
+      .shadow(starwardShadow(this.getUIContext(),
+        { radiusVp: 24, color: $r('app.color.glow_accent_soft'), offsetYVp: 6 }))
       .clip(true)
       .transition(starwardPageReveal(this.reducedMotion, 8))
       .accessibilityText(`${narrativeAttentionLabel(this.clue.kind)}：${clueTitle(this.clue)}`)

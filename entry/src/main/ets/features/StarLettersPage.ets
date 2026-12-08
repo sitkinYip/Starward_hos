@@ -4,6 +4,7 @@ import { GameplayClue } from '../business/GameplayModels';
 import { journeyNotificationPreview } from '../business/JourneyNotificationContent';
 import { SessionClueEntry, StarLetterEntry } from '../business/StarLetters';
 import { ErrorNotice, ReadFailureCard } from '../ui/ErrorMessages';
+import { SecondaryAction } from '../ui/SecondaryAction';
 import { StarwardErrorToast } from '../ui/StarwardErrorToast';
 import { StarwardJourneyNotificationDialog } from '../ui/StarwardJourneyNotificationDialog';
 import { starwardListReveal } from '../ui/StarwardMotion';
@@ -262,22 +263,21 @@ export struct StarLettersPage {
     if ((combinations ? this.model.clues.pageError : this.model.letters.pageError).length > 0) {
       Column() {
         ErrorNotice({ message: combinations ? this.model.clues.pageError : this.model.letters.pageError,
+          reducedMotion: this.reducedMotion,
           retryable: this.active && this.category === (combinations ? 2 : 1) &&
             !(combinations ? this.model.clues.loading || this.model.openingClueId.length > 0 : this.model.letters.loading),
           retry: () => { void this.loadMore(combinations); } })
       }.id(combinations ? 'session-clues-page-error' : 'star-letters-page-error').width('100%')
     } else if ((combinations ? this.model.clues.nextCursor : this.model.letters.nextCursor) !== null &&
       (combinations ? this.model.clues.error : this.model.letters.error).length === 0) {
-      Button((combinations ? this.model.clues.loadingMore : this.model.letters.loadingMore) ?
-        '正在加载…' : '加载更多', { type: ButtonType.Capsule })
-        .id(combinations ? 'session-clues-load-more' : 'star-letters-load-more')
-        .constraintSize({ minHeight: 44 }).width('100%').fontSize(14)
-        .fontColor($r('app.color.accent_text')).backgroundColor($r('app.color.accent_faint'))
-        .accessibilityText((combinations ? this.model.clues.loadingMore : this.model.letters.loadingMore) ?
-          '正在加载…' : combinations ? '加载更多场次线索' : '加载更多信笺')
-        .enabled(this.active && this.category === (combinations ? 2 : 1) &&
-          !(combinations ? this.model.clues.loading || this.model.openingClueId.length > 0 : this.model.letters.loading))
-        .onClick(() => { void this.loadMore(combinations); })
+      SecondaryAction({ label: (combinations ? this.model.clues.loadingMore : this.model.letters.loadingMore) ?
+        '正在加载…' : '加载更多', nodeId: combinations ? 'session-clues-load-more' : 'star-letters-load-more',
+        tone: 'soft', fullWidth: true, reducedMotion: this.reducedMotion,
+        accessibilityLabel: (combinations ? this.model.clues.loadingMore : this.model.letters.loadingMore) ?
+          '正在加载…' : combinations ? '加载更多场次线索' : '加载更多信笺',
+        actionEnabled: this.active && this.category === (combinations ? 2 : 1) &&
+          !(combinations ? this.model.clues.loading || this.model.openingClueId.length > 0 : this.model.letters.loading),
+        action: () => { void this.loadMore(combinations); } })
     } else if ((combinations ? this.model.clues.reachedEnd : this.model.letters.reachedEnd) &&
       (combinations ? this.model.clues.error : this.model.letters.error).length === 0) {
       Text('没有更多了').id(combinations ? 'session-clues-end' : 'star-letters-end')
@@ -294,6 +294,7 @@ export struct StarLettersPage {
         }
         if (this.model.letters.error.length > 0) {
           ReadFailureCard({ message: this.model.letters.error, nodeId: 'star-letters-error',
+            reducedMotion: this.reducedMotion,
             retryable: this.active && this.category === 1 && !this.model.letters.loading,
             retry: () => { void this.refreshMailbox(1); } })
         } else if (this.model.letters.entries.length > 0) {
@@ -312,8 +313,9 @@ export struct StarLettersPage {
           this.empty(false)
         }
         this.archiveContinuation(false)
-      }.width('100%').padding({ top: 2, bottom: this.bottomClearance, left: 6, right: 6 })
+      }.width('100%').padding({ top: 16, bottom: this.bottomClearance, left: 26, right: 26 })
     }.id('star-letters-scroll').width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
+      .clipContent(ContentClipMode.BOUNDARY)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
@@ -335,7 +337,8 @@ export struct StarLettersPage {
   @Builder
   private swipeAccept(id: string) {
     Button(this.journey.readingId === id ? '正在收下…' : '收下', { type: ButtonType.Normal })
-      .id(`journey-notification-swipe-accept-${id}`).width(88).height('100%').padding(0).borderRadius(0)
+      .id(`journey-notification-swipe-accept-${id}`).width(88).height('100%').padding(0)
+      .borderRadius({ topRight: STARWARD_RADIUS_PANEL, bottomRight: STARWARD_RADIUS_PANEL }).clip(true)
       .fontSize(14).fontWeight(FontWeight.Medium).fontColor($r('app.color.on_accent'))
       .backgroundColor($r('app.color.accent')).enabled(this.journey.readingId.length === 0 && !this.journey.clearingUnread)
       .onClick(() => { void this.journey.markRead(id); })
@@ -360,6 +363,7 @@ export struct StarLettersPage {
       if (this.journey.error.length > 0) {
         ListItem() {
           ReadFailureCard({ message: this.journey.error, nodeId: 'journey-notifications-error',
+            reducedMotion: this.reducedMotion,
             retryId: 'journey-notifications-error-retry', retryable: this.active && this.category === 0 &&
               !this.journey.loading && this.journey.readingId.length === 0 && !this.journey.clearingUnread,
             retry: () => { void this.refreshMailbox(0); } })
@@ -375,13 +379,14 @@ export struct StarLettersPage {
             actionId: `journey-notification-actions-${note.id}`, motionEnabled: this.active && !this.reducedMotion,
             revealDelay: Math.min(120, index * 70), open: () => this.openJourneyNote(note.id),
             markRead: () => { void this.journey.markRead(note.id); } })
-        }.width('100%').borderRadius(STARWARD_RADIUS_PANEL).clip(true)
+        }.width('100%')
           .swipeAction({ end: note.readAt.length === 0 ? () => this.swipeAccept(note.id) : undefined,
             edgeEffect: SwipeEdgeEffect.None })
         if (this.journey.readErrorId === note.id && this.journey.activeNotificationId !== note.id) {
           ListItem() {
             Column() {
-              ErrorNotice({ message: this.journey.readErrorMessage, retryable: this.active && this.category === 0 &&
+              ErrorNotice({ message: this.journey.readErrorMessage, reducedMotion: this.reducedMotion,
+                retryable: this.active && this.category === 0 &&
                 this.journey.readingId.length === 0 && !this.journey.clearingUnread,
                 retry: () => { if (this.active && this.category === 0) { void this.journey.markRead(note.id); } } })
             }.id(`journey-notification-error-${note.id}`).width('100%')
@@ -393,7 +398,8 @@ export struct StarLettersPage {
       }
       ListItem() { Column() {}.height(this.bottomClearance) }
     }.id('journey-notifications-scroll').width('100%').height('100%').scrollBar(BarState.Off)
-      .contentStartOffset(2).padding({ left: 6, right: 6 }).edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+      .contentStartOffset(16).padding({ left: 26, right: 26 }).clipContent(ContentClipMode.BOUNDARY)
+      .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
   @Builder
@@ -412,7 +418,8 @@ export struct StarLettersPage {
   @Builder
   private combinationOpenFailure() {
     Column() {
-      ErrorNotice({ message: this.model.combinationOpenError, retryable: this.active && this.category === 2 &&
+      ErrorNotice({ message: this.model.combinationOpenError, reducedMotion: this.reducedMotion,
+        retryable: this.active && this.category === 2 &&
         !this.model.clues.loading && this.model.openingClueId.length === 0,
         retry: () => { void this.retryCombination(); } })
     }.id('session-clues-open-error').width('100%')
@@ -427,6 +434,7 @@ export struct StarLettersPage {
         }
         if (this.model.clues.error.length > 0) {
           ReadFailureCard({ message: this.model.clues.error, nodeId: 'session-clues-error',
+            reducedMotion: this.reducedMotion,
             retryable: this.active && this.category === 2 && !this.model.clues.loading,
             retry: () => { void this.refreshMailbox(2); } })
         }
@@ -456,8 +464,9 @@ export struct StarLettersPage {
         }
         this.archiveContinuation(true)
       }.width('100%').alignItems(HorizontalAlign.Start)
-        .padding({ top: 2, bottom: this.bottomClearance, left: 6, right: 6 })
+        .padding({ top: 16, bottom: this.bottomClearance, left: 26, right: 26 })
     }.id('session-clues-scroll').width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
+      .clipContent(ContentClipMode.BOUNDARY)
       .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
@@ -470,9 +479,11 @@ export struct StarLettersPage {
 
   build() {
     Column() {
-      this.heading()
-      StarwardCapsuleSegment({ items: this.sections, selectedIndex: this.category, reducedMotion: this.reducedMotion,
-        nodeId: 'mailbox-segment', selectionChanged: (index: number) => this.categoryChanged(index) }).margin({ bottom: 18 })
+      Column() { this.heading() }.width('100%').padding({ left: 20, right: 20 })
+      Column() {
+        StarwardCapsuleSegment({ items: this.sections, selectedIndex: this.category, reducedMotion: this.reducedMotion,
+          nodeId: 'mailbox-segment', selectionChanged: (index: number) => this.categoryChanged(index) })
+      }.width('100%').padding({ left: 20, right: 20 }).margin({ bottom: 4 })
       StarwardPaneTabs({ selectedIndex: this.category, reducedMotion: this.reducedMotion, nodeId: 'mailbox-panes',
         selectionChanged: (index: number) => this.categoryChanged(index),
         first: () => { this.journeyPane() }, second: () => { this.archivePane() },
@@ -494,7 +505,7 @@ export struct StarLettersPage {
         close: () => { this.combinationClue = null; },
         linkHandoffChanged: (active: boolean) => this.onCombinationLinkHandoff(active),
         revalidateAfterLink: () => { void this.revalidateCombinationAfterLink(); } })
-    }.id('star-letters-page').width('100%').height('100%').padding({ left: 20, right: 20, top: 16 })
+    }.id('star-letters-page').width('100%').height('100%').padding({ top: 16 })
       .opacity(!this.active || this.reducedMotion || this.revealed ? 1 : 0)
       .translate({ y: !this.active || this.reducedMotion || this.revealed ? 0 : 14 })
       .animation(starwardListReveal(this.active && !this.reducedMotion))

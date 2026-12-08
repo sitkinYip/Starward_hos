@@ -1,4 +1,5 @@
 import { curves, UIUtils } from '@kit.ArkUI';
+import { starwardShadow } from './StarwardLighting';
 import { GameNotification } from '../business/GameNotification';
 import { QUEST_BGM_SIZE, questBgmRatio } from '../business/QuestBgmDock';
 import { JourneyLauncherPosition } from '../platform/JourneyLauncherPosition';
@@ -277,8 +278,7 @@ export struct StarwardJourneyLauncher {
     }.id('gameplay-journey-launcher').width(JOURNEY_LAUNCHER_SIZE).height(JOURNEY_LAUNCHER_SIZE).padding(0)
       .backgroundColor(this.opened ? $r('app.color.surface_hover') : $r('app.color.raised'))
       .border({ width: 1, color: $r('app.color.accent_border'), radius: JOURNEY_LAUNCHER_SIZE / 2 })
-      .shadow({ radius: this.getUIContext().vp2px(16), color: $r('app.color.choice_shadow'),
-        offsetY: this.getUIContext().vp2px(5) })
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: 16, color: $r('app.color.choice_shadow'), offsetYVp: 5 }))
       .clickEffect(this.reducedMotion || this.dragging ? null : { level: ClickEffectLevel.LIGHT, scale: 0.94 })
       .accessibilityText(this.opened ? '关闭旅途来信' : '打开旅途来信')
       .accessibilityDescription(`${this.unreadCount} 封未读，可拖动移动并贴边`)

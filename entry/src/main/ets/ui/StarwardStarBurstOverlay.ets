@@ -1,4 +1,5 @@
 import { curves, UIUtils } from '@kit.ArkUI';
+import { PrimaryAction } from './PrimaryAction';
 import { StarwardAnswerResultOverlay } from './StarwardAnswerResultOverlay';
 import { starwardCountUp } from './StarwardMotion';
 
@@ -150,14 +151,9 @@ export struct StarwardStarBurstOverlay {
         Text('正在跳转下一题').id('gameplay-burst-auto-next').constraintSize({ minHeight: 48 })
           .fontSize(16).fontWeight(600).fontColor($r('app.color.accent_text')).textAlign(TextAlign.Center)
       } else {
-        Button(this.actionLabel, { type: ButtonType.Capsule })
-          .id('gameplay-burst-action').constraintSize({ minHeight: 48, minWidth: 132 })
-          .padding({ left: 20, right: 20 }).fontSize(16).fontWeight(600)
-          .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-          .linearGradient({ direction: GradientDirection.Bottom,
-            colors: [[$r('app.color.accent_strong'), 0], [$r('app.color.accent'), 1]] })
-          .shadow({ radius: 16, offsetY: 6, color: $r('app.color.glow_accent_soft') })
-          .defaultFocus(true).onClick(() => this.proceed())
+        PrimaryAction({ label: this.actionLabel, nodeId: 'gameplay-burst-action', fullWidth: false, minHeight: 48,
+          minWidth: 132, horizontalInset: 20, reducedMotion: this.reducedMotion, initialFocus: true,
+          action: () => this.proceed() })
       }
     }.padding({ left: 22, right: 22 }).width('100%').constraintSize({ maxWidth: 384 })
   }

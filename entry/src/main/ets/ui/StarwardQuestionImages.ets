@@ -4,6 +4,7 @@ import { QuestionImageCache } from '../platform/QuestionImageCache';
 import { QuestionImageFailure, QuestionImageLoader, QuestionImageResult } from '../platform/QuestionImageLoader';
 import { STARWARD_PAGE_TRANSITION_MS, starwardPageReveal } from './StarwardMotion';
 import { STARWARD_RADIUS_CONTROL } from './StarwardRadii';
+import { SecondaryAction } from './SecondaryAction';
 
 /** One mounted image holds a display reference and owns its pending load. */
 @ComponentV2
@@ -153,10 +154,8 @@ struct QuestionImageCell {
         Column({ space: 4 }) {
           Text('图片加载失败').id(this.imageId + '-error').fontSize(13).lineHeight('22.1fp')
             .fontColor($r('app.color.muted'))
-          Button('重新加载', { type: ButtonType.Capsule }).id(this.imageId + '-retry')
-            .constraintSize({ minHeight: 44, minWidth: 88 }).fontSize(13)
-            .fontColor($r('app.color.accent_text')).backgroundColor(Color.Transparent)
-            .onClick(() => { if (this.active && this.state === 'failed') { this.load(); } })
+          SecondaryAction({ label: '重新加载', nodeId: this.imageId + '-retry', minWidth: 88, fontSize: 13,
+            reducedMotion: this.reducedMotion, action: () => { if (this.active && this.state === 'failed') { this.load(); } } })
         }.width('100%').alignItems(HorizontalAlign.Start)
       } else if (this.reserveLoadingSpace) {
         Column() {

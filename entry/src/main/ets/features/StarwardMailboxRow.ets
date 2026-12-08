@@ -1,4 +1,5 @@
 import { LengthMetrics, UIUtils } from '@kit.ArkUI';
+import { StarwardGlassCard } from '../ui/StarwardGlassCard';
 import { starwardListReveal } from '../ui/StarwardMotion';
 import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/StarwardRadii';
 
@@ -46,7 +47,8 @@ export struct StarwardMailboxRow {
     return Number.isNaN(date.getTime()) ? '时间待确认' : LETTER_DATE.format(date);
   }
 
-  build() {
+  @Builder
+  private rowContent() {
     Stack({ alignContent: Alignment.End }) {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 14 }) {
@@ -88,22 +90,28 @@ export struct StarwardMailboxRow {
         }.width('100%').alignItems(VerticalAlign.Center)
           .padding({ top: 14, bottom: 14, left: 16, right: this.unread ? 52 : 16 })
       }.id(this.nodeId).width('100%').constraintSize({ minHeight: 76 }).padding(0).borderRadius(STARWARD_RADIUS_PANEL)
-        .backgroundColor(Color.Transparent).accessibilityDescription(this.opening ? '正在打开线索' : '')
+        .backgroundColor(Color.Transparent).stateEffect(this.motionEnabled)
+        .accessibilityDescription(this.opening ? '正在打开线索' : '')
         .onClick(() => { if (!this.opening) { this.open(); } })
       if (this.unread && this.actionId.length > 0) {
         Button({ type: ButtonType.Normal }) {
           Image($r('app.media.icon_dots_three')).width(22).height(22).objectFit(ImageFit.Contain)
             .fillColor($r('app.color.subtle')).accessibilityLevel('no')
         }.id(this.actionId).width(40).height(44).padding(0).margin({ right: 6 })
-          .borderRadius(STARWARD_RADIUS_ROUND).backgroundColor(Color.Transparent)
+          .borderRadius(STARWARD_RADIUS_ROUND).backgroundColor(Color.Transparent).stateEffect(this.motionEnabled)
           .enabled(!this.reading).accessibilityText('来信操作')
           .bindMenu([{ value: '标为已读', action: () => this.markRead() }],
             { placement: Placement.BottomRight, borderRadius: STARWARD_RADIUS_PANEL })
       }
-    }.width('100%').backgroundColor(this.unread ? $r('app.color.glass_card_active_top') : $r('app.color.glass_card_top'))
-      .border({ width: 1, radius: STARWARD_RADIUS_PANEL,
-        color: this.unread ? $r('app.color.accent_border') : $r('app.color.border') })
-      .clip(true).opacity(!this.motionEnabled || this.revealed ? 1 : 0)
+    }.width('100%')
+  }
+
+  build() {
+    Column() {
+      StarwardGlassCard({ tone: this.unread ? 'active' : 'default' }) {
+        this.rowContent()
+      }
+    }.width('100%').opacity(!this.motionEnabled || this.revealed ? 1 : 0)
       .translate({ y: !this.motionEnabled || this.revealed ? 0 : 14 })
       .animation(starwardListReveal(this.motionEnabled, this.revealDelay))
       .onAppear(() => {

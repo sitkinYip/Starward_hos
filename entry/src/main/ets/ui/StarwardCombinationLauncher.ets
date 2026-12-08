@@ -1,4 +1,5 @@
 import { curves, uiMaterial } from '@kit.ArkUI';
+import { starwardShadow } from './StarwardLighting';
 import { QUEST_BGM_SIZE } from '../business/QuestBgmDock';
 import { COMBINATION_LAUNCHER_DEFAULT_Y, CombinationLauncherPosition } from '../platform/CombinationLauncherPosition';
 import { StarwardMaterial } from './StarwardMaterial';
@@ -134,7 +135,8 @@ export struct StarwardCombinationLauncher {
             }.width(34).height(34).borderRadius(999)
               .linearGradient({ direction: GradientDirection.Bottom,
                 colors: [[$r('app.color.accent_strong'), 0], [$r('app.color.accent'), 1]] })
-              .shadow({ radius: 12, color: $r('app.color.glow_accent_soft'), offsetY: 3 })
+              .shadow(starwardShadow(this.getUIContext(),
+                { radiusVp: 12, color: $r('app.color.glow_accent_soft'), offsetYVp: 3 }))
               .accessibilityLevel('no-hide-descendants')
             Text('查看本场线索').fontSize(13).fontWeight(600)
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).fontColor($r('app.color.strong'))
@@ -145,7 +147,8 @@ export struct StarwardCombinationLauncher {
         }.id('gameplay-combination-launcher').width(this.buttonWidth()).height(this.buttonHeight()).padding(0)
           .backgroundColor(this.material ? $r('app.color.glass_floating') : $r('app.color.raised'))
           .systemMaterial(this.material).border({ width: 1, color: $r('app.color.accent_border'), radius: 999 })
-          .shadow({ radius: 16, color: $r('app.color.choice_shadow'), offsetY: 5 })
+          .shadow(starwardShadow(this.getUIContext(),
+            { radiusVp: 16, color: $r('app.color.choice_shadow'), offsetYVp: 5 }))
           .scale({ x: this.dragging ? 0.96 : 1, y: this.dragging ? 0.96 : 1 })
           .accessibilityText('查看本场线索').accessibilityDescription('可拖动移动并贴边')
           .onClick(() => { if (!this.dragging && Date.now() >= this.suppressTapUntil) { this.open(); } })

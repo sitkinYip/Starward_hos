@@ -2,8 +2,9 @@ import { curves, UIUtils } from '@kit.ArkUI';
 import { GameReward, RewardStatus } from '../business/GameReward';
 import { QuestionImageCache } from '../platform/QuestionImageCache';
 import { QuestionImageLoader, QuestionImageResult } from '../platform/QuestionImageLoader';
+import { StarwardGlassCard } from '../ui/StarwardGlassCard';
 import { starwardListReveal } from '../ui/StarwardMotion';
-import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
+import { STARWARD_RADIUS_CONTROL } from '../ui/StarwardRadii';
 import { RewardsViewModel } from './RewardsViewModel';
 
 function rewardStatus(status: RewardStatus): string {
@@ -158,7 +159,8 @@ export struct RewardCard {
     }
   }
 
-  build() {
+  @Builder
+  private cardBody() {
     if (this.entry !== undefined) {
       Column() {
         Button({ type: ButtonType.Normal, stateEffect: !this.reducedMotion }) {
@@ -182,13 +184,17 @@ export struct RewardCard {
           .accessibilityText('查看' + this.entry.snapshot.name + '详情，' + rewardStatus(this.entry.status) +
             (this.pending && this.unread ? '，未读' : '') + '，数量 ' + this.entry.quantity.toString())
           .onClick(() => { if (this.active) { this.model.open(this.rewardId); } })
-      }.id('reward-card-' + this.rewardId).width('100%').backgroundColor($r('app.color.glass_card_top'))
-        .background(this.sweep(), { align: Alignment.TopStart })
-        .border({ width: 1,
-          radius: STARWARD_RADIUS_PANEL, color: this.pending ? $r('app.color.reward_border') : $r('app.color.border') })
-        .clip(true)
-        .shadow({ radius: this.pending ? 14 : 8, offsetY: 5,
-          color: this.pending ? $r('app.color.reward_glow') : $r('app.color.shadow') })
+      }.width('100%').background(this.sweep(), { align: Alignment.TopStart })
+    }
+  }
+
+  build() {
+    if (this.entry !== undefined) {
+      Column() {
+        StarwardGlassCard({ tone: this.pending ? 'reward' : 'default' }) {
+          this.cardBody()
+        }
+      }.id('reward-card-' + this.rewardId).width('100%')
         .opacity(this.reducedMotion || this.revealed ? 1 : 0)
         .translate({ y: this.reducedMotion || this.revealed ? 0 : 14 })
         .animation(starwardListReveal(this.active && !this.reducedMotion, this.delay))

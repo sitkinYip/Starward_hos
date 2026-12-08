@@ -1,6 +1,8 @@
 import { AvatarImage } from '../business/models';
 import { InlineError } from '../ui/ErrorMessages';
 import { LabeledInput } from '../ui/LabeledInput';
+import { PrimaryAction } from '../ui/PrimaryAction';
+import { SecondaryAction } from '../ui/SecondaryAction';
 import { StarwardPlayerAvatar } from '../ui/StarwardPlayerAvatar';
 import { STARWARD_RADIUS_CONTROL } from '../ui/StarwardRadii';
 import { SliceViewModel } from './SliceViewModel';
@@ -9,6 +11,7 @@ import { SliceViewModel } from './SliceViewModel';
 export struct PassportProfileEditor {
   @Require @Param vm: SliceViewModel;
   @Param pickingAvatar: boolean = false;
+  @Param reducedMotion: boolean = true;
   @Event chooseAvatar: () => void = () => {};
 
   private editorDisabled(): boolean {
@@ -22,10 +25,9 @@ export struct PassportProfileEditor {
           avatar: this.vm.profilePreview || this.vm.avatarImage, avatarSize: 64,
           decodeFailed: (avatar: AvatarImage) => this.vm.reportAvatarDecodeFailure(avatar) })
         Column({ space: 6 }) {
-          Button(this.pickingAvatar ? '正在准备照片…' : '更换头像', { type: ButtonType.Capsule })
-            .id('profile-avatar-pick').constraintSize({ minHeight: 44 }).fontSize(14)
-            .fontColor($r('app.color.accent_text')).backgroundColor($r('app.color.accent_faint'))
-            .enabled(!this.editorDisabled() && !this.pickingAvatar).onClick(() => this.chooseAvatar())
+          SecondaryAction({ label: this.pickingAvatar ? '正在准备照片…' : '更换头像', nodeId: 'profile-avatar-pick',
+            tone: 'soft', reducedMotion: this.reducedMotion, actionEnabled: !this.editorDisabled() && !this.pickingAvatar,
+            action: () => this.chooseAvatar() })
           Text('JPG / PNG / WebP · 原图最大 50 MB，裁剪后自动压缩')
             .fontSize(12).lineHeight('18fp').fontColor($r('app.color.muted'))
           if (this.vm.profileUpload !== null) {
@@ -35,9 +37,9 @@ export struct PassportProfileEditor {
       }.width('100%').alignItems(VerticalAlign.Center)
       if (this.vm.avatarError.length > 0) {
         InlineError({ message: this.vm.avatarError, fieldId: 'avatar-error' })
-        Button('重新尝试', { type: ButtonType.Capsule }).id('avatar-retry').height(44)
-          .fontColor($r('app.color.accent_text')).backgroundColor($r('app.color.accent_faint'))
-          .enabled(!this.vm.avatarBusy).onClick(() => this.vm.loadAvatar(true))
+        SecondaryAction({ label: '重新尝试', nodeId: 'avatar-retry', tone: 'soft', fontSize: 16,
+          actionEnabled: !this.vm.avatarBusy, reducedMotion: this.reducedMotion,
+          action: () => this.vm.loadAvatar(true) })
       }
       LabeledInput({ label: '显示昵称', fieldId: 'profile-name', value: this.vm.profileName, fieldLimit: 40,
         disabled: this.editorDisabled(), changed: (value: string) => this.vm.editProfileName(value) })
@@ -52,10 +54,9 @@ export struct PassportProfileEditor {
         Text('资料已保存。新的名片，新的出发。').id('profile-saved').fontSize(13).lineHeight('22fp')
           .fontColor($r('app.color.accent_text'))
       }
-      Button(this.vm.profileBusy ? '正在保存…' : '保存资料', { type: ButtonType.Capsule })
-        .id('profile-save').width('100%').height(52).fontSize(16).fontWeight(600)
-        .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-        .enabled(!this.editorDisabled() && !this.pickingAvatar).onClick(() => this.vm.saveProfile())
+      PrimaryAction({ label: this.vm.profileBusy ? '正在保存…' : '保存资料', nodeId: 'profile-save',
+        reducedMotion: this.reducedMotion, actionEnabled: !this.editorDisabled() && !this.pickingAvatar,
+        action: () => this.vm.saveProfile() })
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 }
@@ -63,6 +64,7 @@ export struct PassportProfileEditor {
 @ComponentV2
 export struct PassportPasswordEditor {
   @Require @Param vm: SliceViewModel;
+  @Param reducedMotion: boolean = true;
   @Event logout: () => void = () => {};
   @Local private oldPassword: string = '';
   @Local private newPassword: string = '';
@@ -97,14 +99,12 @@ export struct PassportPasswordEditor {
         Text('密码已更新。你的冒险记录，安心留在这里。').id('security-saved')
           .fontSize(13).lineHeight('22fp').fontColor($r('app.color.accent_text'))
       }
-      Button(this.vm.securityBusy ? '正在保存…' : '保存新密码', { type: ButtonType.Capsule })
-        .id('security-save').width('100%').height(52).fontSize(16).fontWeight(600)
-        .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))
-        .enabled(!this.editorDisabled())
-        .onClick(() => this.vm.changeAccountPassword(this.oldPassword, this.newPassword, this.confirmation))
+      PrimaryAction({ label: this.vm.securityBusy ? '正在保存…' : '保存新密码', nodeId: 'security-save',
+        reducedMotion: this.reducedMotion, actionEnabled: !this.editorDisabled(),
+        action: () => this.vm.changeAccountPassword(this.oldPassword, this.newPassword, this.confirmation) })
       if (this.vm.securityUnconfirmed) {
-        Button('退出登录', { type: ButtonType.Normal }).id('security-unconfirmed-logout').width('100%').height(44)
-          .fontColor($r('app.color.text')).backgroundColor($r('app.color.surface')).onClick(() => this.logout())
+        SecondaryAction({ label: '退出登录', nodeId: 'security-unconfirmed-logout', fullWidth: true, tone: 'outlined',
+          fontSize: 16, reducedMotion: this.reducedMotion, action: () => this.logout() })
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }

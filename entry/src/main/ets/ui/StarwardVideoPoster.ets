@@ -1,4 +1,5 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
+import { starwardShadow } from './StarwardLighting';
 import { AppEnvironment } from '../platform/AppEnvironment';
 import { QuestionImageCache } from '../platform/QuestionImageCache';
 import { QuestionImageFailure, QuestionImageLoader, QuestionImageResult } from '../platform/QuestionImageLoader';
@@ -111,7 +112,7 @@ export struct StarwardVideoPoster {
         SymbolGlyph($r('sys.symbol.play_fill')).fontSize('16vp').fontColor([$r('app.color.on_accent')])
       }.width(this.option ? 34 : 58).height(this.option ? 34 : 58)
         .backgroundColor($r('app.color.accent')).borderRadius(this.option ? 17 : 29)
-        .shadow({ radius: 18, color: $r('app.color.accent_soft') })
+        .shadow(starwardShadow(this.getUIContext(), { radiusVp: 18, color: $r('app.color.accent_soft') }))
     }.hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
   }
 
