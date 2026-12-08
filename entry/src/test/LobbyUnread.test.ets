@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameReward } from '../main/ets/business/GameReward';
-import { AssignmentSummary } from '../main/ets/business/models';
+import { AssignmentSummary } from '../main/ets/business/Models';
 import { LobbyUnreadHistory, LobbyUnreadStore } from '../main/ets/business/LobbyUnreadHistory';
 import { LobbyUnread } from '../main/ets/features/LobbyUnread';
 

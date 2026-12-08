@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { LaunchRoutes, PUSH_OPEN_ACTION, PushRoute, WidgetRoute } from '../main/ets/platform/LaunchRoutes';
+import { LaunchRoutes, PUSH_OPEN_ACTION, PushRoute, WidgetRoute } from '../main/ets/platform/routing/LaunchRoutes';
 
 export default function routeTests(): void {
   describe('Routes', () => {

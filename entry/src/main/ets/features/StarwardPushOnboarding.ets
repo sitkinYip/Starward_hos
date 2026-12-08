@@ -1,7 +1,7 @@
 import { PromptAction } from '@kit.ArkUI';
-import { PrimaryAction } from '../ui/PrimaryAction';
-import { SecondaryAction } from '../ui/SecondaryAction';
-import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
+import { PrimaryAction } from '../ui/primitives/PrimaryAction';
+import { SecondaryAction } from '../ui/primitives/SecondaryAction';
+import { STARWARD_RADIUS_PANEL } from '../ui/core/StarwardRadii';
 import { PushOnboardingViewModel } from './PushOnboardingViewModel';
 
 /** An optional native dialog; the host owns every eligibility and OS-permission decision. */

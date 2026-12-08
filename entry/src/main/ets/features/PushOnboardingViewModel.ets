@@ -15,6 +15,7 @@ export class PushOnboardingViewModel {
   private readonly subscriptions: PushSubscriptionsViewModel;
   private readonly store: PushOnboardingStore;
   private owner: string = '';
+  private ownerRevision: number = -1;
   private eligible: boolean = false;
   private epoch: number = 0;
   private actionAccepted: boolean = false;
@@ -25,11 +26,14 @@ export class PushOnboardingViewModel {
   }
 
   bindOwner(owner: string): void {
-    if (owner === this.owner) { return; }
+    const revision: number = this.subscriptions.ownerRevision(owner);
+    if (owner === this.owner && revision === this.ownerRevision) { return; }
     this.dismiss();
+    // 会话绑定账号，引导关闭时只清除同一账号代次的订阅请求。
+    this.subscriptions.clearPromptScope(this.owner, this.ownerRevision);
     this.eligible = false;
     this.owner = owner;
-    this.subscriptions.bindOwner(owner);
+    this.ownerRevision = revision;
     this.subscriptionApproved = false;
   }
 
@@ -40,11 +44,15 @@ export class PushOnboardingViewModel {
   }
 
   private current(epoch: number): boolean {
-    return epoch === this.epoch && this.eligible && this.owner.length > 0;
+    return epoch === this.epoch && this.eligible && this.hasCurrentOwner();
+  }
+
+  private hasCurrentOwner(): boolean {
+    return this.ownerRevision >= 0 && this.subscriptions.ownerRevision(this.owner) === this.ownerRevision;
   }
 
   private async check(): Promise<void> {
-    if (this.owner.length === 0 || !this.eligible) { return; }
+    if (!this.eligible || !this.hasCurrentOwner()) { return; }
     const epoch: number = ++this.epoch;
     try {
       if (this.store.wasPrompted(this.owner)) { return; }
@@ -64,7 +72,7 @@ export class PushOnboardingViewModel {
     } finally {
       if (epoch === this.epoch) {
         this.checking = false;
-        if (this.phase === 'hidden') { this.subscriptions.setActive(false); }
+        if (this.phase === 'hidden' && this.hasCurrentOwner()) { this.subscriptions.setActive(false); }
       }
     }
   }
@@ -77,12 +85,14 @@ export class PushOnboardingViewModel {
     this.error = '';
     this.retryAvailable = false;
     this.actionAccepted = false;
-    this.subscriptions.dismissConfirmation();
-    this.subscriptions.setActive(false);
+    if (this.hasCurrentOwner()) {
+      this.subscriptions.dismissConfirmation();
+      this.subscriptions.setActive(false);
+    }
   }
 
   private canAct(phase: PushOnboardingPhase): boolean {
-    return this.eligible && this.owner.length > 0 && this.phase === phase && !this.busy &&
+    return this.eligible && this.hasCurrentOwner() && this.phase === phase && !this.busy &&
       !this.subscriptions.busy && !this.subscriptions.saving;
   }
 

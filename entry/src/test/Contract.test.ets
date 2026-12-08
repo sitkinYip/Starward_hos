@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { GameFailure } from '../main/ets/business/models';
+import { GameFailure } from '../main/ets/business/Models';
 import { decodeApiFailure, decodeAssignment, decodeAssignments, decodeFileToken, decodeLogin, decodePassword,
   decodeNotifications, decodeNotificationReceipt, decodePlayer, decodeRewards } from '../main/ets/data/DtoDecoder';
 import { WEB_ASSIGNMENT_JSON, WEB_ASSIGNMENTS_JSON, WEB_PLAYER_JSON } from './fixtures/WebFixture';

@@ -1,6 +1,6 @@
 import { window } from '@kit.ArkUI';
 import { describe, expect, it } from '@ohos/hypium';
-import { VideoFullscreenOrientation } from '../main/ets/platform/VideoFullscreenOrientation';
+import { VideoFullscreenOrientation } from '../main/ets/platform/media/VideoFullscreenOrientation';
 
 interface StatusBarWrite {
   name: string;

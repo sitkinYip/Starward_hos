@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { createSliceViewModel } from '../main/ets/features/createSliceViewModel';
-import { SliceViewModel } from '../main/ets/features/SliceViewModel';
+import { createAppSessionViewModel } from '../main/ets/features/createAppSessionViewModel';
+import { AppSessionViewModel } from '../main/ets/features/AppSessionViewModel';
 import { AppEnvironment } from '../main/ets/platform/AppEnvironment';
 
 export default function environmentTests(): void {
@@ -11,7 +11,7 @@ export default function environmentTests(): void {
       try {
         AppEnvironment.endpoint = '';
         AppEnvironment.configurationError = '隔离测试环境配置无效，请重新准备测试构建。';
-        const model: SliceViewModel = createSliceViewModel();
+        const model: AppSessionViewModel = createAppSessionViewModel();
         expect(model.mode).assertEqual('unavailable');
         expect(model.errorCode).assertEqual('CONFIG_ERROR');
         await model.login('alice', 'Starward1234');
@@ -37,7 +37,7 @@ export default function environmentTests(): void {
       try {
         AppEnvironment.endpoint = '';
         AppEnvironment.configurationError = '';
-        const model: SliceViewModel = createSliceViewModel();
+        const model: AppSessionViewModel = createAppSessionViewModel();
         expect(model.mode).assertEqual('mock');
         expect(model.errorCode).assertEqual('');
         await model.login('alice', 'Starward1234');

@@ -1,7 +1,8 @@
 import { GameRepository } from '../business/GameRepository';
+import { AccountScoped } from './session/AccountScoped';
 import { NarrativeContent } from '../business/NarrativeModels';
 import { ReadCancellation } from '../business/ReadCancellation';
-import { GameFailure } from '../business/models';
+import { GameFailure, errorMessage, isPlayerSessionFailure } from '../business/Models';
 
 type NarrativeSource = 'quest' | 'quest-clue' | 'star-letters' | 'journey';
 
@@ -18,7 +19,7 @@ export class NarrativeRoute {
 }
 
 @ObservedV2
-export class NarrativeViewModel {
+export class NarrativeViewModel implements AccountScoped {
   @Trace route: NarrativeRoute | null = null;
   @Trace content: NarrativeContent | null = null;
   @Trace loading: boolean = false;
@@ -86,10 +87,8 @@ export class NarrativeViewModel {
       }
     } catch (error) {
       if (this.pending !== attempt) { return; }
-      const message: string = error instanceof Error && error.message.length > 0 ? error.message :
-        '故事暂时无法打开，请稍后重试。';
-      if (error instanceof GameFailure && (error.status === 401 || error.code === 'ACCOUNT_DISABLED' ||
-        error.code === 'PASSWORD_CHANGE_REQUIRED')) {
+      const message: string = errorMessage(error as Object, '故事暂时无法打开，请稍后重试。');
+      if (isPlayerSessionFailure(error as Object)) {
         this.expireSession(message);
       } else {
         this.error = message;

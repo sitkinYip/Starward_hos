@@ -1,11 +1,14 @@
 import { GameRepository } from '../business/GameRepository';
-import { GameFailure, isPlayerSessionFailure } from '../business/models';
+import { AccountScoped } from './session/AccountScoped';
+import { GameFailure, errorMessage, isPlayerSessionFailure } from '../business/Models';
 import { JourneyPushSubscription, PERSONAL_JOURNEY_SCOPE, PushSubscriptionCommand } from '../business/PushSubscription';
 import { ReadCancellation } from '../business/ReadCancellation';
-import { createRequestIdentity } from '../platform/RequestIdentity';
+import { createRequestIdentity } from '../platform/network/RequestIdentity';
+
+const SUBSCRIPTION_FAILURE_MESSAGE: string = '暂时无法同步订阅，请重试。';
 
 @ObservedV2
-export class PushSubscriptionsViewModel {
+export class PushSubscriptionsViewModel implements AccountScoped {
   @Trace subscription: JourneyPushSubscription | null = null;
   @Trace loaded: boolean = false;
   @Trace busy: boolean = false;
@@ -36,6 +39,18 @@ export class PushSubscriptionsViewModel {
   bindOwner(owner: string): void {
     if (owner === this.owner) { return; }
     this.owner = owner;
+    this.clearScope();
+  }
+
+  ownerRevision(owner: string): number {
+    return owner.length > 0 && this.owner === owner ? this.generation : -1;
+  }
+
+  clearPromptScope(owner: string, revision: number): void {
+    if (revision >= 0 && this.ownerRevision(owner) === revision) { this.clearScope(); }
+  }
+
+  private clearScope(): void {
     this.generation++;
     this.cancelRead();
     this.subscription = null;
@@ -70,10 +85,6 @@ export class PushSubscriptionsViewModel {
     this.busy = false;
   }
 
-  private message(error: Object): string {
-    return error instanceof Error && error.message.length > 0 ? error.message : '暂时无法同步订阅，请重试。';
-  }
-
   async refresh(): Promise<void> {
     if (this.owner.length === 0 || !this.active || this.busy || this.command !== null) { return; }
     if (this.repository.journeyPushSubscription === undefined) {
@@ -101,7 +112,7 @@ export class PushSubscriptionsViewModel {
     } catch (error) {
       if (generation === this.generation && this.read === read && !read.cancelled) {
         if (isPlayerSessionFailure(error as Object)) { this.rejectSession(error as Object); return; }
-        this.error = this.message(error as Object);
+        this.error = errorMessage(error as Object, SUBSCRIPTION_FAILURE_MESSAGE);
       }
     } finally {
       if (generation === this.generation && this.read === read) {
@@ -177,7 +188,7 @@ export class PushSubscriptionsViewModel {
     } catch (error) {
       if (generation !== this.generation || this.command !== command) { return false; }
       if (isPlayerSessionFailure(error as Object)) { this.rejectSession(error as Object); return false; }
-      this.writeError = this.message(error as Object);
+      this.writeError = errorMessage(error as Object, SUBSCRIPTION_FAILURE_MESSAGE);
       if (error instanceof GameFailure && error.status >= 400 && error.status < 500 &&
         error.status !== 408 && error.status !== 429) {
         this.command = null;

@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { PushStatus } from '../business/PushRegistration';
-import { HarmonyPush } from '../platform/HarmonyPush';
+import { HarmonyPush } from '../platform/push/HarmonyPush';
 import { PushPermissionFlow, PushPermissionPlatform } from './PushPermissionFlow';
 
 class HarmonyPushPermissionPlatform implements PushPermissionPlatform {

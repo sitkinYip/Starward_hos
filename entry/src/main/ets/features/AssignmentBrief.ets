@@ -1,11 +1,11 @@
 import { LengthMetrics } from '@kit.ArkUI';
-import { assignmentKind, assignmentState } from '../business/assignmentState';
-import { AssignmentDetail } from '../business/models';
-import { DetailFact } from '../ui/DetailFact';
-import { ErrorNotice } from '../ui/ErrorMessages';
-import { PrimaryAction } from '../ui/PrimaryAction';
-import { SecondaryAction } from '../ui/SecondaryAction';
-import { starwardPageReveal } from '../ui/StarwardMotion';
+import { assignmentKind, assignmentState } from '../business/AssignmentState';
+import { AssignmentDetail } from '../business/Models';
+import { DetailFact } from './lobby/DetailFact';
+import { ErrorNotice } from '../ui/core/ErrorMessages';
+import { PrimaryAction } from '../ui/primitives/PrimaryAction';
+import { SecondaryAction } from '../ui/primitives/SecondaryAction';
+import { starwardPageReveal } from '../ui/core/StarwardMotion';
 import { GameplaySurface } from './GameplayChrome';
 
 /** Read-only presentation of the authorized detail and the entry actions it offers. */

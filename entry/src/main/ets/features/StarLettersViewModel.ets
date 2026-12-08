@@ -1,12 +1,22 @@
 import { GameRepository } from '../business/GameRepository';
+import { AccountScoped } from './session/AccountScoped';
 import { GameplayClue } from '../business/GameplayModels';
 import { ReadCancellation } from '../business/ReadCancellation';
 import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail, SessionClueEntry, StarLetterEntry }
   from '../business/StarLetters';
-import { GameFailure, isPlayerSessionFailure, isTransientReadFailure } from '../business/models';
+import { GameFailure, errorMessage, isPlayerSessionFailure, isTransientReadFailure } from '../business/Models';
+
+export interface MailboxFeedState {
+  loading: boolean;
+  loadingMore: boolean;
+  reachedEnd: boolean;
+  error: string;
+  pageError: string;
+  nextCursor: string | null;
+}
 
 @ObservedV2
-export class MailboxCategoryState<T> {
+export class MailboxCategoryState<T> implements MailboxFeedState {
   @Trace entries: T[] = [];
   @Trace ready: boolean = false;
   @Trace loading: boolean = false;
@@ -61,7 +71,7 @@ export class MailboxCategoryState<T> {
 }
 
 @ObservedV2
-export class StarLettersViewModel {
+export class StarLettersViewModel implements AccountScoped {
   readonly letters: MailboxCategoryState<StarLetterEntry> =
     new MailboxCategoryState<StarLetterEntry>((entry: StarLetterEntry) => entry.id);
   readonly clues: MailboxCategoryState<SessionClueEntry> =
@@ -130,7 +140,7 @@ export class StarLettersViewModel {
       if (this.combinationOpening !== attempt || this.endExpiredSession(error as Object) ||
         (error instanceof GameFailure && error.code === 'CANCELLED')) { return null; }
       if (!isTransientReadFailure(error as Object)) { this.removeClue(entry); }
-      this.combinationOpenError = this.message(error as Object, '场次线索暂时无法读取，请稍后重试。');
+      this.combinationOpenError = errorMessage(error as Object, '场次线索暂时无法读取，请稍后重试。');
       return null;
     } finally {
       if (this.combinationOpening === attempt) {
@@ -177,7 +187,7 @@ export class StarLettersViewModel {
         (error instanceof GameFailure && error.code === 'CANCELLED')) { return ''; }
       const fallback: string = category === 'star_letters' ? '信笺暂时无法读取，请稍后重试。' :
         '场次线索暂时无法读取，请稍后重试。';
-      const message: string = this.message(error as Object, fallback);
+      const message: string = errorMessage(error as Object, fallback);
       if (isTransientReadFailure(error as Object)) {
         if (append) { state.pageError = message; }
         else if (state.ready) { return message; }
@@ -201,11 +211,7 @@ export class StarLettersViewModel {
   private endExpiredSession(error: Object): boolean {
     if (!isPlayerSessionFailure(error)) { return false; }
     this.bindOwner('');
-    this.expireSession(this.message(error, '请重新登录。'));
+    this.expireSession(errorMessage(error, '请重新登录。'));
     return true;
-  }
-
-  private message(error: Object, fallback: string): string {
-    return error instanceof Error && error.message.length > 0 ? error.message : fallback;
   }
 }

@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AssignmentSummary, AvatarImage, AvatarUpload, GameFailure, Player } from '../main/ets/business/models';
+import { AssignmentSummary, AvatarImage, AvatarUpload, GameFailure, Player } from '../main/ets/business/Models';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
 import { PassportSummary, summarizePassport } from '../main/ets/business/PassportSummary';
-import { SliceViewModel } from '../main/ets/features/SliceViewModel';
+import { AppSessionViewModel } from '../main/ets/features/AppSessionViewModel';
 
 const INITIAL_PASSWORD: string = 'Starward1234';
 const FIRST_PASSWORD: string = 'NewStarward1234';
@@ -21,7 +21,7 @@ function avatarImage(): AvatarImage {
   return value;
 }
 
-async function enterHome(viewModel: SliceViewModel): Promise<void> {
+async function enterHome(viewModel: AppSessionViewModel): Promise<void> {
   await viewModel.login('alice', INITIAL_PASSWORD);
   await viewModel.changePassword(INITIAL_PASSWORD, FIRST_PASSWORD, FIRST_PASSWORD);
 }
@@ -163,7 +163,7 @@ export default function profileViewModelTests(): void {
 
     it('refreshKeepsAnUnsavedNameAndAvatarDraft', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       const oldName: string = viewModel.player.displayName;
       viewModel.openProfile();
@@ -180,7 +180,7 @@ export default function profileViewModelTests(): void {
 
     it('emptyNameNeverWritesAndProfileSaveIsSingleFlight', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       viewModel.editProfileName('  ');
       await viewModel.saveProfile();
@@ -200,7 +200,7 @@ export default function profileViewModelTests(): void {
 
     it('sameValueNicknameEchoPreservesSavedFeedbackUntilTheUserActuallyEdits', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       viewModel.editProfileName('  原生资料验收者  ');
       await viewModel.saveProfile();
@@ -232,7 +232,7 @@ export default function profileViewModelTests(): void {
 
     it('failedSaveKeepsTheDraftAndExplicitRetryUsesServerResult', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       const oldName: string = viewModel.player.displayName;
       viewModel.editProfileName('新的名片');
@@ -255,7 +255,7 @@ export default function profileViewModelTests(): void {
 
     it('lateProfileSuccessCannotRestoreStateAfterLogout', 0, async () => {
       const repository: DeferredProfileRepository = new DeferredProfileRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       const latePlayer: Player = viewModel.player;
       repository.holdProfile = true;
@@ -277,7 +277,7 @@ export default function profileViewModelTests(): void {
 
     it('oldMeSuccessCannotRollBackTheSavedProfile', 0, async () => {
       const repository: DeferredMeRepository = new DeferredMeRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       const oldPlayer: Player = viewModel.player;
       repository.holdNextMe = true;
@@ -295,7 +295,7 @@ export default function profileViewModelTests(): void {
 
     it('expectedCancellationOfOldMeDoesNotCreateAFalseSyncError', 0, async () => {
       const repository: DeferredMeRepository = new DeferredMeRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       repository.holdNextMe = true;
       const syncing: Promise<void> = viewModel.refresh();
@@ -311,7 +311,7 @@ export default function profileViewModelTests(): void {
 
     it('ordinaryPasswordSuccessStaysHomeAndSignalsFieldClearing', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       viewModel.editProfileName('尚未保存的名字');
       const writes: number = calls(repository, 'changePassword');
@@ -330,7 +330,7 @@ export default function profileViewModelTests(): void {
 
     it('lostOrdinaryPasswordResponseRequiresReloginWithoutAnyReplay', 0, async () => {
       const repository: LostAccountPasswordRepository = new LostAccountPasswordRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       repository.dropPasswordResponse = true;
       const passwordWrites: number = calls(repository, 'changePassword');
@@ -357,7 +357,7 @@ export default function profileViewModelTests(): void {
 
     it('wrongCurrentPasswordPreservesADefiniteErrorAndAllowsANewAttempt', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       const writes: number = calls(repository, 'changePassword');
       await viewModel.changeAccountPassword('WrongPassword123', NEXT_PASSWORD, NEXT_PASSWORD);
@@ -372,7 +372,7 @@ export default function profileViewModelTests(): void {
 
     it('avatarFile401IsRetryableWhileMainAuthentication401LogsOut', 0, async () => {
       const repository: AvatarFailureRepository = new AvatarFailureRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       await viewModel.loadAvatar(true);
       expect(viewModel.gate).assertEqual('home');
@@ -388,7 +388,7 @@ export default function profileViewModelTests(): void {
 
     it('avatarFailurePersistsAcrossProfileAndMeRefreshUntilExplicitRetry', 0, async () => {
       const repository: RecoverableAvatarRepository = new RecoverableAvatarRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       await repository.updateProfile(viewModel.player.displayName, avatarUpload());
       await viewModel.refresh();
@@ -419,7 +419,7 @@ export default function profileViewModelTests(): void {
 
     it('undecodableCurrentAvatarKeepsItsErrorAcrossSyncUntilExplicitReload', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       await repository.updateProfile(viewModel.player.displayName, avatarUpload());
       await viewModel.refresh();
@@ -448,7 +448,7 @@ export default function profileViewModelTests(): void {
 
     it('successfulInflightReloadClearsTheOldImagesLateDecodeError', 0, async () => {
       const repository: DeferredAvatarRepository = new DeferredAvatarRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       viewModel.player.avatar = 'private-avatar.jpg';
       const initialLoading: Promise<void> = viewModel.loadAvatar();
@@ -480,7 +480,7 @@ export default function profileViewModelTests(): void {
 
     it('lateDecodeFailuresCannotClearANewerImageOrPolluteLogoutAndTheNextLogin', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       await repository.updateProfile(viewModel.player.displayName, avatarUpload());
       await viewModel.refresh();
@@ -521,7 +521,7 @@ export default function profileViewModelTests(): void {
 
     it('undecodablePreviewCannotBeUploadedAgainAndKeepsOnlyTheNicknameDraft', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       viewModel.editProfileName('保留下来的昵称');
       viewModel.selectProfileAvatar(avatarUpload());
@@ -555,7 +555,7 @@ export default function profileViewModelTests(): void {
 
     it('logoutClearsSelectedAndPendingAvatarAndIgnoresLateBytes', 0, async () => {
       const repository: DeferredAvatarRepository = new DeferredAvatarRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       viewModel.player.avatar = 'private-avatar.jpg';
       viewModel.selectProfileAvatar(avatarUpload());

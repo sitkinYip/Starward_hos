@@ -1,4 +1,4 @@
-import { GameFailure } from './models';
+import { GameFailure } from './Models';
 
 export class SavedSession {
   readonly token: string;

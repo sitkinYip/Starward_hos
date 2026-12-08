@@ -1,4 +1,4 @@
-import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, Player } from './models';
+import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, Player } from './Models';
 import { GameplayAnswerResult, GameplayMinigameStartResult, GameplayMinigameSubmitInput,
   GameplaySnapshot } from './GameplayModels';
 import { NarrativeContent } from './NarrativeModels';

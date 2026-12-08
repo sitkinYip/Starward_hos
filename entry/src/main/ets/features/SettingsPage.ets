@@ -1,9 +1,9 @@
 import { PushStatus } from '../business/PushRegistration';
-import { InstalledAppVersion, readInstalledAppVersion } from '../platform/InstalledAppVersion';
-import { InlineError } from '../ui/ErrorMessages';
-import { SecondaryAction } from '../ui/SecondaryAction';
-import { StarwardGlassCard } from '../ui/StarwardGlassCard';
-import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
+import { InstalledAppVersion, readInstalledAppVersion } from '../platform/window/InstalledAppVersion';
+import { InlineError } from '../ui/core/ErrorMessages';
+import { SecondaryAction } from '../ui/primitives/SecondaryAction';
+import { StarwardGlassCard } from '../ui/primitives/StarwardGlassCard';
+import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_PANEL } from '../ui/core/StarwardRadii';
 import { PushSubscriptionsViewModel } from './PushSubscriptionsViewModel';
 import { StarwardPushSubscriptions } from './StarwardPushSubscriptions';
 import { ProgressWatchViewModel } from './ProgressWatchViewModel';

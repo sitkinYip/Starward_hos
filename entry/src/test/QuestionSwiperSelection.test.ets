@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { QuestionSwiperSelection } from '../main/ets/ui/QuestionSwiperSelection';
+import { QuestionSwiperSelection } from '../main/ets/features/gameplay/ui/QuestionSwiperSelection';
 
 export default function questionSwiperSelectionTests(): void {
   describe('QuestionSwiperSelection', () => {

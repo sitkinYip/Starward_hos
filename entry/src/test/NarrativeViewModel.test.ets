@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { NarrativeBless, NarrativeContent, NarrativeLetter } from '../main/ets/business/NarrativeModels';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
-import { GameFailure } from '../main/ets/business/models';
+import { GameFailure } from '../main/ets/business/Models';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
 import { NarrativeRoute, NarrativeViewModel } from '../main/ets/features/NarrativeViewModel';
 

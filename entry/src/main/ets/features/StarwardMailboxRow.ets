@@ -1,11 +1,9 @@
 import { LengthMetrics, UIUtils } from '@kit.ArkUI';
-import { StarwardGlassCard } from '../ui/StarwardGlassCard';
-import { starwardListReveal } from '../ui/StarwardMotion';
-import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/StarwardRadii';
+import { formatShortDateTime } from '../ui/core/StarwardDateFormat';
+import { StarwardGlassCard } from '../ui/primitives/StarwardGlassCard';
+import { starwardListReveal } from '../ui/core/StarwardMotion';
+import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/core/StarwardRadii';
 
-const LETTER_DATE = new Intl.DateTimeFormat('zh-CN', {
-  year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
-});
 const OPENING_HINT_DELAY_MS: number = 180;
 
 /** Shared card appearance. Each inbox owns loading, navigation and receipt writes. */
@@ -43,8 +41,7 @@ export struct StarwardMailboxRow {
   }
 
   private dateLabel(): string {
-    const date: Date = new Date(this.sentAt);
-    return Number.isNaN(date.getTime()) ? '时间待确认' : LETTER_DATE.format(date);
+    return formatShortDateTime(this.sentAt, true, '时间待确认');
   }
 
   @Builder

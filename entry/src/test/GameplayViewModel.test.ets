@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { GameFailure } from '../main/ets/business/models';
+import { GameFailure } from '../main/ets/business/Models';
 import { GameplayClue, GameplaySnapshot } from '../main/ets/business/GameplayModels';
 import { MockGameRepository, sampleAssignment, sampleGameplaySnapshot } from '../main/ets/data/MockGameRepository';
 import { GameplayViewModel } from '../main/ets/features/GameplayViewModel';

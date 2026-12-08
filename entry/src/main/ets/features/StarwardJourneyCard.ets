@@ -1,9 +1,10 @@
 import { curves, UIUtils } from '@kit.ArkUI';
-import { assignmentKind, assignmentState } from '../business/assignmentState';
-import { AssignmentSummary } from '../business/models';
-import { StarwardGlassCard, StarwardGlassTone } from '../ui/StarwardGlassCard';
-import { starwardPress, starwardShadow } from '../ui/StarwardLighting';
-import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/StarwardRadii';
+import { assignmentKind, assignmentState } from '../business/AssignmentState';
+import { AssignmentSummary } from '../business/Models';
+import { StarwardGlassCard, StarwardGlassTone } from '../ui/primitives/StarwardGlassCard';
+import { starwardPress, starwardShadow } from '../ui/core/StarwardLighting';
+import { STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/core/StarwardRadii';
+import { StarwardSkeletonCard, StarwardSkeletonPulse } from '../ui/primitives/StarwardSkeleton';
 
 const RING_SIZE: number = 54;
 const CARD_ENTRANCE_DELAYS: number[] = [0, 120, 240, 320];
@@ -206,37 +207,20 @@ export struct StarwardJourneyCard {
 @ComponentV2
 export struct StarwardJourneyLoading {
   @Param animated: boolean = false;
-  @Local private pulsing: boolean = false;
+  @Local private pulse: StarwardSkeletonPulse = new StarwardSkeletonPulse();
 
   @Monitor('animated')
   private updatePulse(): void {
-    this.getUIContext().animateTo({
-      duration: this.animated ? 1000 : 0,
-      iterations: this.animated ? -1 : 1,
-      playMode: PlayMode.Alternate,
-      curve: curves.cubicBezierCurve(0.2, 0, 0, 1)
-    }, () => UIUtils.applySync(() => { this.pulsing = this.animated; }));
+    this.pulse.update(this.getUIContext(), this.animated, curves.cubicBezierCurve(0.2, 0, 0, 1));
   }
 
   build() {
     Column({ space: 16 }) {
       ForEach([0, 1], () => {
-        Row({ space: 16 }) {
-          Column().width(70).height(110)
-            .backgroundColor($r('app.color.accent_soft')).borderRadius(STARWARD_RADIUS_CONTROL)
-          Column({ space: 16 }) {
-            Row().height(46).width('100%')
-              .backgroundColor($r('app.color.accent_soft')).borderRadius(STARWARD_RADIUS_CONTROL)
-            Row().height(46).width('65%')
-              .backgroundColor($r('app.color.accent_soft')).borderRadius(STARWARD_RADIUS_CONTROL)
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        }.width('100%').constraintSize({ minHeight: 160 }).padding(24)
-          .backgroundColor($r('app.color.surface'))
-          .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_PANEL })
-          .accessibilityLevel('no-hide-descendants')
+        StarwardSkeletonCard({ surface: $r('app.color.surface'), lineHeight: 46 })
       }, (index: number) => index.toString())
     }.id('journey-loading').width('100%').accessibilityText('正在展开你的旅程…')
-      .opacity(this.animated ? (this.pulsing ? 0.85 : 0.4) : 1)
+      .opacity(this.pulse.opacity(this.animated))
       .onAppear(() => this.updatePulse())
   }
 }

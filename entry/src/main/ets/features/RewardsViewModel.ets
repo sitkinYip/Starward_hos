@@ -1,12 +1,13 @@
 import { GameRepository } from '../business/GameRepository';
+import { AccountScoped } from './session/AccountScoped';
 import { GameReward } from '../business/GameReward';
-import { GameFailure, isTransientReadFailure } from '../business/models';
+import { GameFailure, errorMessage, isPlayerSessionFailure, isTransientReadFailure } from '../business/Models';
 import { ReadCancellation } from '../business/ReadCancellation';
 
 const POLL_MS: number = 5000;
 
 @ObservedV2
-export class RewardsViewModel {
+export class RewardsViewModel implements AccountScoped {
   @Trace entries: GameReward[] = [];
   @Trace selected: GameReward | null = null;
   @Trace loading: boolean = false;
@@ -171,7 +172,7 @@ export class RewardsViewModel {
   private acceptError(error: Object): void {
     if (error instanceof GameFailure) {
       if (error.code === 'CANCELLED') { return; }
-      if (error.status === 401 || error.code === 'ACCOUNT_DISABLED' || error.code === 'PASSWORD_CHANGE_REQUIRED') {
+      if (isPlayerSessionFailure(error)) {
         this.clear();
         this.rejectSession(error);
         return;
@@ -190,6 +191,6 @@ export class RewardsViewModel {
       }
     }
     this.resolveSyncFailure();
-    this.error = error instanceof Error && error.message.length > 0 ? error.message : '暂时无法打开收藏。';
+    this.error = errorMessage(error, '暂时无法打开收藏。');
   }
 }

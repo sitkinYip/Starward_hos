@@ -1,7 +1,8 @@
 import { GameNotification } from '../business/GameNotification';
+import { AccountScoped } from './session/AccountScoped';
 import { GameRepository } from '../business/GameRepository';
 import { ReadCancellation } from '../business/ReadCancellation';
-import { GameFailure, isTransientReadFailure } from '../business/models';
+import { GameFailure, errorMessage, isPlayerSessionFailure, isTransientReadFailure } from '../business/Models';
 
 const POLL_MS: number = 5000;
 const READ_BATCH_LIMIT: number = 200;
@@ -17,7 +18,7 @@ class RouteArchiveNote {
 }
 
 @ObservedV2
-export class JourneyNotificationsViewModel {
+export class JourneyNotificationsViewModel implements AccountScoped {
   @Trace entries: GameNotification[] = [];
   @Trace loading: boolean = false;
   @Trace error: string = '';
@@ -164,7 +165,7 @@ export class JourneyNotificationsViewModel {
   acceptHomeFailure(error: Object, revision: number): void {
     if (this.currentHomeFeed(revision) && !this.hasBaseline &&
       !(error instanceof GameFailure && error.code === 'CANCELLED')) {
-      this.error = this.message(error, '来信暂时无法读取，请重试。');
+      this.error = errorMessage(error, '来信暂时无法读取，请重试。');
     }
   }
 
@@ -296,7 +297,7 @@ export class JourneyNotificationsViewModel {
     } catch (error) {
       if (generation === this.generation && !this.endExpiredSession(error as Object)) {
         this.readErrorId = id;
-        this.readErrorMessage = this.message(error as Object, '已读状态暂时无法保存，请重试。');
+        this.readErrorMessage = errorMessage(error as Object, '已读状态暂时无法保存，请重试。');
       }
       return false;
     } finally {
@@ -383,7 +384,7 @@ export class JourneyNotificationsViewModel {
     } catch (error) {
       if (this.pending !== attempt || this.endExpiredSession(error as Object) ||
         (error instanceof GameFailure && error.code === 'CANCELLED')) { return ''; }
-      const message: string = this.message(error as Object, '来信暂时无法读取，请重试。');
+      const message: string = errorMessage(error as Object, '来信暂时无法读取，请重试。');
       if (isTransientReadFailure(error as Object)) {
         if (this.hasBaseline) { return manual ? message : ''; }
       } else {
@@ -440,14 +441,9 @@ export class JourneyNotificationsViewModel {
   }
 
   private endExpiredSession(error: Object): boolean {
-    if (!(error instanceof GameFailure) || (error.status !== 401 && error.code !== 'ACCOUNT_DISABLED' &&
-      error.code !== 'PASSWORD_CHANGE_REQUIRED')) { return false; }
+    if (!isPlayerSessionFailure(error)) { return false; }
     this.bindOwner('');
-    this.expireSession(this.message(error, '请重新登录。'));
+    this.expireSession(errorMessage(error, '请重新登录。'));
     return true;
-  }
-
-  private message(error: Object, fallback: string): string {
-    return error instanceof Error && error.message.length > 0 ? error.message : fallback;
   }
 }

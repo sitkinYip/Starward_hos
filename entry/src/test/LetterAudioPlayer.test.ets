@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { LetterAudioPlayer } from '../main/ets/platform/LetterAudioPlayer';
-import { ForegroundAudioChannel, ForegroundAudioRole, QuestBgmState } from '../main/ets/platform/QuestBgmPlayer';
+import { LetterAudioPlayer } from '../main/ets/platform/media/LetterAudioPlayer';
+import { ForegroundAudioChannel, ForegroundAudioRole, QuestBgmState } from '../main/ets/platform/media/QuestBgmPlayer';
 
 const MUSIC: string = 'https://media.example/letter.mp3';
 const VOICE: string = 'https://media.example/voice.mp3';

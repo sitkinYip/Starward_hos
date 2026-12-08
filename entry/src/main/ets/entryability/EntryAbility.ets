@@ -17,18 +17,19 @@ import { AbilityConstant, Configuration, ConfigurationConstant, UIAbility, Want 
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
 import { formInfo } from '@kit.FormKit';
-import { AppLifecycle } from '../platform/AppLifecycle';
+import { AppLifecycle } from '../platform/window/AppLifecycle';
 import { AppEnvironment } from '../platform/AppEnvironment';
-import { AppTheme } from '../platform/AppTheme';
-import { pruneAbandonedClueVideos } from '../platform/ClueVideoFile';
-import { reportWindowMetrics } from '../platform/WindowMetrics';
-import { LaunchRoutes } from '../platform/LaunchRoutes';
-import { HarmonyPush } from '../platform/HarmonyPush';
-import { runTlsProbe } from '../platform/TlsProbe';
-import { ImmersiveWindow } from '../platform/ImmersiveWindow';
-import { QuestBgmPlayer } from '../platform/QuestBgmPlayer';
+import { AppTheme } from '../platform/window/AppTheme';
+import { pruneAbandonedClueVideos } from '../platform/media/ClueVideoFile';
+import { reportWindowMetrics } from '../platform/window/WindowMetrics';
+import { LaunchRoutes } from '../platform/routing/LaunchRoutes';
+import { HarmonyPush } from '../platform/push/HarmonyPush';
+import { runTlsProbe } from '../platform/network/TlsProbe';
+import { ImmersiveWindow } from '../platform/window/ImmersiveWindow';
+import { QuestBgmPlayer } from '../platform/media/QuestBgmPlayer';
 
 const DOMAIN = 0x0000;
+const TAG: string = 'StarwardAbility';
 
 export default class EntryAbility extends UIAbility {
   private integrationWindow: window.Window | null = null;
@@ -61,9 +62,9 @@ export default class EntryAbility extends UIAbility {
         this.context.getApplicationContext().setFontSizeScale(AppEnvironment.fontScale);
       }
     } catch (err) {
-      hilog.warn(DOMAIN, 'testTag', 'Failed to set the integration font scale');
+      hilog.warn(DOMAIN, TAG, 'Failed to set the integration font scale');
     }
-    hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+    hilog.info(DOMAIN, TAG, '%{public}s', 'Ability onCreate');
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
@@ -83,14 +84,14 @@ export default class EntryAbility extends UIAbility {
     QuestBgmPlayer.releaseAll();
     HarmonyPush.forgetAbility(this);
     this.immersiveWindow.detach();
-    hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onDestroy');
+    hilog.info(DOMAIN, TAG, '%{public}s', 'Ability onDestroy');
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
-    hilog.info(DOMAIN, 'testTag', 'Ability onWindowStageCreate');
+    hilog.info(DOMAIN, TAG, 'Ability onWindowStageCreate');
     this.activeStage = windowStage;
     const generation: number = ++this.stageGeneration;
-    this.prepareWindowStage(windowStage, generation);
+    void this.prepareWindowStage(windowStage, generation);
   }
 
   private async prepareWindowStage(windowStage: window.WindowStage, generation: number): Promise<void> {
@@ -111,11 +112,11 @@ export default class EntryAbility extends UIAbility {
         return;
       }
       if (err.code) {
-        hilog.error(DOMAIN, 'testTag', 'Failed to load the content');
+        hilog.error(DOMAIN, TAG, 'Failed to load the content');
         return;
       }
       AppTheme.restore(this.context);
-      hilog.info(DOMAIN, 'testTag', 'Succeeded in loading the content');
+      hilog.info(DOMAIN, TAG, 'Succeeded in loading the content');
       reportWindowMetrics(windowStage, this.context.config.fontSizeScale || 1, this.context.config.colorMode);
     });
   }
@@ -125,7 +126,7 @@ export default class EntryAbility extends UIAbility {
     const colorMode: ConfigurationConstant.ColorMode | undefined = newConfig.colorMode === undefined ?
       this.context.config.colorMode : newConfig.colorMode;
     AppTheme.updateResolved(colorMode);
-    this.immersiveWindow.updateColorMode(colorMode).then(() => {
+    void this.immersiveWindow.updateColorMode(colorMode).then(() => {
       if (generation !== this.stageGeneration) {
         return;
       }
@@ -133,6 +134,8 @@ export default class EntryAbility extends UIAbility {
       if (stage !== null) {
         reportWindowMetrics(stage, this.context.config.fontSizeScale || 1, this.context.config.colorMode);
       }
+    }).catch(() => {
+      hilog.warn(DOMAIN, TAG, 'Window color mode update was not completed');
     });
   }
 
@@ -143,19 +146,19 @@ export default class EntryAbility extends UIAbility {
     this.keepIntegrationScreenOn(false);
     this.integrationWindow = null;
     // Main window is destroyed, release UI related resources
-    hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onWindowStageDestroy');
+    hilog.info(DOMAIN, TAG, '%{public}s', 'Ability onWindowStageDestroy');
   }
 
   onForeground(): void {
     this.keepIntegrationScreenOn(true);
     this.immersiveWindow.updateColorMode(this.context.config.colorMode);
     AppLifecycle.publish(true);
-    hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onForeground');
+    hilog.info(DOMAIN, TAG, '%{public}s', 'Ability onForeground');
   }
 
   onBackground(): void {
     this.keepIntegrationScreenOn(false);
     AppLifecycle.publish(false);
-    hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onBackground');
+    hilog.info(DOMAIN, TAG, '%{public}s', 'Ability onBackground');
   }
 }

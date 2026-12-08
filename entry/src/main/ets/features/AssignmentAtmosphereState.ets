@@ -1,8 +1,8 @@
 import { common } from '@kit.AbilityKit';
 import { QuestBgmPosition } from '../business/QuestBgmDock';
-import { QuestionImageCache } from '../platform/QuestionImageCache';
-import { isQuestBgmSource, QuestBgmPlayer, QuestBgmState } from '../platform/QuestBgmPlayer';
-import { QuestBgmPreference } from '../platform/QuestBgmPreference';
+import { QuestionImageCache } from '../platform/media/QuestionImageCache';
+import { isQuestBgmSource, QuestBgmPlayer, QuestBgmState } from '../platform/media/QuestBgmPlayer';
+import { QuestBgmPreference } from '../platform/storage/QuestBgmPreference';
 
 /** The same assignment destination owns the background and music before and after entry. */
 @ObservedV2

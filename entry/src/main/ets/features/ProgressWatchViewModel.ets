@@ -1,10 +1,11 @@
 import { GameRepository } from '../business/GameRepository';
-import { GameFailure, isPlayerSessionFailure, isTransientReadFailure } from '../business/models';
+import { AccountScoped } from './session/AccountScoped';
+import { GameFailure, errorMessage, isPlayerSessionFailure, isTransientReadFailure } from '../business/Models';
 import {
   PROGRESS_EVENT_KINDS, ProgressWatch, ProgressWatchCommand, ProgressWatchDetail, ProgressWatchList
 } from '../business/ProgressWatch';
 import { ReadCancellation } from '../business/ReadCancellation';
-import { createRequestIdentity } from '../platform/RequestIdentity';
+import { createRequestIdentity } from '../platform/network/RequestIdentity';
 import { WidgetSync, widgetResourceUnavailable } from './WidgetSync';
 
 const GRANT_UNAVAILABLE: string = '该场次的进度授权已失效。';
@@ -24,8 +25,10 @@ function sameEvents(left: string[], right: string[]): boolean {
   return left.length === right.length && left.every((event: string) => right.includes(event));
 }
 
+const PROGRESS_FAILURE_MESSAGE: string = '暂时无法读取场次进度，请重试。';
+
 @ObservedV2
-export class ProgressWatchViewModel {
+export class ProgressWatchViewModel implements AccountScoped {
   @Trace settingsVisible: boolean = false;
   @Trace items: ProgressWatch[] = [];
   @Trace detail: ProgressWatchDetail | null = null;
@@ -233,7 +236,7 @@ export class ProgressWatchViewModel {
     } catch (error) {
       if (this.read !== read || (error instanceof GameFailure && error.code === 'CANCELLED')) { return ''; }
       const failure: Object = error as Object;
-      const message: string = this.errorMessage(failure);
+      const message: string = errorMessage(failure, PROGRESS_FAILURE_MESSAGE);
       if (isPlayerSessionFailure(failure)) {
         this.items = [];
         this.confirmedEmpty = false;
@@ -316,10 +319,6 @@ export class ProgressWatchViewModel {
     this.watchPageExpiry();
   }
 
-  private errorMessage(error: Object): string {
-    return error instanceof Error && error.message.length > 0 ? error.message : '暂时无法读取场次进度，请重试。';
-  }
-
   choose(kind: string, checked: boolean): void {
     if (this.detail === null || this.saving || this.pending !== null || !PROGRESS_EVENT_KINDS.includes(kind)) { return; }
     this.draft = PROGRESS_EVENT_KINDS.filter((item: string) => item === kind ? checked : this.draft.includes(item));
@@ -379,7 +378,7 @@ export class ProgressWatchViewModel {
       if (generation !== this.generation) { return; }
       this.watchPageExpiry();
       if (this.pending !== write) { return; }
-      this.writeError = this.errorMessage(failure);
+      this.writeError = errorMessage(failure, PROGRESS_FAILURE_MESSAGE);
       const status: number = failure instanceof GameFailure ? failure.status : 0;
       if (this.widgets !== null && widgetResourceUnavailable(failure)) {
         this.widgets.observeWatchLoss(this.widgets.beginWatchRead(), id);

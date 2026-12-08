@@ -1,15 +1,15 @@
-import { AvatarImage } from '../business/models';
-import { InlineError } from '../ui/ErrorMessages';
-import { LabeledInput } from '../ui/LabeledInput';
-import { PrimaryAction } from '../ui/PrimaryAction';
-import { SecondaryAction } from '../ui/SecondaryAction';
-import { StarwardPlayerAvatar } from '../ui/StarwardPlayerAvatar';
-import { STARWARD_RADIUS_CONTROL } from '../ui/StarwardRadii';
-import { SliceViewModel } from './SliceViewModel';
+import { AvatarImage } from '../business/Models';
+import { InlineError } from '../ui/core/ErrorMessages';
+import { LabeledInput } from '../ui/primitives/LabeledInput';
+import { PrimaryAction } from '../ui/primitives/PrimaryAction';
+import { SecondaryAction } from '../ui/primitives/SecondaryAction';
+import { StarwardPlayerAvatar } from '../ui/media/StarwardPlayerAvatar';
+import { STARWARD_RADIUS_CONTROL } from '../ui/core/StarwardRadii';
+import { PassportAccountView } from './passport/PassportAccountView';
 
 @ComponentV2
 export struct PassportProfileEditor {
-  @Require @Param vm: SliceViewModel;
+  @Require @Param vm: PassportAccountView;
   @Param pickingAvatar: boolean = false;
   @Param reducedMotion: boolean = true;
   @Event chooseAvatar: () => void = () => {};
@@ -63,14 +63,15 @@ export struct PassportProfileEditor {
 
 @ComponentV2
 export struct PassportPasswordEditor {
-  @Require @Param vm: SliceViewModel;
+  @Require @Param vm: PassportAccountView;
+  @Param securitySuccessRevision: number = 0;
   @Param reducedMotion: boolean = true;
   @Event logout: () => void = () => {};
   @Local private oldPassword: string = '';
   @Local private newPassword: string = '';
   @Local private confirmation: string = '';
 
-  @Monitor('vm.securitySuccessRevision')
+  @Monitor('securitySuccessRevision')
   private clearPasswords(): void {
     this.oldPassword = '';
     this.newPassword = '';

@@ -552,6 +552,44 @@ ArkWeb 的 12 秒握手仍以有效 `game:ready` 完成。握手前允许合法 
 
 基础协议对照本机 Web `5b07cc7fc41451202e3ec83af8e224252a833552` 和 `starward-minigame-kit` `a62a56679eaa9f36dadce21600cb76c3519e60d0`。当前可见的两端源码尚无 JSAPI 扩展，本轮扩展字段以 2026-12-07 确认的契约为准。
 
+## ADR-046：ViewModel 门面与功能协调器
+
+2026-12-08。答题和主会话继续在原 ViewModel 提供 ArkUI V2 可观察字段，功能协调器通过明确的状态接口同步写入这些字段。答题准入和结算推导下沉至纯业务函数，草稿、轮询和演出分别持有自己的生命周期。会话集中绑定账号级模块，资料、改密、大厅同步、场次简介和卡片路由各自处理请求和更新。引导订阅的数据源由会话绑定账号，弹窗提供当前引导资格并控制启动和停止。
+
+Batch 2 将应用生命周期、外部入口与权限协调归入 `app/`，路由状态由应用导航协调器持有。认证表单、启程与场次目的地独立渲染，护照通过窄接口直接观察原会话实例。隐私和裁剪抽屉的锚点与共享模态蒙层仍由 `Index` 持有。页面门禁保留各入口原有的权限、前台和导航深度要求。
+
+## ADR-047：Batch 3 答题页装配与原生覆盖层
+
+2026-12-08。答题页保留对场次目的地的参数和事件，以及作答栏、主阅读区和小游戏全屏层的原生装配。题卡直接观察原 `GameplayViewModel`。同一题的作答栏继续使用题目所有者作为组件身份。布局、题目导航和作答展示沿用既有规则，纯投影集中在 `GameplayQuestionProjection`。
+
+`GameplayOverlayGate` 汇总交互条件和系统返回优先级。页面将窗口与覆盖参数同步到 `@Trace` 字段，`@Computed` 信号驱动演出、滚动定位和媒体中断。媒体、滚动和弹窗各自持有会话与生命周期。三个媒体入口分别依附阅读区、线索弹窗和提示／选择弹层，小游戏全屏层依附页面根节点。浮标共用与阅读区等大的视口坐标，空白区允许触控穿透。
+
+题内弹窗共用原生打开与关闭守卫，保留各自的确认、遮罩与动效。前后台交接继续走原外链计时、配乐暂停和所有者校验。逐状态复核见[Batch 3 验收表](feature-acceptance-matrix.md#架构重构-batch-3-答题页逐状态验收)。
+
+## ADR-048：Batch 4 公共封装与来信分区
+
+2026-12-08。题图、选项图、场次背景、视频封面和奖品缩略图共用 `ManagedQuestionImage`。每个挂载实例持有加载器和一份显示引用，`QuestionImageCache` 按账号代次独立持有缓存引用。切源、换 owner 或卸载取消旧请求并释放原显示引用。网络结果须通过挂载、请求代次、owner、活动状态和缓存代次校验。各显示组件保留各自的加载时机、布局和探针字段。信纸保留同账号换图期间的背景接续策略，随信纸模块拆分处理。
+
+场次线索归档和收藏详情共用 `StarwardRichMediaHost` 的查看器状态、封面借用和关闭流程。各页面保留原生覆盖层锚点、外链交接和安全区。网络错误与旅途来信轻提示通过共享 SnackBar 宿主管理原生实例和避让，各自的适配层保留文案、点击动作和超时。
+
+来信页持有页签、共享刷新提示和阅读弹层。旅途来信列表、两类分页归档和线索阅读状态归 `features/mailbox/`。续载区读取原有 V2 feed 并接收明确的标签与动作。卡片 key 依据显示及打开依赖的字段，旅途来信用实际显示的摘要，详情继续从 ViewModel 读取完整信件。三频道复用同一空状态和横卡骨架，收藏保留专有空态和双列骨架，启程保留自己的色板和整组脉冲。验证见[Batch 4 验收表](feature-acceptance-matrix.md#架构重构-batch-4-公共封装与来信逐状态验收)。
+
+## ADR-049：Batch 5 数据、信纸与平台边界
+
+2026-12-08。解码器通过 `JsonReader` 复用 JSON 原语，继续持有各自的错误与 DTO 兼容规则。答题回执直接解码场次和玩家记录。`HttpsGameRepository` 持有端点、业务验证和会话流程。`SessionCredentialManager` 持有账号代次与凭据队列，`AuthenticatedHttpClient` 组装请求并处理会话失效，`PlayerProfileClient` 处理资料修订与头像获取。传输层以原始 token 填写 Authorization，保留既有超时和取消方式。小游戏业务协议由握手和消息适配层调用。卡片与护照通过业务函数计算经验比例，各自保留浮点或整数规则。
+
+信封与控制区由 `StarwardNarrativeLetter` 装配，纸面布局、测量和 ArkUI 转场归 `NarrativeLetterReader`。`NarrativeLetterController` 持有阅读进度、计时器和音频状态。减少动画时直接显示全文并切到目标页。信纸图层保留同账号切图接续、原模糊和缓存所有权。
+
+EXIF 变换与 Preferences 读写共用平台适配。各偏好仍由原调用方决定存储名、账号键、默认值和刷盘时序。悬浮入口位置继续使用 PersistenceV2。远端媒体共用 HTTPS 目标校验，图片、视频和配乐分别定义 IP、隔离夹具及超时策略。`QuestBgmPlayer` 负责播放和焦点，`QuestBgmStream` 负责下载、取消和有界分片读取。播放器通过可注入的运行时接口调用 AVPlayer、下载器和系统后台播放。验证见[Batch 5 验收表](feature-acceptance-matrix.md#架构重构-batch-5-数据信纸与平台逐状态验收)。
+
+## ADR-050：Batch 6 全仓物理目录整理与历史命名收敛
+
+2026-12-08。按归属将 32 个专用组件和辅助文件移入答题、剧情、启程、护照与会话目录。54 个跨功能文件按设计参数与工具、媒体呈现、基础组件归入 `ui/core/`、`ui/media/`、`ui/primitives/`。
+
+平台适配按 `network/`、`storage/`、`media/`、`push/`、`widget/`、`routing/`、`window/` 归位。`platform/AppEnvironment.ets` 保留公开产物扫描器使用的固定路径。根页面、答题页及 ViewModel、HTTPS 仓库及答题解码器、Ability、桌面卡片与小游戏 JSAPI 沿用原入口位置。
+
+应用会话的入口名统一为 `AppSessionViewModel` 和 `createAppSessionViewModel`。领域模型与场次状态文件统一为 `Models.ets` 和 `AssignmentState.ets`，磁盘目录项和导入路径采用一致的大小写。移动后的相对导入继续解析到原模块，保留页面节点、样式、动效、Builder 委托、流程和既有测试断言。[目录地图](architecture-onboarding.md#目录地图) · [Batch 6 验收表](feature-acceptance-matrix.md#架构重构-batch-6-物理目录整理与命名收敛逐状态验收)
+
 ## 验证记录边界
 
 上述本机声明于 2026-10-27 只读核验，SDK 元数据 `apiVersion=26`、`version=26.0.0.105`、`releaseType=Release`。本文件不是构建或真机测试报告；实际执行结果必须记录在构建验收文档及对照表，失败和未执行项保留原状。

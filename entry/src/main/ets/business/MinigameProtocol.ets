@@ -1,7 +1,5 @@
-import { GameplayMinigameConfig, GameplayMinigameMode, GameplayMinigameOutcome, GameplayMinigamePayload, GameplayMinigameStats,
-  GameplayMinigameJudgeMode, GameplayMinigameSubmitInput } from './GameplayModels';
-import { createDefaultMinigameJsapiRegistry } from '../jsapi/DefaultMinigameJsapi';
-import { JsapiManifest, JsapiRequest, parseJsapiRequest } from '../jsapi/JsapiProtocol';
+import { GameplayMinigameOutcome, GameplayMinigamePayload, GameplayMinigameStats,
+  GameplayMinigameSubmitInput } from './GameplayModels';
 
 export const MINIGAME_PROTOCOL_VERSION: number = 1;
 export const CONNECT_MESSAGE_TYPE: string = 'starward:connect';
@@ -74,22 +72,6 @@ export interface MinigameCapabilities {
   customExit: boolean;
 }
 
-interface MinigameRules {
-  hasPenalty: boolean;
-  judgeMode: GameplayMinigameJudgeMode;
-  minScore?: number;
-}
-
-interface MinigameInit extends MinigameContext {
-  protocolVersion: number;
-  sessionId: string;
-  mode: GameplayMinigameMode;
-  config: Object;
-  rules: MinigameRules;
-  state: MinigameHostState;
-  jsapi: JsapiManifest;
-}
-
 interface MinigameSuccess extends MinigameHostState {
   result: MinigameSubmitResult;
   reason?: string;
@@ -101,30 +83,16 @@ interface MinigameError {
   message: string;
 }
 
-export class MinigameGameMessage {
+export class MinigameProtocolMessage {
   type: string = '';
   requestId: string = '';
   submit: GameplayMinigamePayload | null = null;
   capabilities: MinigameCapabilities | null = null;
-  jsapi: JsapiRequest | null = null;
   eventName: string = '';
 }
 
 export function encodeConnectMessage(sessionId: string): string {
   return JSON.stringify({ type: CONNECT_MESSAGE_TYPE, protocolVersion: MINIGAME_PROTOCOL_VERSION, sessionId });
-}
-
-export function encodeHostInitMessage(sessionId: string, mode: GameplayMinigameMode, config: GameplayMinigameConfig,
-  hasPenalty: boolean, context: MinigameContext, state: MinigameHostState,
-  jsapi: JsapiManifest = createDefaultMinigameJsapiRegistry().manifest()): string {
-  const payload: MinigameInit = {
-    protocolVersion: MINIGAME_PROTOCOL_VERSION, sessionId, mode,
-    theme: context.theme, muted: context.muted, reducedMotion: context.reducedMotion, safeArea: context.safeArea,
-    config: JSON.parse(config.gameConfigJson) as Object,
-    rules: { hasPenalty, judgeMode: config.judgeMode, minScore: config.minScore ?? undefined },
-    state, jsapi
-  };
-  return JSON.stringify({ type: 'host:init', payload });
 }
 
 export function encodeHostContextUpdateMessage(payload: MinigameContext): string {
@@ -149,7 +117,7 @@ export function encodeHostSubmitErrorMessage(requestId: string, code: string, me
   return JSON.stringify({ type: 'host:response', requestId, ok: false, error });
 }
 
-function objectRecord(value: Object | undefined): Record<string, Object> | null {
+export function minigameObjectRecord(value: Object | undefined): Record<string, Object> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, Object> : null;
 }
 
@@ -166,7 +134,7 @@ export function isMinigameDuration(value: Object | undefined): boolean {
 }
 
 export function isMinigameStats(value: Object | undefined): boolean {
-  const fields = objectRecord(value);
+  const fields = minigameObjectRecord(value);
   if (fields === null) { return false; }
   const keys: string[] = Object.keys(fields);
   return keys.length <= 16 && keys.every((key: string) => key.length <= 40 &&
@@ -186,58 +154,43 @@ function isSubmitPayload(input: GameplayMinigamePayload): boolean {
     (input.stats === undefined || isMinigameStats(input.stats));
 }
 
-export function parseGameMessage(raw: string): MinigameGameMessage | null {
-  if (raw.length > 32768) { return null; }
-  try {
-    const envelope = objectRecord(JSON.parse(raw) as Object);
-    if (envelope === null) { return null; }
-    const payload = objectRecord(envelope['payload']);
-    if (payload === null) { return null; }
-    const message = new MinigameGameMessage();
-    const type = envelope['type'];
-    if (type === 'game:ready') {
-      const flags = objectRecord(payload['capabilities']);
-      if (flags === null || typeof flags['inGameCooldown'] !== 'boolean' ||
-        typeof flags['inGameRetry'] !== 'boolean') { return null; }
-      const customExit = flags['customExit'];
-      if (customExit !== undefined && typeof customExit !== 'boolean') { return null; }
-      message.capabilities = { inGameCooldown: flags['inGameCooldown'] as boolean,
-        inGameRetry: flags['inGameRetry'] as boolean, customExit: customExit === true };
-    } else if (type === 'game:jsapi') {
-      const request = parseJsapiRequest(envelope['requestId'], payload);
-      if (request === null) { return null; }
-      message.jsapi = request;
-    } else if (type === 'game:submit') {
-      const id = envelope['requestId'];
-      if (typeof id !== 'string' || id.trim().length === 0 || id.length > 100) { return null; }
-      const input: GameplayMinigamePayload = {
-        outcome: payload['outcome'] as GameplayMinigameOutcome,
-        score: payload['score'] as number | undefined,
-        answer: payload['answer'] as string | undefined,
-        summary: payload['summary'] as string | undefined,
-        durationMs: payload['durationMs'] as number | undefined,
-        stats: payload['stats'] as GameplayMinigameStats | undefined
-      };
-      if (!isSubmitPayload(input)) { return null; }
-      message.requestId = id;
-      message.submit = input;
-    } else if (type === 'game:exit') {
-      const reason = payload['reason'];
-      if ((reason !== undefined && reason !== 'user_cancel' && reason !== 'completed' && reason !== 'error') ||
-        (payload['message'] !== undefined && !limitedText(payload['message'], 240))) { return null; }
-    } else if (type === 'game:event') {
-      const name = payload['name'];
-      if (typeof name !== 'string' || name.trim().length === 0 || name.length > 100 ||
-        (payload['payload'] !== undefined && objectRecord(payload['payload']) === null)) { return null; }
-      message.eventName = name;
-    } else {
-      return null;
-    }
-    message.type = type as string;
-    return message;
-  } catch {
-    return null;
+export function readMinigameMessage(type: string, payload: Record<string, Object>,
+  id: Object | undefined, message: MinigameProtocolMessage): boolean {
+  if (type === 'game:ready') {
+    const flags = minigameObjectRecord(payload['capabilities']);
+    if (flags === null || typeof flags['inGameCooldown'] !== 'boolean' ||
+      typeof flags['inGameRetry'] !== 'boolean') { return false; }
+    const customExit = flags['customExit'];
+    if (customExit !== undefined && typeof customExit !== 'boolean') { return false; }
+    message.capabilities = { inGameCooldown: flags['inGameCooldown'] as boolean,
+      inGameRetry: flags['inGameRetry'] as boolean, customExit: customExit === true };
+  } else if (type === 'game:submit') {
+    if (typeof id !== 'string' || id.trim().length === 0 || id.length > 100) { return false; }
+    const input: GameplayMinigamePayload = {
+      outcome: payload['outcome'] as GameplayMinigameOutcome,
+      score: payload['score'] as number | undefined,
+      answer: payload['answer'] as string | undefined,
+      summary: payload['summary'] as string | undefined,
+      durationMs: payload['durationMs'] as number | undefined,
+      stats: payload['stats'] as GameplayMinigameStats | undefined
+    };
+    if (!isSubmitPayload(input)) { return false; }
+    message.requestId = id;
+    message.submit = input;
+  } else if (type === 'game:exit') {
+    const reason = payload['reason'];
+    if ((reason !== undefined && reason !== 'user_cancel' && reason !== 'completed' && reason !== 'error') ||
+      (payload['message'] !== undefined && !limitedText(payload['message'], 240))) { return false; }
+  } else if (type === 'game:event') {
+    const name = payload['name'];
+    if (typeof name !== 'string' || name.trim().length === 0 || name.length > 100 ||
+      (payload['payload'] !== undefined && minigameObjectRecord(payload['payload']) === null)) { return false; }
+    message.eventName = name;
+  } else {
+    return false;
   }
+  message.type = type;
+  return true;
 }
 
 export function isMinigameTimestamp(value: string): boolean {

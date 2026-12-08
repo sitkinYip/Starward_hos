@@ -9,7 +9,7 @@ import { NarrativeContent } from '../business/NarrativeModels';
 import { ReadCancellation } from '../business/ReadCancellation';
 import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail } from '../business/StarLetters';
 import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, GameFailure, Player, Rank,
-  validateAvatarUpload, validateDisplayName, validatePasswordChange } from '../business/models';
+  validateAvatarUpload, validateDisplayName, validatePasswordChange } from '../business/Models';
 import { decodeAssignment } from './DtoDecoder';
 
 export function sampleAssignment(): AssignmentDetail {

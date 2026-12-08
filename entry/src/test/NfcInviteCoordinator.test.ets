@@ -1,14 +1,14 @@
 import { describe, expect, it, MockKit } from '@ohos/hypium';
 import { SavedSession } from '../main/ets/business/CredentialStore';
-import { GameFailure } from '../main/ets/business/models';
+import { GameFailure } from '../main/ets/business/Models';
 import { WidgetSnapshot } from '../main/ets/business/WidgetSnapshot';
 import { HttpsGameRepository } from '../main/ets/data/HttpsGameRepository';
 import { endsInviteForPrivacy, InviteActions, NfcInviteCoordinator } from '../main/ets/features/NfcInviteCoordinator';
-import { SliceViewModel } from '../main/ets/features/SliceViewModel';
-import { DeferredInviteLink } from '../main/ets/platform/DeferredInviteLink';
-import { HostedPrivacyState } from '../main/ets/platform/HostedPrivacy';
-import { LaunchRoutes, PUSH_OPEN_ACTION } from '../main/ets/platform/LaunchRoutes';
-import { NfcInvite } from '../main/ets/platform/NfcInviteParser';
+import { AppSessionViewModel } from '../main/ets/features/AppSessionViewModel';
+import { DeferredInviteLink } from '../main/ets/platform/routing/DeferredInviteLink';
+import { HostedPrivacyState } from '../main/ets/platform/network/HostedPrivacy';
+import { LaunchRoutes, PUSH_OPEN_ACTION } from '../main/ets/platform/routing/LaunchRoutes';
+import { NfcInvite } from '../main/ets/platform/routing/NfcInviteParser';
 import { PLAYER_JSON } from './Contract.test';
 import { StubTransport, TestCredentialStore } from './Repository.test';
 
@@ -38,7 +38,7 @@ interface RestoreCase {
 class InviteFlow {
   readonly transport: StubTransport = new StubTransport();
   readonly store: TestCredentialStore = new TestCredentialStore();
-  readonly vm: SliceViewModel = new SliceViewModel(new HttpsGameRepository('https://isolated.example',
+  readonly vm: AppSessionViewModel = new AppSessionViewModel(new HttpsGameRepository('https://isolated.example',
     this.transport, false, this.store));
   readonly invite: NfcInviteCoordinator = new NfcInviteCoordinator();
   account: string = '';

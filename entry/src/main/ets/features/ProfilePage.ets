@@ -1,15 +1,15 @@
 import { window } from '@kit.ArkUI';
-import { AvatarImage } from '../business/models';
-import { InlineError } from '../ui/ErrorMessages';
-import { SecondaryAction } from '../ui/SecondaryAction';
-import { StarwardModalBackdropState } from '../ui/StarwardGlassBackdrop';
-import { StarwardGlassCard } from '../ui/StarwardGlassCard';
-import { StarwardPageHeading } from '../ui/StarwardPageHeading';
-import { StarwardPassport } from '../ui/StarwardPassport';
-import { StarwardSheetHeader, StarwardSheetStyle } from '../ui/StarwardSheet';
+import { AvatarImage, Player } from '../business/Models';
+import { InlineError } from '../ui/core/ErrorMessages';
+import { SecondaryAction } from '../ui/primitives/SecondaryAction';
+import { StarwardModalBackdropState } from '../ui/primitives/StarwardGlassBackdrop';
+import { StarwardGlassCard } from '../ui/primitives/StarwardGlassCard';
+import { StarwardPageHeading } from '../ui/primitives/StarwardPageHeading';
+import { StarwardPassport } from './passport/StarwardPassport';
+import { StarwardSheetHeader, StarwardSheetStyle } from '../ui/primitives/StarwardSheet';
 import { PassportSummary, summarizePassport } from '../business/PassportSummary';
+import { PassportAccountView } from './passport/PassportAccountView';
 import { PassportPasswordEditor, PassportProfileEditor } from './ProfileEditors';
-import { SliceViewModel } from './SliceViewModel';
 
 type PassportEditor = 'profile' | 'password' | 'theme';
 
@@ -48,7 +48,9 @@ struct PassportSettingRow {
 export struct ProfilePage {
   @Consumer('starwardModalBackdrop') private modalBackdrop: StarwardModalBackdropState =
     new StarwardModalBackdropState();
-  @Require @Param vm: SliceViewModel;
+  @Require @Param vm: PassportAccountView;
+  @Require @Param player: Player;
+  @Param rewardsCount: number | null = null;
   @Param active: boolean = false;
   @Param motionEnabled: boolean = false;
   @Param reducedMotion: boolean = true;
@@ -73,13 +75,12 @@ export struct ProfilePage {
 
   @Computed
   get summary(): PassportSummary {
-    return summarizePassport(this.vm.lobbyHasList ? this.vm.items : null,
-      this.vm.rewards.loaded ? this.vm.rewards.entries.length : null);
+    return summarizePassport(this.vm.lobbyHasList ? this.vm.items : null, this.rewardsCount);
   }
 
-  @Monitor('active', 'vm.player')
+  @Monitor('active', 'player')
   private ownerChanged(): void {
-    if (this.editor !== null && (!this.active || this.editorOwner !== this.vm.player.id)) {
+    if (this.editor !== null && (!this.active || this.editorOwner !== this.player.id)) {
       this.resetEditor();
     }
   }
@@ -140,7 +141,8 @@ export struct ProfilePage {
           PassportProfileEditor({ vm: this.vm, pickingAvatar: this.pickingAvatar, reducedMotion: this.reducedMotion,
             chooseAvatar: () => this.chooseAvatar() })
         } else if (this.editor === 'password') {
-          PassportPasswordEditor({ vm: this.vm, reducedMotion: this.reducedMotion, logout: () => this.logout() })
+          PassportPasswordEditor({ vm: this.vm, securitySuccessRevision: this.vm.securitySuccessRevision,
+            reducedMotion: this.reducedMotion, logout: () => this.logout() })
         } else if (this.editor === 'theme') {
           Column({ space: 8 }) {
             this.appearanceControls()
@@ -197,7 +199,7 @@ export struct ProfilePage {
     Scroll() {
       Column({ space: 14 }) {
         StarwardPageHeading({ title: '护照', nodeId: 'passport-heading' }).margin({ bottom: 4 })
-        StarwardPassport({ player: this.vm.player, avatar: this.vm.avatarImage,
+        StarwardPassport({ player: this.player, avatar: this.vm.avatarImage,
           active: this.active, reducedMotion: !this.motionEnabled,
           solved: this.summary.solved, sessions: this.summary.sessions, rewards: this.summary.rewards,
           decodeFailed: (avatar: AvatarImage) => this.vm.reportAvatarDecodeFailure(avatar) })

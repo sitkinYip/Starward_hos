@@ -1,8 +1,8 @@
 import { PromptAction } from '@kit.ArkUI';
-import { PrimaryAction } from '../ui/PrimaryAction';
-import { SecondaryAction } from '../ui/SecondaryAction';
-import { StarwardGlassCard } from '../ui/StarwardGlassCard';
-import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
+import { PrimaryAction } from '../ui/primitives/PrimaryAction';
+import { SecondaryAction } from '../ui/primitives/SecondaryAction';
+import { StarwardGlassCard } from '../ui/primitives/StarwardGlassCard';
+import { STARWARD_RADIUS_PANEL } from '../ui/core/StarwardRadii';
 import { PushSubscriptionsViewModel } from './PushSubscriptionsViewModel';
 
 /** One personal journey scope with independent native notification consent. */

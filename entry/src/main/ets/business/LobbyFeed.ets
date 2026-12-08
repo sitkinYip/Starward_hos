@@ -1,6 +1,6 @@
 import { GameNotification } from './GameNotification';
 import { GameReward } from './GameReward';
-import { AssignmentSummary } from './models';
+import { AssignmentSummary } from './Models';
 
 export class LobbyFeed {
   assignments: AssignmentSummary[] = [];

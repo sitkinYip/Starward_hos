@@ -1,10 +1,10 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { NarrativeContent } from '../main/ets/business/NarrativeModels';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
-import { GameFailure } from '../main/ets/business/models';
+import { GameFailure } from '../main/ets/business/Models';
 import { decodeNarrative } from '../main/ets/data/NarrativeDecoder';
 import { HttpsGameRepository } from '../main/ets/data/HttpsGameRepository';
-import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/HttpTransport';
+import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/network/HttpTransport';
 import { PLAYER_JSON } from './Contract.test';
 
 const letterJson: string = '{"id":"letter01","kind":"letter","title":"给旅人的信","payload":{' +

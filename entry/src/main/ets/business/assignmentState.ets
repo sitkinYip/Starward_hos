@@ -1,4 +1,4 @@
-import { AssignmentSummary } from './models';
+import { AssignmentSummary } from './Models';
 
 export function assignmentKind(item: AssignmentSummary, rank: number, now: number): string {
   if (item.status === 'completed') {

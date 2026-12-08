@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AssignmentSummary, GameFailure, Player } from '../main/ets/business/models';
+import { AssignmentSummary, GameFailure, Player } from '../main/ets/business/Models';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
 import { MockGameRepository, sampleAssignment } from '../main/ets/data/MockGameRepository';
-import { SliceViewModel } from '../main/ets/features/SliceViewModel';
+import { AppSessionViewModel } from '../main/ets/features/AppSessionViewModel';
 import { LobbyFeed } from '../main/ets/business/LobbyFeed';
 import { GameReward } from '../main/ets/business/GameReward';
 import { GameNotification } from '../main/ets/business/GameNotification';
@@ -100,7 +100,7 @@ async function waitForPair(repository: LobbyRepository, count: number): Promise<
   await waitUntil(() => repository.playerReads.length === count && repository.assignmentReads.length === count);
 }
 
-async function enterHome(vm: SliceViewModel, repository: LobbyRepository): Promise<void> {
+async function enterHome(vm: AppSessionViewModel, repository: LobbyRepository): Promise<void> {
   await vm.login('alice', 'Starward1234');
   await vm.changePassword('Starward1234', 'NewStarward1234', 'NewStarward1234');
   expect(vm.gate).assertEqual('home');
@@ -111,7 +111,7 @@ export default function lobbySyncViewModelTests(): void {
   describe('LobbySyncViewModel', () => {
     it('aggregatesThreeSnapshotsOnTheFirstReadAndDuringPolling', 0, async () => {
       const repository: AggregateLobbyRepository = new AggregateLobbyRepository();
-      const vm: SliceViewModel = new SliceViewModel(repository, INTERVAL_MS);
+      const vm: AppSessionViewModel = new AppSessionViewModel(repository, INTERVAL_MS);
       await enterHome(vm, repository);
       vm.setHomeFeedActive(true);
       try {
@@ -137,7 +137,7 @@ export default function lobbySyncViewModelTests(): void {
 
     it('visibleLobbyReadsBothServerSnapshotsWithoutBusyOrBusinessWrites', 0, async () => {
       const repository: LobbyRepository = new LobbyRepository();
-      const vm: SliceViewModel = new SliceViewModel(repository, INTERVAL_MS);
+      const vm: AppSessionViewModel = new AppSessionViewModel(repository, INTERVAL_MS);
       await enterHome(vm, repository);
       try {
         vm.setLobbyPolling(true);
@@ -159,7 +159,7 @@ export default function lobbySyncViewModelTests(): void {
 
     it('pullRefreshCancelsBothReadsAndLate401CannotOverrideItsSnapshot', 0, async () => {
       const repository: LobbyRepository = new LobbyRepository();
-      const vm: SliceViewModel = new SliceViewModel(repository, INTERVAL_MS);
+      const vm: AppSessionViewModel = new AppSessionViewModel(repository, INTERVAL_MS);
       await enterHome(vm, repository);
       try {
         vm.setLobbyPolling(true);
@@ -186,7 +186,7 @@ export default function lobbySyncViewModelTests(): void {
     it('staleEmptyStateStaysVisibleAndNoticeReturnsOnlyAfterRecovery', 0, async () => {
       const repository: LobbyRepository = new LobbyRepository();
       repository.manualList = [];
-      const vm: SliceViewModel = new SliceViewModel(repository, INTERVAL_MS);
+      const vm: AppSessionViewModel = new AppSessionViewModel(repository, INTERVAL_MS);
       await enterHome(vm, repository);
       const unavailable: GameFailure = new GameFailure('SERVICE_UNAVAILABLE', '服务暂不可用', 503);
       try {
@@ -217,7 +217,7 @@ export default function lobbySyncViewModelTests(): void {
 
     it('leavingStopsReadsAndOnlyCurrentUnauthorizedClearsTheSession', 0, async () => {
       const repository: LobbyRepository = new LobbyRepository();
-      const vm: SliceViewModel = new SliceViewModel(repository, INTERVAL_MS);
+      const vm: AppSessionViewModel = new AppSessionViewModel(repository, INTERVAL_MS);
       await enterHome(vm, repository);
       try {
         vm.setLobbyPolling(true);
@@ -249,7 +249,7 @@ export default function lobbySyncViewModelTests(): void {
 
     it('oldPlayerReplyCannotUndoProfileSaveAndForcedPasswordClearsTheList', 0, async () => {
       const repository: LobbyRepository = new LobbyRepository();
-      const vm: SliceViewModel = new SliceViewModel(repository, INTERVAL_MS);
+      const vm: AppSessionViewModel = new AppSessionViewModel(repository, INTERVAL_MS);
       await enterHome(vm, repository);
       try {
         vm.setLobbyPolling(true);

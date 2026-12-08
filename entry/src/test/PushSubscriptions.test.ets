@@ -1,13 +1,13 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AssignmentSummary, GameFailure } from '../main/ets/business/models';
+import { AssignmentSummary, GameFailure } from '../main/ets/business/Models';
 import { JourneyPushSubscription, PERSONAL_JOURNEY_SCOPE, PushSubscriptionCommand } from '../main/ets/business/PushSubscription';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
 import { HttpsGameRepository } from '../main/ets/data/HttpsGameRepository';
 import { decodeJourneyPushSubscription } from '../main/ets/data/PushSubscriptionDecoder';
 import { PushSubscriptionsViewModel } from '../main/ets/features/PushSubscriptionsViewModel';
-import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/HttpTransport';
-import { ProductionTransport } from '../main/ets/platform/ProductionTransport';
+import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/network/HttpTransport';
+import { ProductionTransport } from '../main/ets/platform/network/ProductionTransport';
 import { PRODUCTION_API_ORIGIN } from '../main/ets/platform/AppEnvironment';
 import { PLAYER_JSON } from './Contract.test';
 

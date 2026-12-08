@@ -1,9 +1,9 @@
 import { curves, uiMaterial } from '@kit.ArkUI';
-import { StarwardAnswerCapsuleMaterial, StarwardAnswerInput, StarwardAnswerSubmit } from '../ui/StarwardAnswerInput';
-import { starwardPress } from '../ui/StarwardLighting';
-import { StarwardMaterial } from '../ui/StarwardMaterial';
-import { starwardPageReveal } from '../ui/StarwardMotion';
-import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/StarwardRadii';
+import { StarwardAnswerCapsuleMaterial, StarwardAnswerInput, StarwardAnswerSubmit } from './gameplay/ui/StarwardAnswerInput';
+import { starwardPress } from '../ui/core/StarwardLighting';
+import { StarwardMaterial } from '../ui/core/StarwardMaterial';
+import { starwardPageReveal } from '../ui/core/StarwardMotion';
+import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/core/StarwardRadii';
 import { GameplayChoicePopup } from './GameplayQuestionOverlays';
 import { GameplayMinigameDockAction } from './GameplayViewModel';
 

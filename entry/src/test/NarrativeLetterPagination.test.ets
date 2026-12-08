@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { LetterColumn, LetterSegment, letterPageForCursor, letterVerticalColumns,
-  paginateLetterRuns } from '../main/ets/ui/NarrativeLetterPagination';
+  paginateLetterRuns } from '../main/ets/features/narrative/NarrativeLetterPagination';
 
 export default function narrativeLetterPaginationTests(): void {
   describe('NarrativeLetterPagination', () => {

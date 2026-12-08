@@ -1,7 +1,7 @@
 import { GameRepository } from '../business/GameRepository';
 import { GameplayLevel, GameplayMinigameConfig, GameplayMinigameMode, GameplayMinigameStartResult,
   GameplayMinigameSubmitInput } from '../business/GameplayModels';
-import { GameFailure } from '../business/models';
+import { GameFailure } from '../business/Models';
 import { ReadCancellation } from '../business/ReadCancellation';
 import { GameplayMinigameSession, MinigameSettlement } from './GameplayMinigameSession';
 

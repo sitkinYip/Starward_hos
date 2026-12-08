@@ -3,8 +3,8 @@ import { formBindingData, FormExtensionAbility, formInfo } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { WidgetKind, widgetFormId } from '../business/WidgetSnapshot';
 import { AppEnvironment } from '../platform/AppEnvironment';
-import { initialWidgetBinding, WidgetForms } from '../platform/WidgetForms';
-import { isWidgetKind, WidgetForm, WidgetStore } from '../platform/WidgetStore';
+import { initialWidgetBinding, WidgetForms } from '../platform/widget/WidgetForms';
+import { isWidgetKind, WidgetForm, WidgetStore } from '../platform/widget/WidgetStore';
 
 export default class EntryFormAbility extends FormExtensionAbility {
   private forms: WidgetForms | null = null;

@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { image } from '@kit.ImageKit';
-import { QuestionImageCache } from '../main/ets/platform/QuestionImageCache';
-import { QuestionImageMetadata, QuestionImagePixelsHandle } from '../main/ets/platform/QuestionImageIO';
-import { QuestionImageResult } from '../main/ets/platform/QuestionImageLoader';
+import { QuestionImageCache } from '../main/ets/platform/media/QuestionImageCache';
+import { QuestionImageMetadata, QuestionImagePixelsHandle } from '../main/ets/platform/media/QuestionImageIO';
+import { QuestionImageResult } from '../main/ets/platform/media/QuestionImageLoader';
 
 const SOURCE_A: string = 'https://image.example.com/a.png?v=1';
 const SOURCE_B: string = 'https://image.example.com/a.png?v=2';

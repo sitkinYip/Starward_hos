@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameplayLevel, GameplayMinigameConfig } from '../main/ets/business/GameplayModels';
-import { MinigameContext, parseGameMessage } from '../main/ets/business/MinigameProtocol';
+import { MinigameContext } from '../main/ets/business/MinigameProtocol';
+import { parseGameMessage } from '../main/ets/jsapi/MinigameJsapiHandshake';
 import { GameplayMinigameSession, MinigameSettlement } from '../main/ets/features/GameplayMinigameSession';
 import { createDefaultMinigameJsapiRegistry } from '../main/ets/jsapi/DefaultMinigameJsapi';
 import { encodeHostJsapiResponseMessage, hasEmptyJsapiParams, isValidJsapiMethodName, JSAPI_METHOD_UI_REQUEST_EXIT,

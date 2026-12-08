@@ -2,26 +2,15 @@ import { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { GameReward } from '../business/GameReward';
 import { isLegacyInternalLink, legacyRichBlocks, LegacyRichBlock } from '../business/LegacyRichContent';
-import { openExternalClueLink } from '../platform/ExternalClueLink';
-import { QuestionImageCache } from '../platform/QuestionImageCache';
-import { QuestionImageResult } from '../platform/QuestionImageLoader';
-import { StarwardFeedback } from '../ui/StarwardFeedback';
-import { StarwardImageViewerCover } from '../ui/StarwardImageViewer';
-import { StarwardImageViewerState } from '../ui/StarwardImageViewerState';
-import { starwardMediaCoverOptions } from '../ui/StarwardMediaCover';
-import { StarwardRichContent } from '../ui/StarwardRichContent';
-import { StarwardSheetHeader } from '../ui/StarwardSheet';
-import { StarwardVideoViewer, StarwardVideoViewerState } from '../ui/StarwardVideoViewer';
-import { STARWARD_RADIUS_CONTROL } from '../ui/StarwardRadii';
-
-const rewardDate = new Intl.DateTimeFormat('zh-CN', {
-  year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
-});
-
-function formattedRewardDate(value: string): string {
-  const date: Date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '时间待确认' : rewardDate.format(date);
-}
+import { openExternalClueLink } from '../platform/network/ExternalClueLink';
+import { formatShortDateTime } from '../ui/core/StarwardDateFormat';
+import { StarwardFeedback } from '../ui/core/StarwardFeedback';
+import { StarwardImageViewerCover } from '../ui/media/StarwardImageViewer';
+import { StarwardRichMediaHost } from '../ui/media/StarwardRichMediaHost';
+import { StarwardRichContent } from '../ui/media/StarwardRichContent';
+import { StarwardSheetHeader } from '../ui/primitives/StarwardSheet';
+import { StarwardVideoViewer } from '../ui/media/StarwardVideoViewer';
+import { STARWARD_RADIUS_CONTROL } from '../ui/core/StarwardRadii';
 
 @ComponentV2
 export struct RewardDetails {
@@ -35,11 +24,7 @@ export struct RewardDetails {
   @Event openInternalLink: (href: string) => boolean = () => false;
   @Local private headerHeight: number = 60;
   @Local private detailRevision: number = 0;
-  @Local private inlineSlot: string = '';
-  private readonly imageCache: QuestionImageCache = new QuestionImageCache(() => this.ownerKey());
-  @Local private image: StarwardImageViewerState = new StarwardImageViewerState(this.imageCache);
-  @Local private video: StarwardVideoViewerState = new StarwardVideoViewerState();
-  @Local private inlineVideo: StarwardVideoViewerState = new StarwardVideoViewerState(true);
+  @Local private media: StarwardRichMediaHost = new StarwardRichMediaHost(() => this.ownerKey());
 
   aboutToDisappear(): void { this.clearMedia(); }
 
@@ -57,12 +42,7 @@ export struct RewardDetails {
 
   private clearMedia(): void {
     this.detailRevision++;
-    this.image.close(this.image.sessionId, true);
-    this.image.disappeared(this.image.sessionId);
-    this.video.close(this.video.sessionId, true);
-    this.inlineVideo.close(this.inlineVideo.sessionId, true);
-    this.inlineSlot = '';
-    this.imageCache.clear();
+    this.media.clearMedia();
   }
 
   private showClaim(): boolean { return this.reward.status === 'available' && this.reward.claimDetails.length > 0; }
@@ -96,55 +76,29 @@ export struct RewardDetails {
   }
 
   private openImages(content: string, partIndex: number): void {
-    const blocks: LegacyRichBlock[] = legacyRichBlocks(content);
-    const sources: string[] = [];
-    let selected: number = -1;
-    blocks.forEach((block: LegacyRichBlock, index: number) => {
-      if (block.kind === 'image') {
-        if (index === partIndex) { selected = sources.length; }
-        sources.push(block.url);
-      }
-    });
-    if (selected < 0) { return; }
-    this.inlineVideo.close(this.inlineVideo.sessionId, true);
-    this.inlineSlot = '';
     const owner: string = this.ownerKey();
-    this.image.open(sources, selected, () => this.current(owner));
+    this.media.openRichImage(legacyRichBlocks(content), partIndex, () => this.current(owner));
   }
 
   private openVideo(content: string, nodeId: string, index: number, inline: boolean): void {
     const owner: string = this.ownerKey();
     const block: LegacyRichBlock | undefined = legacyRichBlocks(content)[index];
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
-    if (!context || !block || block.kind !== 'video' || !this.current(owner)) { return; }
-    this.inlineVideo.close(this.inlineVideo.sessionId, true);
-    this.inlineSlot = '';
-    const player: StarwardVideoViewerState = inline ? this.inlineVideo : this.video;
-    const poster: QuestionImageResult | undefined = block.poster.length > 0 ? this.imageCache.acquire(block.poster) : undefined;
-    const opened: boolean = player.open(block.url, context.cacheDir, () => this.current(owner),
-      undefined, undefined, poster);
-    poster?.release();
-    if (inline && opened) { this.inlineSlot = `${nodeId}-video-${index}`; }
-  }
-
-  private videoCoverOptions(): ContentCoverOptions {
-    const sessionId: number = this.video.sessionId;
-    return starwardMediaCoverOptions(this.reducedMotion, (action: DismissContentCoverAction) => {
-      if (!this.video.exitFullscreen(sessionId)) { this.video.close(sessionId); action.dismiss(); }
-    }, () => this.video.disappeared(sessionId));
+    if (!context || block === undefined) { return; }
+    this.media.openRichVideo(block, inline ? `${nodeId}-video-${index}` : '', context.cacheDir, () => this.current(owner));
   }
 
   @Builder
   private videoCover() {
-    StarwardVideoViewer({ model: this.video, sessionId: this.video.sessionId, reducedMotion: this.reducedMotion,
-      motionEnabled: this.active && !this.reducedMotion && this.video.visible && !this.video.closing })
+    StarwardVideoViewer({ model: this.media.video, sessionId: this.media.video.sessionId, reducedMotion: this.reducedMotion,
+      motionEnabled: this.active && !this.reducedMotion && this.media.video.visible && !this.media.video.closing })
   }
 
   @Builder
   private rich(content: string, nodeId: string, cover: boolean = false) {
     StarwardRichContent({ content: content, nodeId: nodeId, ownerKey: this.ownerKey(),
-      ownerIsCurrent: (owner: string) => this.current(owner), imageCache: this.imageCache,
-      color: $r('app.color.text'), inlineVideo: this.inlineVideo, inlineVideoSlot: this.inlineSlot,
+      ownerIsCurrent: (owner: string) => this.current(owner), imageCache: this.media.imageCache,
+      color: $r('app.color.text'), inlineVideo: this.media.inlineVideo, inlineVideoSlot: this.media.inlineSlot,
       active: this.active, maxMediaHeight: cover ? this.windowSize.height * 3 : 420,
       mediaMargin: cover ? 0 : 8, reducedMotion: this.reducedMotion,
       imageLabel: '奖品图片', videoPlayLabel: '播放奖品视频',
@@ -195,15 +149,16 @@ export struct RewardDetails {
               .border({ width: 1, radius: STARWARD_RADIUS_CONTROL, color: $r('app.color.reward_border') })
           }
           if (this.reward.redeemedAt.length > 0) {
-            Text(`领取于 ${formattedRewardDate(this.reward.redeemedAt)}`).id('rewards-redeemed-at')
+            Text(`领取于 ${formatShortDateTime(this.reward.redeemedAt, false, '时间待确认')}`).id('rewards-redeemed-at')
               .width('100%').fontSize(13).lineHeight('23.4fp').fontColor($r('app.color.muted')).margin({ top: 12 })
           }
         }.width('100%').alignItems(HorizontalAlign.Start)
           .padding({ left: 16, right: 16, top: 12, bottom: this.bottomPadding() })
       }.id('rewards-detail-scroll').width('100%').constraintSize({ maxHeight: this.maximumBodyHeight() })
         .align(Alignment.Top).scrollBar(BarState.Off)
-      StarwardImageViewerCover({ model: this.image, active: this.active, reducedMotion: this.reducedMotion })
-      Column() {}.width(0).height(0).bindContentCover(this.video.visible, this.videoCover(), this.videoCoverOptions())
+      StarwardImageViewerCover({ model: this.media.image, active: this.active, reducedMotion: this.reducedMotion })
+      Column() {}.width(0).height(0)
+        .bindContentCover(this.media.video.visible, this.videoCover(), this.media.videoCoverOptions(this.reducedMotion))
     }.id('rewards-detail-sheet').width('100%').alignItems(HorizontalAlign.Start)
   }
 }

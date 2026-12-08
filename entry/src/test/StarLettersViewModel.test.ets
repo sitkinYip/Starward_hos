@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameplayClue } from '../main/ets/business/GameplayModels';
-import { GameFailure } from '../main/ets/business/models';
+import { GameFailure } from '../main/ets/business/Models';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
 import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail, SessionClueEntry, StarLetterEntry }
   from '../main/ets/business/StarLetters';
@@ -8,7 +8,7 @@ import { decodeMailboxArchive, decodeMailboxClue } from '../main/ets/data/Mailbo
 import { HttpsGameRepository } from '../main/ets/data/HttpsGameRepository';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
 import { StarLettersViewModel } from '../main/ets/features/StarLettersViewModel';
-import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/HttpTransport';
+import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/network/HttpTransport';
 import { PLAYER_JSON } from './Contract.test';
 
 const UNLOCKED_AT: string = '2026-11-01T00:00:00Z';

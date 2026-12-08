@@ -1,13 +1,13 @@
 import { GameplayAnswerResult, GameplayLevel, GameplayMinigameConfig, GameplayMinigameMode, GameplayMinigamePayload,
   GameplayMinigameSubmitInput } from '../business/GameplayModels';
 import { computeRemainingCooldownMs, computeServerTimeOffsetMs, encodeHostContextUpdateMessage,
-  encodeHostInitMessage, encodeHostStateUpdateMessage, encodeHostSubmitErrorMessage, encodeHostSubmitSuccessMessage,
-  EXIT_REQUEST_EVENT, MinigameContext, MinigameGameMessage, MinigameHostState, MinigameSubmitResult } from
+  encodeHostStateUpdateMessage, encodeHostSubmitErrorMessage, encodeHostSubmitSuccessMessage,
+  EXIT_REQUEST_EVENT, MinigameContext, MinigameHostState, MinigameSubmitResult } from
   '../business/MinigameProtocol';
-import { GameFailure } from '../business/models';
+import { GameFailure } from '../business/Models';
 import { ReadCancellation } from '../business/ReadCancellation';
 import { createDefaultMinigameJsapiRegistry } from '../jsapi/DefaultMinigameJsapi';
-import { encodeHostJsapiResponseMessage } from '../jsapi/JsapiProtocol';
+import { dispatchMinigameJsapiMessage, encodeHostInitMessage, MinigameGameMessage } from '../jsapi/MinigameJsapiHandshake';
 import { JsapiHostActions, JsapiOutcome, JsapiRegistry } from '../jsapi/JsapiRegistry';
 
 interface MinigameRound {
@@ -117,9 +117,9 @@ export class GameplayMinigameSession {
 
   receive(message: MinigameGameMessage): void {
     if (this.closed || this.status === 'failed') { return; }
-    if (message.jsapi !== null) {
-      const response = this.jsapiRegistry.dispatch(message.jsapi, this.jsapiActions);
-      this.send(encodeHostJsapiResponseMessage(response));
+    const response: string | null = dispatchMinigameJsapiMessage(message, this.jsapiRegistry, this.jsapiActions);
+    if (response !== null) {
+      this.send(response);
       return;
     }
     if (this.status === 'loading') {

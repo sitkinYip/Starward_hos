@@ -74,6 +74,11 @@ export class GameFailure extends Error {
   }
 }
 
+/** 读取异常文案，空文案或非异常对象使用调用方的兜底。 */
+export function errorMessage(error: Object, fallback: string): string {
+  return error instanceof Error && error.message.length > 0 ? error.message : fallback;
+}
+
 /** Session rejection reported by an account-scoped feature endpoint. */
 export function isPlayerSessionFailure(error: Object): boolean {
   return error instanceof GameFailure && (error.status === 401 || error.code === 'ACCOUNT_DISABLED' ||

@@ -1,6 +1,6 @@
-import { assignmentKind } from './assignmentState';
-import { AssignmentSummary, avatarMimeType, Player } from './models';
-import { PassportSummary, summarizePassport } from './PassportSummary';
+import { assignmentKind } from './AssignmentState';
+import { AssignmentSummary, avatarMimeType, Player } from './Models';
+import { passportRemainingXp, PassportSummary, playerExperiencePercent, summarizePassport } from './PassportSummary';
 import { ProgressAttempt, ProgressWatch, ProgressWatchDetail } from './ProgressWatch';
 
 export type WidgetKind = 'journey' | 'passport' | 'companion';
@@ -234,13 +234,8 @@ export function deriveWidgetPassport(player: Player, assignments: AssignmentSumm
   passport.name = displayText(player.displayName, '星旅人');
   passport.level = player.level.order;
   passport.nextLevel = player.nextLevel?.order ?? null;
-  if (player.nextLevel === null) {
-    passport.experience = 100;
-  } else {
-    const span: number = player.nextLevel.minTotalXp - player.level.minTotalXp;
-    passport.remainingXp = Math.max(0, player.nextLevel.minTotalXp - player.totalXp);
-    passport.experience = span > 0 ? Math.round(100 * (1 - Math.min(span, passport.remainingXp) / span)) : 0;
-  }
+  passport.remainingXp = passportRemainingXp(player);
+  passport.experience = playerExperiencePercent(player, 'rounded');
   passport.solved = stats.solved;
   passport.sessions = stats.sessions;
   passport.collected = stats.rewards;

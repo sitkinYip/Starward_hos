@@ -1,18 +1,19 @@
-import { curves, SegmentButtonV2Items, UIUtils } from '@kit.ArkUI';
+import { SegmentButtonV2Items, UIUtils } from '@kit.ArkUI';
 import { GameReward } from '../business/GameReward';
-import { QuestionImageCache } from '../platform/QuestionImageCache';
-import { ReadFailureCard } from '../ui/ErrorMessages';
-import { StarwardModalBackdropState } from '../ui/StarwardGlassBackdrop';
-import { starwardListReveal } from '../ui/StarwardMotion';
-import { StarwardPageHeading } from '../ui/StarwardPageHeading';
-import { StarwardRefresh } from '../ui/StarwardRefresh';
-import { StarwardSheetStyle } from '../ui/StarwardSheet';
-import { StarwardSyncNotice } from '../ui/StarwardSyncNotice';
-import { StarwardCapsuleSegment, StarwardPaneTabs } from '../ui/StarwardTabs';
+import { QuestionImageCache } from '../platform/media/QuestionImageCache';
+import { ReadFailureCard } from '../ui/core/ErrorMessages';
+import { StarwardModalBackdropState } from '../ui/primitives/StarwardGlassBackdrop';
+import { starwardListReveal } from '../ui/core/StarwardMotion';
+import { StarwardPageHeading } from '../ui/primitives/StarwardPageHeading';
+import { StarwardRefresh } from '../ui/primitives/StarwardRefresh';
+import { StarwardSheetStyle } from '../ui/primitives/StarwardSheet';
+import { StarwardSkeletonPulse } from '../ui/primitives/StarwardSkeleton';
+import { StarwardSyncNotice } from '../ui/primitives/StarwardSyncNotice';
+import { StarwardCapsuleSegment, StarwardPaneTabs } from '../ui/primitives/StarwardTabs';
 import {
   STARWARD_RADIUS_BADGE, STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL
-} from '../ui/StarwardRadii';
-import { SecondaryAction } from '../ui/SecondaryAction';
+} from '../ui/core/StarwardRadii';
+import { SecondaryAction } from '../ui/primitives/SecondaryAction';
 import { RewardCard } from './RewardCard';
 import { RewardDetails } from './RewardDetails';
 import { RewardsViewModel } from './RewardsViewModel';
@@ -20,7 +21,7 @@ import { RewardsViewModel } from './RewardsViewModel';
 @ComponentV2
 struct RewardLoadingCard {
   @Param animated: boolean = false;
-  @Local private pulsed: boolean = false;
+  @Local private pulse: StarwardSkeletonPulse = new StarwardSkeletonPulse();
 
   build() {
     Column({ space: 12 }) {
@@ -30,14 +31,8 @@ struct RewardLoadingCard {
     }.width('100%').alignItems(HorizontalAlign.Start).padding(12)
       .backgroundColor($r('app.color.glass_card_top'))
       .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_PANEL })
-      .opacity(this.animated ? (this.pulsed ? 0.85 : 0.4) : 1).accessibilityLevel('no-hide-descendants')
-      .onAppear(() => {
-        if (this.animated) {
-          this.getUIContext().animateTo({ duration: 1000, iterations: -1, playMode: PlayMode.Alternate,
-            curve: curves.cubicBezierCurve(0.32, 0.72, 0, 1) },
-          () => UIUtils.applySync(() => { this.pulsed = true; }));
-        }
-      })
+      .opacity(this.pulse.opacity(this.animated)).accessibilityLevel('no-hide-descendants')
+      .onAppear(() => { if (this.animated) { this.pulse.update(this.getUIContext(), true); } })
   }
 }
 
@@ -95,7 +90,9 @@ export struct RewardsPage {
   private scopeChanged(): void { this.artCache.validateOwner(); }
 
   @Monitor('active')
-  private updateReveal(): void { UIUtils.applySync(() => { this.revealed = this.active; }); }
+  private updateReveal(): void {
+    try { UIUtils.applySync(() => { this.revealed = this.active; }); } catch { this.revealed = this.active; }
+  }
 
   private validOwner(owner: string): boolean { return this.active && owner.length > 0 && this.playerId === owner; }
 

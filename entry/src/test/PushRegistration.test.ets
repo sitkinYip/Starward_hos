@@ -3,7 +3,7 @@ import {
   PushBindingApi, PushDevice, PushLease, PushRegistration, PushRegistrationReceipt, PushStatus
 } from '../main/ets/business/PushRegistration';
 import { PushBindingClient } from '../main/ets/data/PushBindingClient';
-import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/HttpTransport';
+import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/network/HttpTransport';
 
 const FIRST_OWNER: string = 'fixture-player-a';
 const SECOND_OWNER: string = 'fixture-player-b';

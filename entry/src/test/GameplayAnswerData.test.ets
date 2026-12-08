@@ -1,11 +1,11 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { GameFailure, Player } from '../main/ets/business/models';
+import { GameFailure, Player } from '../main/ets/business/Models';
 import { GameplayAnswerResult } from '../main/ets/business/GameplayModels';
 import { decodeGameplayAnswer } from '../main/ets/data/GameplayDecoder';
 import { HttpsGameRepository } from '../main/ets/data/HttpsGameRepository';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
-import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/HttpTransport';
+import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/network/HttpTransport';
 import { GAMEPLAY_CANCELLED_STARTED_JSON, GAMEPLAY_CHOICE_JSON, GAMEPLAY_COMPLETED_JSON,
   GAMEPLAY_PLAYER_100_JSON, GAMEPLAY_PLAYER_50_JSON, GAMEPLAY_PLAYER_JSON, GAMEPLAY_STARTED_JSON,
   gameplayAnswerFixture } from './fixtures/GameplayFixture';

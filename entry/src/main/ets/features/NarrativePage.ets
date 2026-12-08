@@ -1,8 +1,8 @@
-import { ImmersiveSurfaces } from '../platform/ImmersiveSurfaces';
-import { ReadFailureCard } from '../ui/ErrorMessages';
-import { StarwardBlessExperience } from '../ui/StarwardBlessExperience';
-import { StarwardLoadingStage } from '../ui/StarwardLoadingStage';
-import { StarwardNarrativeLetter } from '../ui/StarwardNarrativeLetter';
+import { ImmersiveSurfaces } from '../platform/window/ImmersiveSurfaces';
+import { ReadFailureCard } from '../ui/core/ErrorMessages';
+import { StarwardBlessExperience } from './narrative/StarwardBlessExperience';
+import { StarwardLoadingStage } from '../ui/primitives/StarwardLoadingStage';
+import { StarwardNarrativeLetter } from './narrative/StarwardNarrativeLetter';
 import { NarrativeViewModel } from './NarrativeViewModel';
 
 @ComponentV2

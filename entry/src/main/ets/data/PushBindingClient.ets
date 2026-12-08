@@ -1,5 +1,5 @@
 import { PushBindingApi, PushRegistrationReceipt } from '../business/PushRegistration';
-import { HttpTransport, TransportRequest, TransportResponse } from '../platform/HttpTransport';
+import { HttpTransport, TransportRequest, TransportResponse } from '../platform/network/HttpTransport';
 
 const PUSH_PATH: string = '/api/questions/v1';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { starwardShadowPixels, starwardTextShadowPixels } from '../main/ets/ui/StarwardLighting';
+import { starwardShadowPixels, starwardTextShadowPixels } from '../main/ets/ui/core/StarwardLighting';
 
 export default function starwardLightingTests(): void {
   describe('StarwardLighting', () => {

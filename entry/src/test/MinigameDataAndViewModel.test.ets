@@ -1,8 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameplayAnswerResult, GameplayClue, GameplayEffect, GameplayLevel, GameplayMinigameStartResult,
   GameplayMinigameSubmitInput, GameplaySnapshot } from '../main/ets/business/GameplayModels';
-import { parseGameMessage } from '../main/ets/business/MinigameProtocol';
-import { GameFailure, Player } from '../main/ets/business/models';
+import { parseGameMessage } from '../main/ets/jsapi/MinigameJsapiHandshake';
+import { GameFailure, Player } from '../main/ets/business/Models';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
 import { decodePlayer } from '../main/ets/data/DtoDecoder';
 import { decodeGameplay, decodeGameplayAnswer, decodeMinigameStart } from '../main/ets/data/GameplayDecoder';

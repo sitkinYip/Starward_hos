@@ -1,14 +1,15 @@
 import { window } from '@kit.ArkUI';
-import { MinigameContext, MinigameGameMessage } from '../business/MinigameProtocol';
-import { AppTheme, StarwardResolvedTheme } from '../platform/AppTheme';
-import { ArkWebMinigameBridge } from '../platform/ArkWebMinigameBridge';
-import { VideoFullscreenOrientation } from '../platform/VideoFullscreenOrientation';
-import { StarwardGlassBackdrop, StarwardModalBackdropState } from '../ui/StarwardGlassBackdrop';
-import { STARWARD_GLASS_DIALOG_FADE, StarwardGlassDialog } from '../ui/StarwardGlassDialog';
-import { StarwardMaterial } from '../ui/StarwardMaterial';
-import { StarwardMinigameAction } from '../ui/StarwardMinigameDock';
-import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
-import { StarwardStarRingEmblem } from '../ui/StarwardStarRingEmblem';
+import { MinigameContext } from '../business/MinigameProtocol';
+import { MinigameGameMessage } from '../jsapi/MinigameJsapiHandshake';
+import { AppTheme, StarwardResolvedTheme } from '../platform/window/AppTheme';
+import { ArkWebMinigameBridge } from '../platform/routing/ArkWebMinigameBridge';
+import { VideoFullscreenOrientation } from '../platform/media/VideoFullscreenOrientation';
+import { StarwardGlassBackdrop, StarwardModalBackdropState } from '../ui/primitives/StarwardGlassBackdrop';
+import { STARWARD_GLASS_DIALOG_FADE, StarwardGlassDialog } from '../ui/primitives/StarwardGlassDialog';
+import { StarwardMaterial } from '../ui/core/StarwardMaterial';
+import { StarwardMinigameAction } from './gameplay/ui/StarwardMinigameDock';
+import { STARWARD_RADIUS_PANEL } from '../ui/core/StarwardRadii';
+import { StarwardStarRingEmblem } from '../ui/primitives/StarwardStarRingEmblem';
 import { GameplayMinigameSession } from './GameplayMinigameSession';
 
 @ComponentV2

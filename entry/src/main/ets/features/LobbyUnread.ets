@@ -1,10 +1,11 @@
-import { AssignmentSummary } from '../business/models';
+import { AssignmentSummary } from '../business/Models';
+import { AccountScoped } from './session/AccountScoped';
 import { GameReward } from '../business/GameReward';
 import { LobbyUnreadHistory, LobbyUnreadStore } from '../business/LobbyUnreadHistory';
 
 /** Acknowledgements are durable for the signed-in account and independent of server progress. */
 @ObservedV2
-export class LobbyUnread {
+export class LobbyUnread implements AccountScoped {
   @Trace private owner: string = '';
   @Trace private history: LobbyUnreadHistory = new LobbyUnreadHistory();
   private store?: LobbyUnreadStore;

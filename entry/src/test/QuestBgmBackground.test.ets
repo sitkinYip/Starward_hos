@@ -1,10 +1,10 @@
 import { common } from '@kit.AbilityKit';
 import { media } from '@kit.MediaKit';
 import { describe, expect, it } from '@ohos/hypium';
-import { QuestBgmBackground } from '../main/ets/platform/QuestBgmBackground';
+import { QuestBgmBackground } from '../main/ets/platform/media/QuestBgmBackground';
 import {
   QuestBgmBackgroundControls, QuestBgmBackgroundIO, QuestBgmBackgroundSession, QuestBgmPlayback
-} from '../main/ets/platform/QuestBgmBackgroundIO';
+} from '../main/ets/platform/media/QuestBgmBackgroundIO';
 
 const TRACK_SOURCE: media.AVDataSrcDescriptor = { fileSize: 1, callback: () => -1 };
 

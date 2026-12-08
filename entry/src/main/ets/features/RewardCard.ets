@@ -1,10 +1,10 @@
 import { curves, UIUtils } from '@kit.ArkUI';
 import { GameReward, RewardStatus } from '../business/GameReward';
-import { QuestionImageCache } from '../platform/QuestionImageCache';
-import { QuestionImageLoader, QuestionImageResult } from '../platform/QuestionImageLoader';
-import { StarwardGlassCard } from '../ui/StarwardGlassCard';
-import { starwardListReveal } from '../ui/StarwardMotion';
-import { STARWARD_RADIUS_CONTROL } from '../ui/StarwardRadii';
+import { QuestionImageCache } from '../platform/media/QuestionImageCache';
+import { ManagedQuestionImage } from '../ui/media/ManagedQuestionImage';
+import { StarwardGlassCard } from '../ui/primitives/StarwardGlassCard';
+import { starwardListReveal } from '../ui/core/StarwardMotion';
+import { STARWARD_RADIUS_CONTROL } from '../ui/core/StarwardRadii';
 import { RewardsViewModel } from './RewardsViewModel';
 
 function rewardStatus(status: RewardStatus): string {
@@ -58,59 +58,31 @@ struct RewardThumbnail {
   @Require @Param ownerValid: (owner: string) => boolean;
   @Param pending: boolean = false;
   @Param active: boolean = false;
-  @Local private value: QuestionImageResult | undefined = undefined;
-  private loader: QuestionImageLoader = new QuestionImageLoader();
-  private generation: number = 0;
+  @Local private image: ManagedQuestionImage = new ManagedQuestionImage();
   private inView: boolean = false;
-  private mounted: boolean = false;
 
-  aboutToAppear(): void { this.mounted = true; }
+  aboutToAppear(): void { this.image.mount(); }
 
-  aboutToDisappear(): void {
-    this.mounted = false;
-    this.clear();
-  }
+  aboutToDisappear(): void { this.image.unmount(); }
 
   @Monitor('active', 'owner', 'source')
   private inputsChanged(): void {
-    this.clear();
-    void this.load();
+    if (this.inView) { this.load(); }
+    else { this.image.clear(); }
   }
 
-  private clear(): void {
-    this.generation++;
-    this.loader.cancel();
-    const previous: QuestionImageResult | undefined = this.value;
-    this.value = undefined;
-    previous?.release();
-  }
-
-  private stillOwned(generation: number, owner: string, source: string): boolean {
-    return this.mounted && this.active && owner.length > 0 && this.generation === generation &&
-      this.owner === owner && this.source === source && this.ownerValid(owner);
-  }
-
-  private async load(): Promise<void> {
-    if (!this.inView || this.value !== undefined || this.source.length === 0) { return; }
-    const generation: number = ++this.generation;
+  private load(): void {
     const owner: string = this.owner;
     const source: string = this.source;
-    if (!this.stillOwned(generation, owner, source)) { return; }
-    const cached: QuestionImageResult | undefined = this.imageCache.acquire(source);
-    if (cached !== undefined) { this.value = cached; return; }
-    const cacheGeneration: number = this.imageCache.version();
-    try {
-      const loaded: QuestionImageResult = await this.loader.load(source);
-      if (!this.stillOwned(generation, owner, source)) { await loaded.release(); return; }
-      this.imageCache.remember(source, loaded, cacheGeneration);
-      this.value = loaded;
-    } catch { /* Keep the themed art fallback when an image is unavailable. */ }
+    void this.image.load({ source, cache: this.imageCache,
+      isCurrent: () => this.active && owner.length > 0 && owner === this.owner && source === this.source &&
+        this.ownerValid(owner) });
   }
 
   build() {
     Stack() {
-      if (this.value !== undefined) {
-        Image(this.value.pixels).id(this.nodeId).width('100%').height(92).objectFit(ImageFit.Cover).draggable(false)
+      if (this.image.value !== undefined) {
+        Image(this.image.value.pixels).id(this.nodeId).width('100%').height(92).objectFit(ImageFit.Cover).draggable(false)
           .accessibilityLevel('no')
       } else {
         Image($r('app.media.icon_sparkle')).width(44).height(44).objectFit(ImageFit.Contain)
@@ -121,7 +93,7 @@ struct RewardThumbnail {
       .onVisibleAreaChange([0], (_expanded: boolean, ratio: number) => {
         const entered: boolean = ratio > 0 && !this.inView;
         this.inView = ratio > 0;
-        if (entered) { void this.load(); }
+        if (entered && this.image.value === undefined) { this.load(); }
       })
   }
 }
@@ -149,7 +121,9 @@ export struct RewardCard {
   get pending(): boolean { return this.entry?.status === 'available'; }
 
   @Monitor('active')
-  private updateReveal(): void { UIUtils.applySync(() => { this.revealed = this.active; }); }
+  private updateReveal(): void {
+    try { UIUtils.applySync(() => { this.revealed = this.active; }); } catch { this.revealed = this.active; }
+  }
 
   @Builder
   private sweep() {

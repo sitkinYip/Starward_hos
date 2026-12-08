@@ -1,4 +1,4 @@
-import { AssignmentDetail, ExtraDisplay, Player } from './models';
+import { AssignmentDetail, ExtraDisplay, Player } from './Models';
 
 // Platform-independent gameplay projection of backend/contracts/game.ts.
 // URLs and effects are data boundaries; decoding them does not implement media or clue playback.

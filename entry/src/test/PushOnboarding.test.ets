@@ -2,7 +2,7 @@ import { describe, expect, it } from '@ohos/hypium';
 import { PushOnboardingStore } from '../main/ets/business/PushOnboarding';
 import { JourneyPushSubscription, PushSubscriptionCommand } from '../main/ets/business/PushSubscription';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
-import { GameFailure } from '../main/ets/business/models';
+import { GameFailure } from '../main/ets/business/Models';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
 import { PushOnboardingViewModel } from '../main/ets/features/PushOnboardingViewModel';
 import { PushSubscriptionsViewModel } from '../main/ets/features/PushSubscriptionsViewModel';

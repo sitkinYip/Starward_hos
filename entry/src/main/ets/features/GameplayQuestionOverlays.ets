@@ -1,5 +1,5 @@
-import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
-import { STARWARD_SHEET_HEADER_MIN_HEIGHT, StarwardSheetHeader } from '../ui/StarwardSheet';
+import { STARWARD_RADIUS_PANEL } from '../ui/core/StarwardRadii';
+import { STARWARD_SHEET_HEADER_MIN_HEIGHT, StarwardSheetHeader } from '../ui/primitives/StarwardSheet';
 
 @ComponentV2
 export struct GameplayChoicePopup {

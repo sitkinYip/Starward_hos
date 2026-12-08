@@ -1,10 +1,10 @@
 import { Binding, uiMaterial, UIUtils } from '@kit.ArkUI';
-import { StarwardGlassCard } from '../ui/StarwardGlassCard';
-import { STARWARD_SESSION_TITLE_HEIGHT } from '../ui/StarwardGlassHeader';
-import { starwardShadow } from '../ui/StarwardLighting';
-import { StarwardMaterial } from '../ui/StarwardMaterial';
-import { STARWARD_PAGE_TRANSITION_MS } from '../ui/StarwardMotion';
-import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
+import { StarwardGlassCard } from '../ui/primitives/StarwardGlassCard';
+import { STARWARD_SESSION_TITLE_HEIGHT } from '../ui/primitives/StarwardGlassHeader';
+import { starwardShadow } from '../ui/core/StarwardLighting';
+import { StarwardMaterial } from '../ui/core/StarwardMaterial';
+import { STARWARD_PAGE_TRANSITION_MS } from '../ui/core/StarwardMotion';
+import { STARWARD_RADIUS_PANEL } from '../ui/core/StarwardRadii';
 
 export const GAMEPLAY_TITLE_MIN_TOP: number = 14;
 export const GAMEPLAY_TITLE_SIDE_GUTTER: number = 14;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { assignmentKind, assignmentState } from '../main/ets/business/assignmentState';
+import { assignmentKind, assignmentState } from '../main/ets/business/AssignmentState';
 import { AssignmentSummary, AvatarUpload, utf8Length, validateAvatarUpload, validateDisplayName,
-  validatePasswordChange } from '../main/ets/business/models';
+  validatePasswordChange } from '../main/ets/business/Models';
 
 export default function domainTests(): void {
   describe('Domain', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { NarrativeBless, NarrativeBlessLine } from '../main/ets/business/NarrativeModels';
-import { BlessPlayback } from '../main/ets/ui/BlessPlayback';
+import { BlessPlayback } from '../main/ets/features/narrative/BlessPlayback';
 
 function quietScene(): NarrativeBless {
   const scene: NarrativeBless = new NarrativeBless();

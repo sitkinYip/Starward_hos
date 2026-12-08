@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { INVITE_ORIGINS, NfcInvite, parseNfcInvite } from '../main/ets/platform/NfcInviteParser';
+import { INVITE_ORIGINS, NfcInvite, parseNfcInvite } from '../main/ets/platform/routing/NfcInviteParser';
 import vectors from './fixtures/nfc-entry-v1.fixtures.json';
 
 interface ValidVector {

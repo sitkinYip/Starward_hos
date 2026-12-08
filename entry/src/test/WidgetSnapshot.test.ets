@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { AssignmentSummary, Player, Rank } from '../main/ets/business/models';
+import { AssignmentSummary, Player, Rank } from '../main/ets/business/Models';
 import { ProgressAttempt, ProgressWatchDetail } from '../main/ets/business/ProgressWatch';
 import {
   deriveWidgetCompanion, deriveWidgetJourney, deriveWidgetPassport, readWidgetPayload, validWidgetAvatarData,

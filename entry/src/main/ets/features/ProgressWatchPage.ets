@@ -1,21 +1,16 @@
 import { ProgressAttempt, ProgressWatch } from '../business/ProgressWatch';
-import { InlineError, ReadFailureCard } from '../ui/ErrorMessages';
-import { PrimaryAction } from '../ui/PrimaryAction';
-import { SecondaryAction } from '../ui/SecondaryAction';
-import { StarwardErrorToast } from '../ui/StarwardErrorToast';
-import { StarwardRefresh } from '../ui/StarwardRefresh';
-import { StarwardGlassCard } from '../ui/StarwardGlassCard';
-import { StarwardGlassDialog } from '../ui/StarwardGlassDialog';
-import { STARWARD_RADIUS_PANEL } from '../ui/StarwardRadii';
+import { InlineError, ReadFailureCard } from '../ui/core/ErrorMessages';
+import { PrimaryAction } from '../ui/primitives/PrimaryAction';
+import { SecondaryAction } from '../ui/primitives/SecondaryAction';
+import { formatMonthDayTime } from '../ui/core/StarwardDateFormat';
+import { StarwardErrorToast } from '../ui/primitives/StarwardErrorToast';
+import { StarwardRefresh } from '../ui/primitives/StarwardRefresh';
+import { StarwardGlassCard } from '../ui/primitives/StarwardGlassCard';
+import { StarwardGlassDialog } from '../ui/primitives/StarwardGlassDialog';
+import { STARWARD_RADIUS_PANEL } from '../ui/core/StarwardRadii';
 import { ProgressWatchViewModel } from './ProgressWatchViewModel';
 
 const EVENT_LABELS: Record<string, string> = { 'correct': '答对', 'incorrect': '答错', 'completed': '通关' };
-
-function localTime(value: string): string {
-  const time: Date = new Date(value);
-  return `${time.getMonth() + 1}月${time.getDate()}日 ${time.getHours().toString().padStart(2, '0')}:` +
-    time.getMinutes().toString().padStart(2, '0');
-}
 
 @ComponentV2
 export struct ProgressWatchPage {
@@ -112,7 +107,8 @@ export struct ProgressWatchPage {
           .fontSize(16).fontWeight(FontWeight.Medium).fontFeature("'tnum' 1").fontColor($r('app.color.text'))
       }.width('100%')
       if (this.model.detail?.watch.status === 'completed') {
-        Text(`已通关${this.model.detail.completedAt.length > 0 ? ' · ' + localTime(this.model.detail.completedAt) : ''}`)
+        Text(`已通关${this.model.detail.completedAt.length > 0 ?
+          ' · ' + formatMonthDayTime(this.model.detail.completedAt) : ''}`)
           .id('progress-watch-completed').fontSize(14).fontColor($r('app.color.accent_text')).fontFeature("'tnum' 1")
       } else if ((this.model.detail?.currentPosition ?? 0) > 0) {
         Text(`当前第 ${this.model.detail?.currentPosition ?? 0} 关`).fontSize(14)
@@ -205,7 +201,8 @@ export struct ProgressWatchPage {
           Row({ space: 8 }) {
             Text(`第 ${attempt.position} 关 · ${attempt.result === 'correct' ? '答对' : '答错'}`)
               .layoutWeight(1).fontSize(14).fontColor($r('app.color.text')).fontFeature("'tnum' 1")
-            Text(localTime(attempt.submittedAt)).fontSize(13).fontColor($r('app.color.muted')).fontFeature("'tnum' 1")
+            Text(formatMonthDayTime(attempt.submittedAt)).fontSize(13).fontColor($r('app.color.muted'))
+              .fontFeature("'tnum' 1")
           }.width('100%')
           if (attempt.result === 'incorrect' && attempt.submittedAnswer.length > 0) {
             Text(`作答 · ${attempt.submittedAnswer}` +

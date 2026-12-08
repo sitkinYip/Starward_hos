@@ -1,24 +1,20 @@
-import { GameFailure } from '../business/models';
+import { GameFailure } from '../business/Models';
 import { JourneyPushSubscription, PERSONAL_JOURNEY_SCOPE } from '../business/PushSubscription';
+import { JsonReader } from './JsonReader';
 
 function invalid(): GameFailure {
   return new GameFailure('CONTRACT_ERROR', '通知订阅数据暂时无法确认，请重试。');
 }
 
+const reader: JsonReader = new JsonReader(invalid);
+
 export function decodeJourneyPushSubscription(body: string): JourneyPushSubscription {
-  let parsed: Object;
-  try { parsed = JSON.parse(body) as Object; } catch { throw invalid(); }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) { throw invalid(); }
-  const source: Record<string, Object> = parsed as Record<string, Object>;
-  if (source['scope'] !== PERSONAL_JOURNEY_SCOPE || typeof source['subscribed'] !== 'boolean' ||
-    typeof source['pushEnabled'] !== 'boolean' || typeof source['subscriptionApproved'] !== 'boolean' ||
-    typeof source['revision'] !== 'number' || !Number.isInteger(source['revision'] as number) ||
-    (source['revision'] as number) < 0 || (source['revision'] as number) > Number.MAX_SAFE_INTEGER ||
-    (source['pushEnabled'] === true && source['subscribed'] !== true)) { throw invalid(); }
+  const source: Record<string, Object> = reader.parse(body);
   const result: JourneyPushSubscription = new JourneyPushSubscription();
-  result.subscribed = source['subscribed'] as boolean;
-  result.pushEnabled = source['pushEnabled'] as boolean;
-  result.revision = source['revision'] as number;
-  result.subscriptionApproved = source['subscriptionApproved'] as boolean;
+  result.subscribed = reader.bool(source['subscribed']);
+  result.pushEnabled = reader.bool(source['pushEnabled']);
+  result.revision = reader.integer(source['revision']);
+  result.subscriptionApproved = reader.bool(source['subscriptionApproved']);
+  if (source['scope'] !== PERSONAL_JOURNEY_SCOPE || (result.pushEnabled && !result.subscribed)) { throw invalid(); }
   return result;
 }

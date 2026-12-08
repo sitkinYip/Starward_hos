@@ -1,9 +1,10 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameplayMinigameConfig } from '../main/ets/business/GameplayModels';
-import { computeRemainingCooldownMs, computeServerTimeOffsetMs, encodeConnectMessage, encodeHostInitMessage,
+import { computeRemainingCooldownMs, computeServerTimeOffsetMs, encodeConnectMessage,
   encodeHostContextUpdateMessage, encodeHostStateUpdateMessage, encodeHostSubmitErrorMessage,
   encodeHostSubmitSuccessMessage, isAllowedMinigameSubresourceOrNavigation, isAllowedMinigameUrl, MinigameContext,
-  MinigameHostState, parseGameMessage, parseMinigameOrigin } from '../main/ets/business/MinigameProtocol';
+  MinigameHostState, parseMinigameOrigin } from '../main/ets/business/MinigameProtocol';
+import { encodeHostInitMessage, parseGameMessage } from '../main/ets/jsapi/MinigameJsapiHandshake';
 
 const ORIGIN = 'https://games.sitkin.top';
 const PATH = '/minigames/star-pulse/0123456789/index.html';

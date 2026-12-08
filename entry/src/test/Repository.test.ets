@@ -1,12 +1,12 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { CredentialStore, SavedSession } from '../main/ets/business/CredentialStore';
-import { AvatarImage, AvatarUpload, GameFailure, Player } from '../main/ets/business/models';
+import { AvatarImage, AvatarUpload, GameFailure, Player } from '../main/ets/business/Models';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
 import { HttpsGameRepository } from '../main/ets/data/HttpsGameRepository';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
-import { SliceViewModel } from '../main/ets/features/SliceViewModel';
-import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/HttpTransport';
-import { ProductionTransport } from '../main/ets/platform/ProductionTransport';
+import { AppSessionViewModel } from '../main/ets/features/AppSessionViewModel';
+import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/network/HttpTransport';
+import { ProductionTransport } from '../main/ets/platform/network/ProductionTransport';
 import { PRODUCTION_API_ORIGIN } from '../main/ets/platform/AppEnvironment';
 import { ASSIGNMENT_JSON, PLAYER_JSON } from './Contract.test';
 
@@ -231,7 +231,7 @@ export default function repositoryTests(): void {
       const transport: StubTransport = new StubTransport();
       const store: TestCredentialStore = new TestCredentialStore(new SavedSession('saved-token', 'playeralice'));
       const repository: HttpsGameRepository = new HttpsGameRepository('https://isolated.example', transport, false, store);
-      const vm: SliceViewModel = new SliceViewModel(repository);
+      const vm: AppSessionViewModel = new AppSessionViewModel(repository);
       transport.failure = new GameFailure('NETWORK_ERROR', 'connection dropped');
       await vm.restoreSession();
       expect(vm.gate).assertEqual('restore-error');
@@ -259,7 +259,7 @@ export default function repositoryTests(): void {
     it('sessionRestorePurgesExpiredOrWrongIdentityBeforeOpeningLogin', 0, async () => {
       const transport: StubTransport = new StubTransport();
       const store: TestCredentialStore = new TestCredentialStore(new SavedSession('saved-token', 'other-player'));
-      const vm: SliceViewModel = new SliceViewModel(new HttpsGameRepository('https://isolated.example', transport,
+      const vm: AppSessionViewModel = new AppSessionViewModel(new HttpsGameRepository('https://isolated.example', transport,
         false, store));
       transport.reply(200, PLAYER_JSON);
       await vm.restoreSession();
@@ -289,7 +289,7 @@ export default function repositoryTests(): void {
       const transport: StubTransport = new StubTransport();
       const store: TestCredentialStore = new TestCredentialStore(new SavedSession('saved-token', 'playeralice'));
       const repository: HttpsGameRepository = new HttpsGameRepository('https://isolated.example', transport, false, store);
-      const vm: SliceViewModel = new SliceViewModel(repository);
+      const vm: AppSessionViewModel = new AppSessionViewModel(repository);
       const complete: (status: number, body: string) => void = transport.deferTextReply();
       const staleRestore: Promise<void> = vm.restoreSession();
       await nextTurn();
@@ -320,7 +320,7 @@ export default function repositoryTests(): void {
     it('privacySuspensionDoesNotInterruptPendingSignout', 0, async () => {
       const transport: StubTransport = new StubTransport();
       const store: TestCredentialStore = new TestCredentialStore(new SavedSession('saved-token', 'playeralice'));
-      const vm: SliceViewModel = new SliceViewModel(new HttpsGameRepository('https://isolated.example', transport,
+      const vm: AppSessionViewModel = new AppSessionViewModel(new HttpsGameRepository('https://isolated.example', transport,
         false, store));
       transport.reply(200, PLAYER_JSON);
       await vm.restoreSession();
@@ -341,7 +341,7 @@ export default function repositoryTests(): void {
       const transport: StubTransport = new StubTransport();
       const store: TestCredentialStore = new TestCredentialStore(null, true);
       const repository: HttpsGameRepository = new HttpsGameRepository('https://isolated.example', transport, false, store);
-      const vm: SliceViewModel = new SliceViewModel(repository);
+      const vm: AppSessionViewModel = new AppSessionViewModel(repository);
       queueLogin(transport);
       const login: Promise<void> = vm.login('alice', 'test-password');
       await store.waitForSave();
@@ -378,7 +378,7 @@ export default function repositoryTests(): void {
       transport.reply(200, '{"token":"rotated-token","player":' + player + '}');
       await repository.changePassword('test-password', 'NewStarward1234', 'NewStarward1234');
       const coldTransport: StubTransport = new StubTransport();
-      const coldVm: SliceViewModel = new SliceViewModel(new HttpsGameRepository('https://isolated.example',
+      const coldVm: AppSessionViewModel = new AppSessionViewModel(new HttpsGameRepository('https://isolated.example',
         coldTransport, false, store));
       coldTransport.reply(200, player);
       coldTransport.reply(200, '{"items":[' + ASSIGNMENT_JSON + ']}');

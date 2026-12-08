@@ -1,14 +1,14 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { fileIo } from '@kit.CoreFileKit';
-import { AssignmentDetail, AvatarImage, AvatarUpload, GameFailure, Player } from '../main/ets/business/models';
+import { AssignmentDetail, AvatarImage, AvatarUpload, GameFailure, Player } from '../main/ets/business/Models';
 import { ProgressWatchDetail, ProgressWatchList } from '../main/ets/business/ProgressWatch';
 import { WidgetSnapshot, widgetPayload } from '../main/ets/business/WidgetSnapshot';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
-import { SliceViewModel } from '../main/ets/features/SliceViewModel';
+import { AppSessionViewModel } from '../main/ets/features/AppSessionViewModel';
 import { WidgetSync } from '../main/ets/features/WidgetSync';
-import { WidgetRoute } from '../main/ets/platform/LaunchRoutes';
-import { WidgetForms } from '../main/ets/platform/WidgetForms';
-import { WidgetStore } from '../main/ets/platform/WidgetStore';
+import { WidgetRoute } from '../main/ets/platform/routing/LaunchRoutes';
+import { WidgetForms } from '../main/ets/platform/widget/WidgetForms';
+import { WidgetStore } from '../main/ets/platform/widget/WidgetStore';
 
 function player(id: string, mustChangePassword: boolean = false): Player {
   const value: Player = new Player();
@@ -144,7 +144,7 @@ export default function widgetSessionTests(): void {
       const store: WidgetStore = new PreviewerWidgetStore(directory);
       const forms: WidgetForms = new WidgetForms(store);
       const repo: WidgetRepository = new WidgetRepository();
-      const model: SliceViewModel = new SliceViewModel(repo);
+      const model: AppSessionViewModel = new AppSessionViewModel(repo);
       const firstPlayer: Player = player('first');
       firstPlayer.avatar = 'unchanged-protected-filename.jpg';
       repo.current = firstPlayer;
@@ -258,7 +258,7 @@ export default function widgetSessionTests(): void {
       const repo: WidgetRepository = new WidgetRepository();
       repo.list.items = [repo.detail.watch];
       const recorded: WidgetRecorder = new WidgetRecorder();
-      const model: SliceViewModel = new SliceViewModel(repo);
+      const model: AppSessionViewModel = new AppSessionViewModel(repo);
       model.attachWidgets((id: string) => 'scope:' + id, (snapshot: WidgetSnapshot | null) => recorded.publish(snapshot));
       try {
         await model.login('first', 'fixture');
@@ -282,7 +282,7 @@ export default function widgetSessionTests(): void {
     it('clearsTheAvatarWhenPasswordChangeIsRequiredOrPrivacyIsSuspended', 0, async () => {
       const repo: WidgetRepository = new WidgetRepository();
       const recorded: WidgetRecorder = new WidgetRecorder();
-      const model: SliceViewModel = new SliceViewModel(repo);
+      const model: AppSessionViewModel = new AppSessionViewModel(repo);
       const initial: Player = player('first');
       initial.avatar = 'private-avatar.jpg';
       repo.current = initial;
@@ -332,7 +332,7 @@ export default function widgetSessionTests(): void {
 
     it('rechecksPasswordAndServerTargetBeforeAuthorizingCardNavigation', 0, async () => {
       const repo: WidgetRepository = new WidgetRepository();
-      const model: SliceViewModel = new SliceViewModel(repo);
+      const model: AppSessionViewModel = new AppSessionViewModel(repo);
       const route: WidgetRoute = new WidgetRoute('assignment', 'allowed_id');
       expect(await model.confirmWidgetRoute(route)).assertFalse();
       expect(repo.lookups).assertEqual(0);

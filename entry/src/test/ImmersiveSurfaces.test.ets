@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { ImmersiveSurfaces } from '../main/ets/platform/ImmersiveSurfaces';
+import { ImmersiveSurfaces } from '../main/ets/platform/window/ImmersiveSurfaces';
 
 export default function immersiveSurfacesTests(): void {
   describe('ImmersiveSurfacesTests', () => {

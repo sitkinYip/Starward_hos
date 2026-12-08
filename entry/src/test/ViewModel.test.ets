@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { GameFailure, Player } from '../main/ets/business/models';
+import { GameFailure, Player } from '../main/ets/business/Models';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
-import { SliceViewModel } from '../main/ets/features/SliceViewModel';
+import { AppSessionViewModel } from '../main/ets/features/AppSessionViewModel';
 
 class LostPasswordResponseRepository extends MockGameRepository {
   async changePassword(oldPassword: string, password: string, confirmation: string): Promise<Player> {
@@ -10,7 +10,7 @@ class LostPasswordResponseRepository extends MockGameRepository {
   }
 }
 
-async function enterHome(viewModel: SliceViewModel): Promise<void> {
+async function enterHome(viewModel: AppSessionViewModel): Promise<void> {
   await viewModel.login('alice', 'Starward1234');
   await viewModel.changePassword('Starward1234', 'NewStarward1234', 'NewStarward1234');
 }
@@ -19,7 +19,7 @@ export default function viewModelTests(): void {
   describe('ViewModel', () => {
     it('forcedPasswordGatePreventsListAndDetailRequests', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       let formAccepted: boolean = false;
       await viewModel.login('alice', 'Starward1234', () => { formAccepted = true; });
       expect(formAccepted).assertFalse();
@@ -37,7 +37,7 @@ export default function viewModelTests(): void {
 
     it('invalidInputsAndWrongPasswordKeepAuthGate', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       let formAccepted: boolean = false;
       const acceptForm = (): void => { formAccepted = true; };
       await viewModel.login('', '', acceptForm);
@@ -54,7 +54,7 @@ export default function viewModelTests(): void {
 
     it('duplicateLoginIsSingleFlightAndLogoutIgnoresResponse', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       viewModel.logout();
       repository.calls.length = 0;
@@ -75,7 +75,7 @@ export default function viewModelTests(): void {
     });
 
     it('handlesVerifiedLoginFormBeforeOpeningHomeEvenIfSystemSaveFails', 0, async () => {
-      const viewModel: SliceViewModel = new SliceViewModel(new MockGameRepository(0));
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(new MockGameRepository(0));
       await enterHome(viewModel);
       viewModel.logout();
       let gateAtSave: string = '';
@@ -90,7 +90,7 @@ export default function viewModelTests(): void {
 
     it('aLoginServiceFailureIsRecoverableInPlaceWithoutOpeningAnAccount', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       repository.nextFailure = new GameFailure('REQUEST_FAILED', '代理错误', 503);
       await viewModel.login('alice', 'Starward1234');
       expect(viewModel.loginNetworkError).assertTrue();
@@ -104,7 +104,7 @@ export default function viewModelTests(): void {
 
     it('expiredSessionClearsPrivateStateAndReturnsToLogin', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       await viewModel.openAssignment('assignment1');
       expect(viewModel.detail.id).assertEqual('assignment1');
@@ -119,7 +119,7 @@ export default function viewModelTests(): void {
 
     it('logoutWhileLoadingDetailCannotRestorePrivateDetail', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       repository.delayMs = 5;
       const pending: Promise<void> = viewModel.openAssignment('assignment1');
@@ -133,7 +133,7 @@ export default function viewModelTests(): void {
 
     it('forbiddenMeClearsAllPreviouslyVisiblePrivateState', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       await viewModel.openAssignment('assignment1');
       repository.nextFailure = new GameFailure('ACCOUNT_DISABLED', '账号已停用', 403);
@@ -147,7 +147,7 @@ export default function viewModelTests(): void {
 
     it('lostPasswordResponseCanRecoverByNewPasswordWithoutReplay', 0, async () => {
       const repository: LostPasswordResponseRepository = new LostPasswordResponseRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await viewModel.login('alice', 'Starward1234');
       await viewModel.changePassword('Starward1234', 'NewStarward1234', 'NewStarward1234');
       expect(viewModel.gate).assertEqual('password');
@@ -161,7 +161,7 @@ export default function viewModelTests(): void {
 
     it('passwordServerFailureIsUnconfirmedAndIsNotReplayed', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await viewModel.login('alice', 'Starward1234');
       repository.nextFailure = new GameFailure('SERVICE_UNAVAILABLE', '服务暂不可用', 503);
       await viewModel.changePassword('Starward1234', 'NewStarward1234', 'NewStarward1234');
@@ -174,7 +174,7 @@ export default function viewModelTests(): void {
 
     it('passwordClientRejectionPreservesDefiniteErrorAndIsNotReplayed', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await viewModel.login('alice', 'Starward1234');
       repository.nextFailure = new GameFailure('INVALID_PASSWORD', '当前密码不正确，请重新输入。', 400);
       await viewModel.changePassword('Starward1234', 'NewStarward1234', 'NewStarward1234');
@@ -187,7 +187,7 @@ export default function viewModelTests(): void {
 
     it('fatalDetailErrorClearsPreviouslyVisibleDetail', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       await viewModel.openAssignment('assignment1');
       repository.nextFailure = new GameFailure('SESSION_OFFLINE', '场次已下线', 410);
@@ -199,7 +199,7 @@ export default function viewModelTests(): void {
 
     it('briefingTlsFailurePreservesOnlyTheExistingAuthorizedSnapshot', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       repository.nextFailure = new GameFailure('TLS_ERROR', '证书校验失败');
       await viewModel.openAssignment('assignment1');
@@ -224,7 +224,7 @@ export default function viewModelTests(): void {
 
     it('briefingReadResumesRemoteStartWithoutPlayingEntryEffects', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       await viewModel.openAssignment('assignment1');
       expect(viewModel.play.visible).assertFalse();
@@ -239,7 +239,7 @@ export default function viewModelTests(): void {
 
     it('leavingBriefingIgnoresLateRemoteStart', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       await viewModel.openAssignment('assignment1');
       await repository.startAssignment('assignment1', 'other-client');
@@ -254,7 +254,7 @@ export default function viewModelTests(): void {
 
     it('briefingDoesNotReplaceUncertainLocalEntryWithReadRecovery', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       await viewModel.openAssignment('assignment1');
       await repository.startAssignment('assignment1', 'other-client');
@@ -270,7 +270,7 @@ export default function viewModelTests(): void {
 
     it('manualLobbyRefreshKeepsAValidEmptySnapshotDuringAnOutage', 0, async () => {
       const repository: MockGameRepository = new MockGameRepository(0);
-      const viewModel: SliceViewModel = new SliceViewModel(repository);
+      const viewModel: AppSessionViewModel = new AppSessionViewModel(repository);
       await enterHome(viewModel);
       repository.emptyAssignments = true;
       await viewModel.refresh();

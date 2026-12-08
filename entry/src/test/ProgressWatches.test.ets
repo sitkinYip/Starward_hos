@@ -1,11 +1,11 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { GameFailure } from '../main/ets/business/models';
+import { GameFailure } from '../main/ets/business/Models';
 import { ProgressAttempt, ProgressWatchCommand, ProgressWatchDetail, ProgressWatchList } from '../main/ets/business/ProgressWatch';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
 import { decodeProgressWatchDetail } from '../main/ets/data/DtoDecoder';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
 import { ProgressWatchViewModel } from '../main/ets/features/ProgressWatchViewModel';
-import { LaunchRoutes, PUSH_OPEN_ACTION } from '../main/ets/platform/LaunchRoutes';
+import { LaunchRoutes, PUSH_OPEN_ACTION } from '../main/ets/platform/routing/LaunchRoutes';
 
 const WATCH_ID: string = 'progresswatch01';
 const OTHER_ID: string = 'progresswatch02';

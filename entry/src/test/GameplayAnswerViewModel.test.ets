@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameplayAnswerResult, GameplayClue, GameplayCompletionTarget, GameplayEffect,
   GameplaySnapshot } from '../main/ets/business/GameplayModels';
-import { GameFailure, Player } from '../main/ets/business/models';
+import { GameFailure, Player } from '../main/ets/business/Models';
 import { decodeGameplay } from '../main/ets/data/GameplayDecoder';
 import { decodePlayer } from '../main/ets/data/DtoDecoder';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';

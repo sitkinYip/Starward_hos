@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameNotification } from '../main/ets/business/GameNotification';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
-import { GameFailure } from '../main/ets/business/models';
+import { GameFailure } from '../main/ets/business/Models';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
 import { JourneyNotificationsViewModel } from '../main/ets/features/JourneyNotificationsViewModel';
 

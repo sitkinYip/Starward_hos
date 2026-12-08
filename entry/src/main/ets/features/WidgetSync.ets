@@ -1,13 +1,13 @@
 import { GameRepository } from '../business/GameRepository';
 import { GameReward } from '../business/GameReward';
-import { AssignmentSummary, GameFailure, Player, isPlayerSessionFailure } from '../business/models';
+import { AssignmentSummary, GameFailure, Player, isPlayerSessionFailure } from '../business/Models';
 import { ProgressWatch, ProgressWatchDetail, ProgressWatchList } from '../business/ProgressWatch';
 import { ReadCancellation } from '../business/ReadCancellation';
 import {
   deriveWidgetCompanion, deriveWidgetJourney, deriveWidgetPassport, eligibleWidgetWatch, validWidgetAvatarData,
   widgetAvatarKey, WidgetCompanion, WidgetSnapshot
 } from '../business/WidgetSnapshot';
-import { createRequestIdentity } from '../platform/RequestIdentity';
+import { createRequestIdentity } from '../platform/network/RequestIdentity';
 
 export function widgetResourceUnavailable(error: Object): boolean {
   return error instanceof GameFailure && (error.status === 403 || error.status === 404 || error.status === 410);

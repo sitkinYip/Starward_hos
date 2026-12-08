@@ -1,8 +1,8 @@
-import { isLaunchOnlyInvite, NfcInvite } from '../platform/NfcInviteParser';
-import { HostedPrivacyState } from '../platform/HostedPrivacy';
-import { LaunchRoutes } from '../platform/LaunchRoutes';
-import { Player } from '../business/models';
-import { SliceViewModel } from './SliceViewModel';
+import { isLaunchOnlyInvite, NfcInvite } from '../platform/routing/NfcInviteParser';
+import { HostedPrivacyState } from '../platform/network/HostedPrivacy';
+import { LaunchRoutes } from '../platform/routing/LaunchRoutes';
+import { Player } from '../business/Models';
+import { AppSessionViewModel } from './AppSessionViewModel';
 
 export type InviteStage = 'idle' | 'waitingPrivacy' | 'waitingRestore' | 'switching' |
   'readyToFill' | 'awaitingLogin' | 'awaitingPassword' | 'readyToNavigate';
@@ -117,7 +117,7 @@ export class NfcInviteCoordinator {
   }
 
   /** Called only by the existing login button. The ticket never contains a secret. */
-  async submitLogin(vm: SliceViewModel, account: string, password: string, save: () => void): Promise<void> {
+  async submitLogin(vm: AppSessionViewModel, account: string, password: string, save: () => void): Promise<void> {
     if (vm.busy || vm.gate !== 'login') { return; }
     const skipAutoSave: boolean = this.isCardPassword(password);
     const attempt: InviteLoginAttempt | null = this.beginLogin(account, password);
@@ -139,7 +139,7 @@ export class NfcInviteCoordinator {
     this.submittedPassword = '';
   }
 
-  changePassword(vm: SliceViewModel, oldPassword: string, newPassword: string, confirmation: string): Promise<void> {
+  changePassword(vm: AppSessionViewModel, oldPassword: string, newPassword: string, confirmation: string): Promise<void> {
     if (!this.active()) { return vm.changePassword(oldPassword, newPassword, confirmation); }
     const revision: number = this.revision;
     const account: string = vm.player.account;
@@ -175,11 +175,11 @@ export class NfcInviteCoordinator {
     return !this.hasAccount() || account.trim().toLowerCase() === this.account;
   }
 
-  private matchesPlayer(vm: SliceViewModel): boolean {
+  private matchesPlayer(vm: AppSessionViewModel): boolean {
     return vm.player.id.length > 0 && this.acceptsAccount(vm.player.account);
   }
 
-  advance(vm: SliceViewModel, privacyAllowed: boolean, foreground: boolean, restorePending: boolean,
+  advance(vm: AppSessionViewModel, privacyAllowed: boolean, foreground: boolean, restorePending: boolean,
     actions: InviteActions): void {
     if (!this.active() || !foreground || !privacyAllowed) { return; }
     if (restorePending || vm.gate === 'restoring' || vm.gate === 'restore-error') {
