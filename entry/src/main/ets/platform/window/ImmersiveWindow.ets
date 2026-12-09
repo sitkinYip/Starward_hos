@@ -1,7 +1,7 @@
 import { ConfigurationConstant } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { ImmersiveSurfaces } from './ImmersiveSurfaces';
+import { ImmersiveSurfaces, ImmersiveSurfaceTone } from './ImmersiveSurfaces';
 import { VideoFullscreenOrientation } from '../media/VideoFullscreenOrientation';
 
 /** 主窗口沉浸布局与系统栏外观。全屏媒体单独管理窗口临时状态。 */
@@ -10,7 +10,7 @@ export class ImmersiveWindow {
   private generation: number = 0;
   private revision: number = 0;
   private colorMode: ConfigurationConstant.ColorMode = ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
-  private surfaceDark: boolean = false;
+  private surfaceTone: ImmersiveSurfaceTone | undefined = undefined;
   private unsubscribeSurfaces: () => void = () => {};
   private updates: Promise<void> = Promise.resolve();
 
@@ -20,11 +20,11 @@ export class ImmersiveWindow {
     VideoFullscreenOrientation.attach(target);
     const generation: number = this.generation;
     this.updates = this.updates.then(() => this.enableLayout(target, generation));
-    this.unsubscribeSurfaces = ImmersiveSurfaces.subscribe((dark: boolean): void => {
+    this.unsubscribeSurfaces = ImmersiveSurfaces.subscribe((tone: ImmersiveSurfaceTone | undefined): void => {
       if (target !== this.target || generation !== this.generation) {
         return;
       }
-      this.surfaceDark = dark;
+      this.surfaceTone = tone;
       this.updateAppearance();
     });
     return this.updateColorMode(colorMode);
@@ -37,7 +37,7 @@ export class ImmersiveWindow {
     this.unsubscribeSurfaces();
     this.unsubscribeSurfaces = () => {};
     this.target = null;
-    this.surfaceDark = false;
+    this.surfaceTone = undefined;
     if (target !== null) {
       void VideoFullscreenOrientation.detach(target);
       ImmersiveSurfaces.reset();
@@ -56,8 +56,9 @@ export class ImmersiveWindow {
     const target: window.Window | null = this.target;
     const generation: number = this.generation;
     const revision: number = ++this.revision;
-    const dark: boolean = this.surfaceDark || this.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
-    // Keep the latest theme even under a dark surface; all writes share this queue.
+    const dark: boolean = this.surfaceTone === undefined ?
+      this.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK : this.surfaceTone === 'dark';
+    // 表面关闭后恢复最新应用主题，系统栏写入共用同一队列。
     this.updates = this.updates.then(async () => {
       if (target === null || target !== this.target || generation !== this.generation || revision !== this.revision) {
         return;

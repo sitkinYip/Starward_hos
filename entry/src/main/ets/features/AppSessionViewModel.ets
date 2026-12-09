@@ -7,6 +7,7 @@ import { GameplayViewModel } from './GameplayViewModel';
 import { NarrativeViewModel } from './NarrativeViewModel';
 import { StarLettersViewModel } from './StarLettersViewModel';
 import { JourneyNotificationsViewModel } from './JourneyNotificationsViewModel';
+import { HomeLettersViewModel } from './HomeLettersViewModel';
 import { RewardsViewModel } from './RewardsViewModel';
 import { createRequestIdentity } from '../platform/network/RequestIdentity';
 import { ReadCancellation } from '../business/ReadCancellation';
@@ -74,6 +75,7 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
   readonly narrative: NarrativeViewModel;
   readonly starLetters: StarLettersViewModel;
   readonly journey: JourneyNotificationsViewModel;
+  readonly homeLetters: HomeLettersViewModel;
   readonly rewards: RewardsViewModel;
   readonly lobbyUnread: LobbyUnread = new LobbyUnread();
   readonly pushSubscriptions: PushSubscriptionsViewModel;
@@ -103,6 +105,7 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
     this.starLetters = new StarLettersViewModel(repository, rejectSession);
     this.journey = new JourneyNotificationsViewModel(repository, rejectSession,
       undefined, (count: number) => this.widgets?.acceptUnread(count));
+    this.homeLetters = new HomeLettersViewModel(repository, rejectPlayer);
     this.rewards = new RewardsViewModel(repository, rejectPlayer,
       (rewards: GameReward[] | null) => this.widgets?.acceptRewards(rewards));
     this.pushSubscriptions = new PushSubscriptionsViewModel(repository, rejectPlayer);
@@ -122,7 +125,7 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
         this.lobby.schedulePlayerPoll();
       }
     }, () => this.gate === 'home' ? this.player : null, (id: string) => this.widgets?.removeAssignment(id));
-    this.accountModules = [this.play, this.narrative, this.starLetters, this.journey, this.rewards,
+    this.accountModules = [this.play, this.narrative, this.starLetters, this.journey, this.homeLetters, this.rewards,
       this.lobbyUnread, this.pushSubscriptions, this.progressWatches, this.onboardingSubscriptions];
 
     const generation = (): number => this.generation;

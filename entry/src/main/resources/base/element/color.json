@@ -463,6 +463,17 @@
       "name": "glass_card_active_bottom",
       "value": "#F0EBF3FF"
     },
+    { "name": "home_letter_stage", "value": "#E8EFFB" },
+    { "name": "home_letter_paper", "value": "#FCFBF8" },
+    { "name": "home_letter_paper_shade", "value": "#F7F5F0" },
+    { "name": "home_letter_paper_title", "value": "#151925" },
+    { "name": "home_letter_paper_text", "value": "#2B3140" },
+    { "name": "home_letter_gold_tint", "value": "#1AB5832A" },
+    { "name": "home_letter_gold_border", "value": "#55B5832A" },
+    { "name": "home_letter_gold_text", "value": "#8B5C12" },
+    { "name": "home_letter_invitation_button_top", "value": "#232737" },
+    { "name": "home_letter_invitation_button_bottom", "value": "#131620" },
+    { "name": "home_letter_on_invitation_button", "value": "#FBF6EE" },
     {
       "name": "media_viewer_background",
       "value": "#050605"

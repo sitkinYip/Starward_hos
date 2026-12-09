@@ -39,12 +39,13 @@ function paragraph(value: Object): NarrativeParagraph {
 }
 
 function letter(payload: Record<string, Object>): NarrativeLetter {
-  const variant: string = reader.oneOf(payload['variant'], ['modern', 'classical', 'magic']);
+  const variant: string = reader.oneOf(payload['variant'], ['modern', 'classical', 'magic', 'aurora', 'editorial', 'celestial']);
   const result: NarrativeLetter = new NarrativeLetter();
   result.variant = variant as NarrativeLetterVariant;
   result.from = text(payload['from'], 200, '');
   result.description = text(payload['description'], 2000, '');
   result.hintText = text(payload['hintText'], 200, result.hintText);
+  result.coverImageUrl = media(payload['coverImageUrl']);
   result.paragraphs = reader.array(payload['paragraphs'], 100, 1).map(paragraph);
   result.backgroundImages = payload['backgroundImages'] === undefined ? [] :
     reader.array(payload['backgroundImages'], 30).map(media);

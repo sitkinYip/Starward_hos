@@ -7,6 +7,7 @@ export const STARWARD_GLASS_DIALOG_FADE: number = 180;
 class GlassDialogRequest {
   readonly action: PromptAction;
   id: number = -1;
+  closing: boolean = false;
 
   constructor(action: PromptAction) {
     this.action = action;
@@ -21,6 +22,7 @@ export struct StarwardGlassDialog {
   @Param panelWidth: number = 400;
   @Param panelCornerRadius: number = STARWARD_RADIUS_PANEL;
   @Param dismissOnTapOutside: boolean = false;
+  @Param lowerPriority: boolean = false;
   @Param reducedMotion: boolean = true;
   @BuilderParam content: () => void = this.emptyContent;
   @Event back: () => void = () => {};
@@ -43,9 +45,9 @@ export struct StarwardGlassDialog {
   private syncVisibility(): void {
     if (this.mounted && this.visible) {
       if (this.request === null) { void this.open(); }
-    } else if (this.request !== null) {
+    } else if (this.request !== null && !this.request.closing) {
       const request: GlassDialogRequest = this.request;
-      this.request = null;
+      request.closing = true;
       this.backdrop.hide(request);
       this.close(request);
     }
@@ -60,25 +62,22 @@ export struct StarwardGlassDialog {
       return;
     }
     this.request = request;
-    this.backdrop.show(request);
+    this.backdrop.show(request, this.lowerPriority);
     const fade: TransitionEffect = this.reducedMotion ? TransitionEffect.IDENTITY :
       TransitionEffect.OPACITY.animation({ duration: STARWARD_GLASS_DIALOG_FADE, curve: Curve.Ease });
     try {
       request.id = await request.action.openCustomDialog({
         builder: () => {
-          if (this.mounted && this.visible && this.request === request) { this.dialogContent(); }
+          if (this.mounted && this.visible && this.request === request && !request.closing) { this.dialogContent(); }
         },
         alignment: DialogAlignment.Center, width: this.panelWidth, cornerRadius: this.panelCornerRadius,
         showInSubWindow: false, isModal: true, autoCancel: this.dismissOnTapOutside,
         maskColor: Color.Transparent, backgroundColor: Color.Transparent, backgroundBlurStyle: BlurStyle.NONE,
         dialogTransition: fade,
-        onWillDismiss: () => { if (this.request === request) { this.back(); } },
-        onDidDisappear: () => {
-          this.finish(request);
-          if (this.mounted && !this.visible) { this.dismissed(); }
-        }
+        onWillDismiss: () => { if (this.request === request && !request.closing) { this.back(); } },
+        onDidDisappear: () => this.finish(request)
       });
-      if (this.request !== request) { this.close(request); }
+      if (request.closing || this.request !== request) { this.close(request); }
     } catch {
       this.finish(request);
     }
@@ -93,7 +92,13 @@ export struct StarwardGlassDialog {
     if (this.request !== request) { return; }
     this.request = null;
     this.backdrop.hide(request);
-    if (this.mounted && this.visible) { this.failed(); }
+    if (!this.mounted) { return; }
+    if (request.closing) {
+      // 异步关闭期间收到重新显示时，等旧原生窗退出再打开。
+      if (this.visible) { this.syncVisibility(); } else { this.dismissed(); }
+    } else if (this.visible) {
+      this.failed();
+    }
   }
 
   @Builder

@@ -350,6 +350,8 @@ App 和卡片扩展在同一跨进程锁下写入、读取和清理。Form Kit �
 
 信件配乐和段落配音由阅读会话持有的原生 AVPlayer 管理。段落配音与正文打字同时推进，遇到配音结束或失败才允许进入下一段。配音期间降低配乐音量。当前会话、页面前后台与播放器回调需要共同校验，避免过期的声音或段落更新。纸面背景按阅读会话切换并复用账号隔离图像缓存，保留已显示画面直到新图解码完成。见 [N01b](feature-acceptance-matrix.md#n01b-三种信纸的版式与媒体)。
 
+2026-12-09，星穹琉璃、晨雾画报和星轨鎏金作为信纸的展示变体复用阅读会话。晨雾画报的可选封面共用当前剧情的图片缓存，雾白画布通过现有窗口租约申请深色系统栏图标。黑色全屏媒体覆盖阅读页时优先使用浅色图标，关闭后恢复当前阅读页或应用主题。
+
 星海信笺根据当前账号的正式场次详情汇总服务端已发放的信纸线索和已完成的信纸终章。终章目标缺少子类型时，经同一个授权读接口确认类型，列表仅保留授权入口及展示摘要。点击后按账号和来源校验并再次读取正文，阅读页返回原有列表实例。该路径没有玩法写入。见 [M02a](feature-acceptance-matrix.md#m02a-星海信笺的信纸回访)。
 
 2026-12-02 用户确认在来信增加独立「场次线索」分段。来信归档复用同一轮账号绑定的场次详情读取，场次线索只保留场次和线索标识及列表所需信息。组合线索在场次详情返回后独立就绪，信纸正文探测另行完成。点击和从正文外链返回时按当前账号重读详情，使用与场次浮标一致的组合线索选择规则。阅读复用原组合线索的内容组件和原生来信弹窗容器。该入口属于只读回看。见 [M02b](feature-acceptance-matrix.md#m02b-来信的场次线索分段2026-12-02)。
@@ -589,6 +591,14 @@ EXIF 变换与 Preferences 读写共用平台适配。各偏好仍由原调用�
 平台适配按 `network/`、`storage/`、`media/`、`push/`、`widget/`、`routing/`、`window/` 归位。`platform/AppEnvironment.ets` 保留公开产物扫描器使用的固定路径。根页面、答题页及 ViewModel、HTTPS 仓库及答题解码器、Ability、桌面卡片与小游戏 JSAPI 沿用原入口位置。
 
 应用会话的入口名统一为 `AppSessionViewModel` 和 `createAppSessionViewModel`。领域模型与场次状态文件统一为 `Models.ets` 和 `AssignmentState.ets`，磁盘目录项和导入路径采用一致的大小写。移动后的相对导入继续解析到原模块，保留页面节点、样式、动效、Builder 委托、流程和既有测试断言。[目录地图](architecture-onboarding.md#目录地图) · [Batch 6 验收表](feature-acceptance-matrix.md#架构重构-batch-6-物理目录整理与命名收敛逐状态验收)
+
+## ADR-051：首页信聚合、原生弹层与媒体
+
+2026-12-09。首页信沿用 `/api/questions/v1/home` 的账号代次，独立于旅途来信及星海信笺。根壳按首页、登录和覆盖层状态控制显示，`HomeLettersViewModel` 管理每账号会话最多三封、已展示 ID 和回执。关闭和链接交接即时响应。后续成功聚合同步时仅重试暂时失败的回执，复用动作和 `requestId`。后端判断收件范围、时段及频次。
+
+弹层复用 `StarwardGlassDialog` 和根层高斯蒙层，图片及全屏视频沿用已有原生查看器和账号缓存。鸿蒙邀请函用原生 `Video` 播放经 HTTPS 下载的临时 MP4，前台默认有声自动播，覆盖时暂停，关闭时释放文件。[ArkUI Video](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-media-components-video/)
+
+远程 Lottie 通过根依赖 `@ohos/lottie@2.0.38` 和 ArkUI Canvas 播放经校验的自包含矢量 JSON，限制为 2 MiB。异常回退至封面或收起舞台，减少动画停在首帧，卸载销毁当前动画实例。[首页信验收表](feature-acceptance-matrix.md#2026-12-09首页信逐状态验收)
 
 ## 验证记录边界
 

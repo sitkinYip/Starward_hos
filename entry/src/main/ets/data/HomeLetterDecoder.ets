@@ -1,0 +1,69 @@
+import { HOME_LETTER_LIMIT, HomeLetter, HomeLetterAckCommand, HomeLetterAckResult, HomeLetterAction,
+  HomeLetterHeroType, HomeLetterTemplate, HomeLetterThemeMode, isHomeLetterId } from '../business/HomeLetter';
+import { GameFailure } from '../business/Models';
+import { JsonReader } from './JsonReader';
+
+function contractFailure(): GameFailure {
+  return new GameFailure('CONTRACT_ERROR', '服务返回了不兼容的首页信数据。');
+}
+
+const reader: JsonReader = new JsonReader(contractFailure);
+
+function decodeLetter(value: Object): HomeLetter {
+  const source: Record<string, Object> = reader.record(value);
+  const letter: HomeLetter = new HomeLetter();
+  letter.id = reader.text(source['id'], true);
+  if (!isHomeLetterId(letter.id)) { throw contractFailure(); }
+  letter.template = reader.oneOf(source['template'], ['welcome', 'invitation', 'announcement']) as HomeLetterTemplate;
+  letter.themeMode = reader.oneOf(source['themeMode'], ['auto', 'dark', 'light']) as HomeLetterThemeMode;
+  letter.badgeText = reader.text(source['badgeText'], false, 32);
+  letter.title = reader.text(source['title'], true, 80);
+  if (letter.title.trim().length === 0) { throw contractFailure(); }
+  letter.subtitle = reader.text(source['subtitle'], false, 160);
+  letter.heroType = reader.oneOf(source['heroType'], ['none', 'image', 'video', 'lottie']) as HomeLetterHeroType;
+  letter.heroUrl = reader.text(source['heroUrl'], letter.heroType !== 'none', 2000);
+  letter.heroPosterUrl = reader.text(source['heroPosterUrl'], false, 2000);
+  letter.heroLoop = reader.bool(source['heroLoop']);
+  letter.content = reader.text(source['content'], false, 16000);
+  letter.buttonText = reader.text(source['buttonText'], false, 40);
+  letter.actionUrl = reader.text(source['actionUrl'], false, 2000);
+  letter.dismissible = reader.bool(source['dismissible']);
+  return letter;
+}
+
+export function decodeHomeLetters(value: Object | undefined): HomeLetter[] {
+  const letters: HomeLetter[] = [];
+  if (value === undefined) { return letters; }
+  let items: Object[];
+  try {
+    items = reader.array(reader.record(value)['items']);
+  } catch {
+    return letters;
+  }
+  for (const item of items) {
+    try {
+      const letter: HomeLetter = decodeLetter(item);
+      if (letters.some((queued: HomeLetter) => queued.id === letter.id)) { continue; }
+      letters.push(letter);
+      if (letters.length === HOME_LETTER_LIMIT) { break; }
+    } catch {
+      // 首页信是可选段，坏信不阻断其他有效信件或首页数据。
+    }
+  }
+  return letters;
+}
+
+export function decodeHomeLetterAck(body: string, id: string, command: HomeLetterAckCommand): HomeLetterAckResult {
+  const source: Record<string, Object> = reader.parse(body);
+  const receipt: HomeLetterAckResult = new HomeLetterAckResult();
+  receipt.id = reader.text(source['id'], true);
+  receipt.letterId = reader.text(source['letterId'], true);
+  receipt.viewCount = reader.integer(source['viewCount'], Number.MAX_SAFE_INTEGER, 1);
+  receipt.lastViewedAt = reader.date(source['lastViewedAt'], true);
+  receipt.lastAction = reader.oneOf(source['lastAction'], ['cta', 'dismiss']) as HomeLetterAction;
+  receipt.lastRequestId = reader.text(source['lastRequestId'], true, 100);
+  if (receipt.letterId !== id || receipt.lastAction !== command.action || receipt.lastRequestId !== command.requestId) {
+    throw contractFailure();
+  }
+  return receipt;
+}

@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { KeyboardAvoidMode as PageKeyboardAvoidMode, UIContext } from '@kit.ArkUI';
+import { HomeLetterLinkKind, homeLetterLinkKind } from '../business/HomeLetter';
 import { GameFailure } from '../business/Models';
 import { NarrativeViewModel } from '../features/NarrativeViewModel';
 import { InviteActions, NfcInviteCoordinator } from '../features/NfcInviteCoordinator';
@@ -9,6 +10,7 @@ import { AuthFormState } from '../features/session/AuthFormState';
 import { AppSessionViewModel } from '../features/AppSessionViewModel';
 import { AppEnvironment } from '../platform/AppEnvironment';
 import { AppLifecycle } from '../platform/window/AppLifecycle';
+import { openExternalClueLink } from '../platform/network/ExternalClueLink';
 import { LaunchRoutes, PushRoute, WidgetRoute } from '../platform/routing/LaunchRoutes';
 import { StarwardFeedback } from '../ui/core/StarwardFeedback';
 import { StarwardJourneyToast } from '../ui/primitives/StarwardJourneyToast';
@@ -42,7 +44,9 @@ export class AppShellCoordinator {
   private clock: number = -1;
   private inviteConflict: boolean = false;
   private mailboxCombinationLinkHandoff: boolean = false;
-  private widgetRouteInFlight: WidgetRoute | null = null;
+  @Trace private widgetRouteInFlight: WidgetRoute | null = null;
+  @Trace private pushRouteInFlight: PushRoute | null = null;
+  @Trace private homeLetterLinkOwner: string = '';
 
   private readonly journeyToast: JourneyToastCoordinator = new JourneyToastCoordinator({
     playerId: () => this.vm.player.id,
@@ -140,6 +144,7 @@ export class AppShellCoordinator {
     this.navigation.paths.setInterception({});
     this.vm.setHomeFeedActive(false);
     this.vm.setLobbyPolling(false);
+    this.vm.homeLetters.setEligible(false);
     this.navigation.assignment.atmosphere.release();
     this.vm.stopBriefingSync();
     this.vm.narrative.close();
@@ -158,6 +163,7 @@ export class AppShellCoordinator {
 
   private readonly onForeground: (foreground: boolean) => void = (foreground: boolean) => {
     this.foreground = foreground;
+    if (!foreground) { this.vm.homeLetters.setEligible(false); }
     if (foreground && AppEnvironment.hostedPrivacy) { this.privacy.checkHostedPrivacy(); }
     this.lobbyVisibilityChanged();
     if (foreground) {
@@ -245,7 +251,7 @@ export class AppShellCoordinator {
     if (!this.foreground || !this.navigation.secureRoutesReady()) { return; }
     const push: PushRoute | null = LaunchRoutes.nextPush();
     if (push !== null) {
-      void this.dispatchPushRoute(push);
+      if (push !== this.pushRouteInFlight) { void this.dispatchPushRoute(push); }
       return;
     }
     const widget: WidgetRoute | null = LaunchRoutes.nextWidget();
@@ -307,21 +313,57 @@ export class AppShellCoordinator {
   }
 
   private async dispatchPushRoute(route: PushRoute): Promise<void> {
-    const owner: string = this.vm.player.id;
-    const matches: boolean = await this.vm.matchesPushProfile(route.profileId);
-    if (!this.foreground || !this.navigation.secureRoutesReady() || this.vm.player.id !== owner ||
-      !LaunchRoutes.consumePush(route) || !matches) { return; }
-    if (route.kind === 'inbox') {
-      this.navigation.selectMailboxCategory(0);
-      const alreadyOnInbox: boolean = this.navigation.mainIndex === 2;
-      this.navigation.goMain(2);
-      if (alreadyOnInbox) { void this.vm.journey.refresh(); }
-    } else if (route.kind === 'progress') {
-      this.navigation.openProgressWatches(route.target);
-    } else {
-      this.vm.narrative.close();
-      this.navigation.paths.clear(!this.motion.reduced);
-      void this.navigation.openAssignment(route.target);
+    this.pushRouteInFlight = route;
+    const owner: string = this.vm.pushSyncOwner();
+    try {
+      const matches: boolean = await this.vm.matchesPushProfile(route.profileId).catch(() => false);
+      if (!this.foreground || !this.navigation.secureRoutesReady() || this.vm.pushSyncOwner() !== owner ||
+        !LaunchRoutes.consumePush(route) || !matches) { return; }
+      if (route.kind === 'inbox') {
+        this.navigation.selectMailboxCategory(0);
+        const alreadyOnInbox: boolean = this.navigation.mainIndex === 2;
+        this.navigation.goMain(2);
+        if (alreadyOnInbox) { void this.vm.journey.refresh(); }
+      } else if (route.kind === 'progress') {
+        this.navigation.openProgressWatches(route.target);
+      } else {
+        this.vm.narrative.close();
+        this.navigation.paths.clear(!this.motion.reduced);
+        void this.navigation.openAssignment(route.target);
+      }
+    } finally {
+      if (this.pushRouteInFlight === route) { this.pushRouteInFlight = null; }
+    }
+  }
+
+  homeLettersAvailable(): boolean {
+    return this.navigation.lobbyVisible() && this.navigation.secureRoutesReady() && this.vm.player.id.length > 0 &&
+      this.vm.narrative.route === null && this.vm.journey.activeNotificationId.length === 0 &&
+      !this.privacy.busy && !this.avatar.showAvatarCrop && !this.avatar.avatarPicking && !this.invite.active() &&
+      this.pushFlow?.busy !== true && this.pushOnboarding?.checking !== true &&
+      (this.pushOnboarding === null || this.pushOnboarding.phase === 'hidden') && this.homeLetterLinkOwner.length === 0 &&
+      this.pushRouteInFlight === null && this.widgetRouteInFlight === null && LaunchRoutes.pending.length === 0 &&
+      LaunchRoutes.nextPush() === null && LaunchRoutes.nextWidget() === null;
+  }
+
+  async openHomeLetterLink(href: string): Promise<void> {
+    if (!this.homeLettersAvailable()) { return; }
+    const kind: HomeLetterLinkKind = homeLetterLinkKind(href);
+    if (kind === 'none') { return; }
+    if (kind === 'internal' && this.navigation.openJourneyLink(href)) { return; }
+    if (kind !== 'external') {
+      this.feedback('暂时无法打开首页信链接。');
+      return;
+    }
+    const owner: string = this.vm.pushSyncOwner();
+    this.homeLetterLinkOwner = owner;
+    try {
+      const context = this.uiContext?.getHostContext() as common.UIAbilityContext | undefined;
+      await openExternalClueLink(context, href);
+    } catch {
+      if (this.vm.pushSyncOwner() === owner) { this.feedback('暂时无法打开首页信链接。'); }
+    } finally {
+      if (this.homeLetterLinkOwner === owner) { this.homeLetterLinkOwner = ''; }
     }
   }
 
@@ -382,6 +424,7 @@ export class AppShellCoordinator {
   lobbyVisibilityChanged(): void {
     const root: boolean = isLobbySyncReady(this.privacy.allowed, this.foreground, this.navigation.paths.size(),
       this.navigation.lobbyRouteTransitioning, this.vm.securityBusy, this.vm.securityUnconfirmed);
+    if (!root || this.navigation.mainIndex !== 0) { this.vm.homeLetters.setEligible(false); }
     if (root) { this.vm.setHomeFeedActive(true); }
     this.rewardsVisibilityChanged();
     if (!root) { this.vm.setHomeFeedActive(false); }
@@ -466,6 +509,9 @@ export class AppShellCoordinator {
 
   private clearAccountContext(): void {
     LaunchRoutes.clear();
+    this.pushRouteInFlight = null;
+    this.widgetRouteInFlight = null;
+    this.homeLetterLinkOwner = '';
     this.navigation.assignment.atmosphere.release();
     this.navigation.assignment.showFinaleBackdrop = false;
     this.navigation.paths.clear(false);

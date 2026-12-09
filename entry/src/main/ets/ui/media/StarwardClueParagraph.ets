@@ -12,18 +12,21 @@ export struct StarwardClueParagraph {
   @Param lineHeight: string = '30.4fp';
   @Param active: boolean = true;
   @Param allowInternal: boolean = false;
+  @Param highlightText: ResourceColor = $r('app.color.clue_mark_text');
+  @Param highlightSurface: ResourceColor = $r('app.color.clue_mark_surface');
+  @Param linkColor: ResourceColor = $r('app.color.accent_text');
   @Event openLink: (href: string) => void = () => {};
 
   build() {
     Text() {
       ForEach(this.spans, (span: LegacyRichSpan) => {
         if (span.highlight) {
-          Span(span.text).fontColor($r('app.color.clue_mark_text'))
-            .textBackgroundStyle({ color: $r('app.color.clue_mark_surface') })
+          Span(span.text).fontColor(this.highlightText)
+            .textBackgroundStyle({ color: this.highlightSurface })
         } else if ((this.allowInternal && isLegacyInternalLink(span.linkTarget)) ||
           externalClueLinkHref(span.linkTarget).length > 0) {
-          Span(span.text).fontColor($r('app.color.accent_text'))
-            .decoration({ type: TextDecorationType.Underline, color: $r('app.color.accent_text') })
+          Span(span.text).fontColor(this.linkColor)
+            .decoration({ type: TextDecorationType.Underline, color: this.linkColor })
             .accessibilityText(span.text)
             .onClick(() => { if (this.active) { this.openLink(span.linkTarget); } })
         } else {

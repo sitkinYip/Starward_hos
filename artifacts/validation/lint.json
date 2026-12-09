@@ -2,7 +2,7 @@
   "issues": [
     {
       "file": "/Users/sitkin/my_code/starward_hm/entry/src/main/ets/features/narrative/letter/NarrativeLetterSubcomponents.ets",
-      "line": 175,
+      "line": 183,
       "column": 11,
       "severity": "Suggestion",
       "rule": "@performance/hp-arkui-suggest-use-effectkit-blur",

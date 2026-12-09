@@ -1,12 +1,14 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { ImmersiveSurfaces } from '../main/ets/platform/window/ImmersiveSurfaces';
+import { ImmersiveSurfaces, ImmersiveSurfaceTone } from '../main/ets/platform/window/ImmersiveSurfaces';
 
 export default function immersiveSurfacesTests(): void {
   describe('ImmersiveSurfacesTests', () => {
     it('overlappingDarkSurfacesRequireTheLastLeaseAndIgnoreRepeatedRelease', 0, () => {
       ImmersiveSurfaces.reset();
       const states: boolean[] = [];
-      const unsubscribe: () => void = ImmersiveSurfaces.subscribe((dark: boolean): void => { states.push(dark); });
+      const unsubscribe: () => void = ImmersiveSurfaces.subscribe((tone: ImmersiveSurfaceTone | undefined): void => {
+        states.push(tone === 'dark');
+      });
       let first: number = 0;
       let second: number = 0;
       try {
@@ -37,7 +39,9 @@ export default function immersiveSurfacesTests(): void {
       const old: number = ImmersiveSurfaces.acquireDark();
       ImmersiveSurfaces.reset();
       const states: boolean[] = [];
-      const unsubscribe: () => void = ImmersiveSurfaces.subscribe((dark: boolean): void => { states.push(dark); });
+      const unsubscribe: () => void = ImmersiveSurfaces.subscribe((tone: ImmersiveSurfaceTone | undefined): void => {
+        states.push(tone === 'dark');
+      });
       let current: number = 0;
       try {
         expect(states.length).assertEqual(1);
@@ -64,7 +68,9 @@ export default function immersiveSurfacesTests(): void {
       ImmersiveSurfaces.reset();
       const active: number = ImmersiveSurfaces.acquireDark();
       const states: boolean[] = [];
-      const unsubscribe: () => void = ImmersiveSurfaces.subscribe((dark: boolean): void => { states.push(dark); });
+      const unsubscribe: () => void = ImmersiveSurfaces.subscribe((tone: ImmersiveSurfaceTone | undefined): void => {
+        states.push(tone === 'dark');
+      });
       try {
         expect(states.length).assertEqual(1);
         expect(states[0]).assertTrue();
@@ -75,6 +81,24 @@ export default function immersiveSurfacesTests(): void {
       } finally {
         unsubscribe();
         ImmersiveSurfaces.releaseDark(active);
+        ImmersiveSurfaces.reset();
+      }
+    });
+
+    it('restoresLightReadingSurfaceAfterDarkMediaThenReturnsToTheTheme', 0, () => {
+      ImmersiveSurfaces.reset();
+      const states: string[] = [];
+      const unsubscribe: () => void = ImmersiveSurfaces.subscribe((tone: ImmersiveSurfaceTone | undefined): void => {
+        states.push(tone ?? 'theme');
+      });
+      try {
+        const reading: number = ImmersiveSurfaces.acquire('light');
+        const media: number = ImmersiveSurfaces.acquireDark();
+        ImmersiveSurfaces.releaseDark(media);
+        ImmersiveSurfaces.release(reading);
+        expect(states.join(',')).assertEqual('theme,light,dark,light,theme');
+      } finally {
+        unsubscribe();
         ImmersiveSurfaces.reset();
       }
     });

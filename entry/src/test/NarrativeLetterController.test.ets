@@ -225,6 +225,43 @@ export default function narrativeLetterControllerTests(): void {
       expect(h.clock.pending).assertEqual(0);
     });
 
+    it('showsVoiceStatusFromTheParagraphDelayUntilItsCompletion', 0, () => {
+      const h: LetterHarness = new LetterHarness('信');
+      h.letter.paragraphs[0].audioUrl = '/voice.mp3';
+      h.controller.open();
+      h.measure();
+      h.clock.advance(24);
+      expect(h.controller.voicePlaying).assertFalse();
+      h.clock.advance(1);
+      expect(h.controller.voicePlaying).assertTrue();
+      h.clock.advance(30);
+      expect(h.controller.finished).assertFalse();
+      h.audio.voiceCompleted?.();
+      expect(h.controller.voicePlaying).assertFalse();
+      h.clock.advance(0);
+      expect(h.controller.finished).assertTrue();
+    });
+
+    it('clearsVoiceOnCloseAndIgnoresTheClosedReadingsCompletion', 0, () => {
+      const h: LetterHarness = new LetterHarness('信');
+      h.letter.paragraphs[0].audioUrl = '/voice.mp3';
+      h.controller.open();
+      h.measure();
+      h.clock.advance(25);
+      const previousVoice: (() => void) | undefined = h.audio.voiceCompleted;
+      h.controller.skipTyping();
+      expect(h.controller.voicePlaying).assertTrue();
+      h.controller.close();
+      expect(h.controller.voicePlaying).assertFalse();
+      h.controller.open();
+      h.measure();
+      h.clock.advance(25);
+      previousVoice?.();
+      expect(h.controller.voicePlaying).assertTrue();
+      h.audio.voiceCompleted?.();
+      expect(h.controller.voicePlaying).assertFalse();
+    });
+
     it('keepsCueAndBackgroundLifetimesBoundToTheCurrentAppearance', 0, () => {
       const h: LetterHarness = new LetterHarness('甲乙丙丁');
       h.letter.paragraphs[0].audioUrl = '/voice.mp3';
@@ -244,16 +281,19 @@ export default function narrativeLetterControllerTests(): void {
       expect(h.controller.backgroundIndex).assertEqual(1);
       expect(h.controller.finished).assertFalse();
       h.controller.reset(h.letter, 'second', true, false);
+      expect(h.controller.voicePlaying).assertFalse();
       expect(h.clock.pending).assertEqual(0);
       h.controller.open();
       h.measure(2);
       h.clock.advance(45);
       const currentVoice: (() => void) | undefined = h.audio.voiceCompleted;
       abandonedVoice?.();
+      expect(h.controller.voicePlaying).assertTrue();
       expect(h.clock.pending).assertEqual(3);
       const closes: number = h.audio.closeCount;
       h.controller.disappear();
       currentVoice?.();
+      expect(h.controller.voicePlaying).assertFalse();
       h.clock.advance(10000);
       expect(h.clock.pending).assertEqual(0);
       expect(h.audio.closeCount).assertEqual(closes + 1);

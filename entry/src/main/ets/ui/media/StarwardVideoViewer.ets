@@ -218,12 +218,13 @@ struct StarwardNativeVideo {
   @Require @Param sessionId: number;
   @Require @Param attempt: VideoAttempt;
   @Require @Param nodeId: string;
+  @Param muted: boolean = false;
 
   build() {
     Video({ src: this.attempt.file?.uri, controller: this.attempt.controller, previewUri: this.model.poster?.pixels,
       posterOptions: { showFirstFrame: this.model.poster === undefined || this.model.restoringPaused() } })
       .id(this.nodeId).width('100%').height('100%').objectFit(ImageFit.Contain)
-      .autoPlay(false)
+      .autoPlay(false).muted(this.muted)
       .controls(this.model.phase === 'ready')
       .hitTestBehavior(this.model.phase === 'ready' ? HitTestMode.Default : HitTestMode.None)
       .onPrepared((event: PreparedInfo) => this.model.prepared(this.sessionId, this.attempt, event.duration))
@@ -276,6 +277,7 @@ export struct StarwardVideoViewer {
   @Require @Param sessionId: number;
   @Param reducedMotion: boolean = true;
   @Param motionEnabled: boolean = false;
+  @Param muted: boolean = false;
 
   @Computed
   get awaitingReveal(): boolean {
@@ -327,7 +329,7 @@ export struct StarwardVideoViewer {
       if (this.model.attempt !== null) {
         Stack() {
           StarwardNativeVideo({ model: this.model, sessionId: this.sessionId, attempt: this.model.attempt,
-            nodeId: 'gameplay-video-player' })
+            nodeId: 'gameplay-video-player', muted: this.muted })
         }.width('100%').height('100%')
           .opacity(this.awaitingReveal ? 0 : 1).translate({ y: this.awaitingReveal ? 24 : 0 })
           .scale({ x: this.awaitingReveal ? 0.9 : 1, y: this.awaitingReveal ? 0.9 : 1 })

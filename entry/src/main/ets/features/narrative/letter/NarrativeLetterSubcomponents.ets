@@ -3,6 +3,12 @@ import { QuestionImageCache } from '../../../platform/media/QuestionImageCache';
 import { QuestionImageLoader, QuestionImageResult } from '../../../platform/media/QuestionImageLoader';
 import { starwardShadow } from '../../../ui/core/StarwardLighting';
 
+export const LETTER_OPEN_ID = 'narrative-letter-open';
+export const LETTER_TITLE_ID = 'narrative-letter-title';
+export const LETTER_CONTROLS_ID = 'narrative-letter-controls';
+export const LETTER_PAGE_COUNT_ID = 'narrative-letter-page-count';
+export const LETTER_AUDIO_ID = 'narrative-letter-audio';
+
 @ComponentV2
 export struct NarrativeLetterCurl {
   @Require @Param paper: string;
@@ -83,10 +89,12 @@ export struct NarrativeLetterControl {
 
 @ComponentV2
 export struct NarrativeMusicPulse {
+  @Param diameter: number = 48;
+  @Param tint: ResourceColor = '#146AA294';
   @Local private expanded: boolean = false;
 
   build() {
-    Circle().width(48).height(48).fill('#146AA294')
+    Circle().width(this.diameter).height(this.diameter).fill(this.tint)
       .scale({ x: this.expanded ? 1.375 : 1, y: this.expanded ? 1.375 : 1 })
       .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       .onAppear(() => {

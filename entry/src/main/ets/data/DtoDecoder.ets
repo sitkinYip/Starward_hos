@@ -4,6 +4,7 @@ import { GameReward } from '../business/GameReward';
 import { LobbyFeed } from '../business/LobbyFeed';
 import { PROGRESS_EVENT_KINDS, ProgressAttempt, ProgressWatch, ProgressWatchDetail, ProgressWatchList } from '../business/ProgressWatch';
 import { JsonReader } from './JsonReader';
+import { decodeHomeLetters } from './HomeLetterDecoder';
 
 export class LoginResult {
   token: string = '';
@@ -211,6 +212,7 @@ export function decodeLobbyFeed(body: string, playerId: string): LobbyFeed {
   if (result.assignments.some((item: AssignmentSummary) => item.player !== playerId)) { throw contractFailure(); }
   result.rewards = decodeRewardItems(dtoReader.record(source['rewards'])['items'], playerId);
   result.notifications = decodeNotificationItems(dtoReader.record(source['notifications'])['items']);
+  result.homeLetters = decodeHomeLetters(source['homeLetters']);
   return result;
 }
 

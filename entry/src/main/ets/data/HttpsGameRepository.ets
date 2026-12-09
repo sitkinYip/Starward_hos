@@ -15,6 +15,8 @@ import { ReadCancellation } from '../business/ReadCancellation';
 import { GameNotification } from '../business/GameNotification';
 import { GameReward } from '../business/GameReward';
 import { LobbyFeed } from '../business/LobbyFeed';
+import { HomeLetterAckCommand, HomeLetterAckResult, isHomeLetterId } from '../business/HomeLetter';
+import { decodeHomeLetterAck } from './HomeLetterDecoder';
 import { ProgressWatchCommand, ProgressWatchDetail, ProgressWatchList } from '../business/ProgressWatch';
 import { PushDevice, PushRegistration, PushStatus } from '../business/PushRegistration';
 import { JourneyPushSubscription, PERSONAL_JOURNEY_SCOPE, PushSubscriptionCommand } from '../business/PushSubscription';
@@ -293,6 +295,20 @@ export class HttpsGameRepository implements GameRepository {
     const playerId: string = this.session.playerId;
     const body: string = await this.http.request('/api/questions/v1/home', 'GET', '', generation, cancellation);
     return decodeLobbyFeed(body, playerId);
+  }
+
+  async acknowledgeHomeLetter(id: string, command: HomeLetterAckCommand): Promise<HomeLetterAckResult> {
+    const generation: number = this.session.requireSession();
+    const requestId: string = command.requestId;
+    const action = command.action;
+    if (!isHomeLetterId(id) || (action !== 'cta' && action !== 'dismiss') || requestId.trim().length === 0 ||
+      requestId.length > 100) {
+      throw new GameFailure('VALIDATION_ERROR', '首页信回执格式不正确。');
+    }
+    const sent: HomeLetterAckCommand = { action, requestId };
+    const body: string = await this.http.request(`/api/questions/v1/home-letters/${encodeURIComponent(id)}/ack`,
+      'POST', JSON.stringify(sent), generation);
+    return decodeHomeLetterAck(body, id, sent);
   }
 
   async rewards(cancellation?: ReadCancellation): Promise<GameReward[]> {

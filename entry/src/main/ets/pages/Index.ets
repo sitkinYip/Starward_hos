@@ -19,6 +19,7 @@ import { SettingsPage } from '../features/SettingsPage';
 import { StarLettersPage } from '../features/StarLettersPage';
 import { StarwardPushOnboarding } from '../features/StarwardPushOnboarding';
 import { AppEnvironment } from '../platform/AppEnvironment';
+import { AppTheme, StarwardResolvedTheme } from '../platform/window/AppTheme';
 import { safeBottomInset, safeLeftInset, safeRightInset, safeTopInset } from '../ui/core/SafeAreaInsets';
 import { StarwardAccountSheet } from '../ui/primitives/StarwardAccountSheet';
 import { StarwardAvatarCrop } from '../features/passport/StarwardAvatarCrop';
@@ -26,6 +27,7 @@ import { StarwardCanvasBackdrop } from '../ui/primitives/StarwardCanvasBackdrop'
 import { StarwardFinaleBackdrop } from '../ui/primitives/StarwardCombinationNotice';
 import { StarwardGlassBackdrop, StarwardModalBackdropState } from '../ui/primitives/StarwardGlassBackdrop';
 import { STARWARD_GLASS_DIALOG_FADE } from '../ui/primitives/StarwardGlassDialog';
+import { StarwardHomeLetterDialog } from '../ui/primitives/StarwardHomeLetterDialog';
 import { StarwardKeyboard } from '../ui/core/StarwardKeyboard';
 import { StarwardMaterial, StarwardTitleSurface } from '../ui/core/StarwardMaterial';
 import { StarwardPrivacySheet } from '../ui/primitives/StarwardPrivacySheet';
@@ -40,6 +42,7 @@ struct Index {
   @Env(ReadonlyEnvKey.WINDOW_AVOID_AREA) private avoidArea: window.UIEnvWindowAvoidAreaInfoVP;
   @Env(ReadonlyEnvKey.WINDOW_SIZE) private windowSize: window.SizeInVP;
   @Local private shell: AppShellCoordinator = new AppShellCoordinator(createAppSessionViewModel());
+  @Local private theme: StarwardResolvedTheme = AppTheme.resolved;
   private readonly displayFont: string = 'sans-serif';
 
   aboutToAppear(): void {
@@ -364,6 +367,12 @@ struct Index {
     }
     JourneyUnreadEvents({ journey: this.shell.vm.journey, arrived: (count: number) => this.shell.journeyArrived(count),
       allRead: () => this.shell.journeyReadCompleted() })
+    StarwardHomeLetterDialog({ model: this.shell.vm.homeLetters,
+      eligible: this.shell.homeLettersAvailable() && !this.modalBackdrop.priorityVisible && !this.keyboardOccupiesViewport(),
+      widthVp: Math.min(480, this.windowSize.width - this.safeLeft() - this.safeRight() - 40),
+      maxHeight: this.windowSize.height - safeTopInset(this.avoidArea, true) - this.safeBottom() - 36,
+      appTheme: this.theme.mode, reducedMotion: this.shell.motion.reduced, narrativeFont: this.shell.narrativeFont,
+      openLink: (href: string) => { void this.shell.openHomeLetterLink(href); } })
     this.assignmentSynchronization()
     if (this.shell.navigation.assignmentDestinationActive() && !this.shell.vm.play.visible &&
       this.shell.vm.detail.status === 'assigned' &&

@@ -21,12 +21,14 @@ export class StarwardMaterial {
   static create(style: uiMaterial.ImmersiveStyle,
     interactionEnabled: boolean | undefined = undefined,
     lightEffectColor: ResourceColor | undefined = undefined,
-    applyShadow: boolean = true): uiMaterial.ImmersiveMaterial | undefined {
+    applyShadow: boolean = true,
+    materialColor?: ResourceColor): uiMaterial.ImmersiveMaterial | undefined {
     try {
       if (!StarwardMaterial.immersiveAvailable()) {
         return undefined;
       }
       const options: uiMaterial.ImmersiveOptions = { style: style, applyShadow: applyShadow };
+      if (materialColor !== undefined) { options.materialColor = materialColor; }
       if (interactionEnabled !== undefined) {
         options.interactive = interactionEnabled;
         if (interactionEnabled) {

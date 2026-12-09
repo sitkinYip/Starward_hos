@@ -1,5 +1,5 @@
 export type NarrativeKind = 'letter' | 'bless';
-export type NarrativeLetterVariant = 'modern' | 'classical' | 'magic';
+export type NarrativeLetterVariant = 'modern' | 'classical' | 'magic' | 'aurora' | 'editorial' | 'celestial';
 export type NarrativeParagraphAlign = 'left' | 'center' | 'right' | 'top' | 'bottom';
 
 export class NarrativeParagraph {
@@ -15,6 +15,7 @@ export class NarrativeLetter {
   description: string = '';
   hintText: string = '点击开启信件';
   paragraphs: NarrativeParagraph[] = [];
+  coverImageUrl: string = '';
   backgroundImages: string[] = [];
   pageBackgroundUrl: string = '';
   mainAudioUrl: string = '';

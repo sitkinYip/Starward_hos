@@ -1,4 +1,4 @@
-import { ImmersiveSurfaces } from '../platform/window/ImmersiveSurfaces';
+import { ImmersiveSurfaces, ImmersiveSurfaceTone } from '../platform/window/ImmersiveSurfaces';
 import { ReadFailureCard } from '../ui/core/ErrorMessages';
 import { StarwardBlessExperience } from './narrative/StarwardBlessExperience';
 import { StarwardLoadingStage } from '../ui/primitives/StarwardLoadingStage';
@@ -15,7 +15,8 @@ export struct NarrativePage {
   @Param bottomInset: number = 0;
   @Event returnToQuest: () => void = () => {};
   @Event returnHome: () => void = () => {};
-  private darkLease: number = 0;
+  private barLease: number = 0;
+  private barTone: ImmersiveSurfaceTone | undefined = undefined;
 
   aboutToAppear(): void { this.applySystemBarContrast(); }
 
@@ -23,19 +24,25 @@ export struct NarrativePage {
 
   @Monitor('model.content', 'foreground')
   applySystemBarContrast(): void {
-    if (this.foreground && this.model.content !== null) {
-      if (this.darkLease === 0) {
-        try { this.darkLease = ImmersiveSurfaces.acquireDark(); } catch { this.darkLease = 0; }
+    const tone: ImmersiveSurfaceTone | undefined = this.foreground && this.model.content !== null ?
+      (this.model.content.letter?.variant === 'editorial' ? 'light' : 'dark') : undefined;
+    if (this.barTone === tone) { return; }
+    this.releaseSystemBarContrast();
+    if (tone !== undefined) {
+      try {
+        this.barLease = ImmersiveSurfaces.acquire(tone);
+        this.barTone = tone;
+      } catch {
+        // 图标对比度申请失败时继续显示已授权的正文。
       }
-    } else {
-      this.releaseSystemBarContrast();
     }
   }
 
   private releaseSystemBarContrast(): void {
-    if (this.darkLease > 0) {
-      ImmersiveSurfaces.releaseDark(this.darkLease);
-      this.darkLease = 0;
+    if (this.barLease > 0) {
+      ImmersiveSurfaces.release(this.barLease);
+      this.barLease = 0;
+      this.barTone = undefined;
     }
   }
 

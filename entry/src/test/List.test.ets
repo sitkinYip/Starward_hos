@@ -7,6 +7,7 @@ import domainTests from './Domain.test';
 import repositoryTests from './Repository.test';
 import viewModelTests from './ViewModel.test';
 import lobbySyncViewModelTests from './LobbySyncViewModel.test';
+import homeLetterTests from './HomeLetter.test';
 import lobbyUnreadTests from './LobbyUnread.test';
 import profileViewModelTests from './ProfileViewModel.test';
 import gameplayDataTests from './GameplayData.test';
@@ -64,6 +65,7 @@ import mailboxKeysTests from './MailboxKeys.test';
 import jsonReaderTests from './JsonReader.test';
 import imageOrientationTests from './ImageOrientation.test';
 import narrativeLetterControllerTests from './NarrativeLetterController.test';
+import narrativeLetterPaletteTests from './NarrativeLetterPalette.test';
 import questBgmPlayerTests from './QuestBgmPlayer.test';
 
 export default function testsuite(): void {
@@ -76,6 +78,7 @@ export default function testsuite(): void {
   repositoryTests();
   viewModelTests();
   lobbySyncViewModelTests();
+  homeLetterTests();
   lobbyUnreadTests();
   profileViewModelTests();
   gameplayDataTests();
@@ -133,5 +136,6 @@ export default function testsuite(): void {
   jsonReaderTests();
   imageOrientationTests();
   narrativeLetterControllerTests();
+  narrativeLetterPaletteTests();
   questBgmPlayerTests();
 }

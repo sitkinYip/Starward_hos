@@ -1,0 +1,76 @@
+import { parseInternalJourneyLink } from './InternalLinks';
+
+export type HomeLetterTemplate = 'welcome' | 'invitation' | 'announcement';
+export type HomeLetterThemeMode = 'auto' | 'dark' | 'light';
+export type HomeLetterHeroType = 'none' | 'image' | 'video' | 'lottie';
+export type HomeLetterAction = 'cta' | 'dismiss';
+export type HomeLetterLinkKind = 'none' | 'internal' | 'external' | 'invalid';
+
+export class HomeLetter {
+  id: string = '';
+  template: HomeLetterTemplate = 'welcome';
+  themeMode: HomeLetterThemeMode = 'auto';
+  badgeText: string = '';
+  title: string = '';
+  subtitle: string = '';
+  heroType: HomeLetterHeroType = 'none';
+  heroUrl: string = '';
+  heroPosterUrl: string = '';
+  heroLoop: boolean = false;
+  content: string = '';
+  buttonText: string = '';
+  actionUrl: string = '';
+  dismissible: boolean = true;
+}
+
+export interface HomeLetterAckCommand {
+  readonly action: HomeLetterAction;
+  readonly requestId: string;
+}
+
+export class HomeLetterAckResult {
+  id: string = '';
+  letterId: string = '';
+  viewCount: number = 0;
+  lastViewedAt: string = '';
+  lastAction: HomeLetterAction = 'cta';
+  lastRequestId: string = '';
+}
+
+export const HOME_LETTER_LIMIT: number = 3;
+
+export function isHomeLetterId(id: string): boolean {
+  return /^[A-Za-z0-9_-]{1,100}$/.test(id);
+}
+
+export function homeLetterLinkKind(href: string): HomeLetterLinkKind {
+  if (href.length === 0) { return 'none'; }
+  if (/[\s\\\u0000-\u001f\u007f]/.test(href)) { return 'invalid'; }
+  if (href.startsWith('/')) {
+    return /^\/(?:\/|%2f|%5c)/i.test(href) || parseInternalJourneyLink(href).kind === 'invalid' ? 'invalid' : 'internal';
+  }
+  return /^https?:\/\/[^/?#@]+(?:[/?#]|$)/i.test(href) ? 'external' : 'invalid';
+}
+
+export function pendingHomeLetters(items: HomeLetter[], seen: Set<string>): HomeLetter[] {
+  const queued: HomeLetter[] = [];
+  const queuedIds: Set<string> = new Set(seen);
+  const remaining: number = HOME_LETTER_LIMIT - seen.size;
+  for (const letter of items) {
+    if (queued.length >= remaining) { break; }
+    if (queuedIds.has(letter.id)) { continue; }
+    queued.push(letter);
+    queuedIds.add(letter.id);
+  }
+  return queued;
+}
+
+export function canAcknowledgeHomeLetter(letter: HomeLetter, action: HomeLetterAction): boolean {
+  return action === 'cta' || (action === 'dismiss' && letter.dismissible);
+}
+
+export function showsHomeLetterHero(letter: HomeLetter, animationFailed: boolean, posterAvailable: boolean): boolean {
+  if (letter.template === 'announcement' || letter.heroType === 'none') { return false; }
+  if (letter.heroType === 'image') { return posterAvailable; }
+  return letter.heroType === 'video' || !animationFailed || posterAvailable;
+}

@@ -5,16 +5,22 @@ const BLUR_RADIUS: number = 9;
 @ObservedV2
 export class StarwardModalBackdropState {
   @Trace visible: boolean = false;
-  private readonly owners: Set<Object> = new Set<Object>();
+  @Trace priorityVisible: boolean = false;
+  private readonly owners: Map<Object, boolean> = new Map();
 
-  show(owner: Object): void {
-    this.owners.add(owner);
-    this.visible = true;
+  show(owner: Object, lowerPriority: boolean = false): void {
+    this.owners.set(owner, lowerPriority);
+    this.syncVisibility();
   }
 
   hide(owner: Object): void {
     this.owners.delete(owner);
+    this.syncVisibility();
+  }
+
+  private syncVisibility(): void {
     this.visible = this.owners.size > 0;
+    this.priorityVisible = Array.from(this.owners.values()).includes(false);
   }
 }
 

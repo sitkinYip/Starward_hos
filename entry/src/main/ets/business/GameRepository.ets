@@ -8,6 +8,7 @@ import { GameReward } from './GameReward';
 import { PushDevice, PushStatus } from './PushRegistration';
 import { JourneyPushSubscription, PushSubscriptionCommand } from './PushSubscription';
 import { LobbyFeed } from './LobbyFeed';
+import { HomeLetterAckCommand, HomeLetterAckResult } from './HomeLetter';
 import { ProgressWatchCommand, ProgressWatchDetail, ProgressWatchList } from './ProgressWatch';
 import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail } from './StarLetters';
 
@@ -30,6 +31,7 @@ export interface GameRepository {
   rewards(cancellation?: ReadCancellation): Promise<GameReward[]>;
   notifications(cancellation?: ReadCancellation): Promise<GameNotification[]>;
   home?(cancellation?: ReadCancellation): Promise<LobbyFeed>;
+  acknowledgeHomeLetter?(id: string, command: HomeLetterAckCommand): Promise<HomeLetterAckResult>;
   readNotification(id: string): Promise<string>;
   readNotifications?(ids: string[]): Promise<Map<string, string>>;
   answerAssignment(id: string, sessionLevelId: string, rawAnswer: string, requestId: string): Promise<GameplayAnswerResult>;

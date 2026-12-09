@@ -1,7 +1,7 @@
 import { QuestionImageCache } from '../../platform/media/QuestionImageCache';
 import { ManagedQuestionImage, recordQuestionImage } from './ManagedQuestionImage';
 import { STARWARD_PAGE_TRANSITION_MS, starwardPageReveal } from '../core/StarwardMotion';
-import { STARWARD_RADIUS_CONTROL } from '../core/StarwardRadii';
+import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_ROUND } from '../core/StarwardRadii';
 import { SecondaryAction } from '../primitives/SecondaryAction';
 
 @ComponentV2
@@ -15,6 +15,7 @@ struct QuestionImageCell {
   @Param maxHeight: number = 340;
   @Param imageId: string = '';
   @Param imageLabel: string = '题图';
+  @Param previewHint: string = '';
   @Param reducedMotion: boolean = true;
   @Param reserveLoadingSpace: boolean = false;
   @Event opened: () => void = () => {};
@@ -72,10 +73,16 @@ struct QuestionImageCell {
     Stack({ alignContent: this.reserveLoadingSpace ? Alignment.Top : Alignment.Center }) {
       if (this.image.value !== undefined && this.image.state === 'ready') {
         Button({ type: ButtonType.Normal }) {
-          Stack() {
+          Stack({ alignContent: this.previewHint.length > 0 ? Alignment.BottomEnd : Alignment.Center }) {
             Image(this.image.value.pixels).id(this.imageId + '-pixels')
               .width(this.frameWidth() - 2).height(this.frameHeight() - 2).objectFit(ImageFit.Contain)
               .draggable(false).accessibilityText(this.imageLabel)
+            if (this.previewHint.length > 0) {
+              Text(this.previewHint).fontSize(11).fontColor(Color.White).maxLines(1)
+                .padding({ left: 8, right: 8, top: 3, bottom: 3 }).margin({ right: 9, bottom: 9 })
+                .backgroundColor('#B009101D').borderRadius(STARWARD_RADIUS_ROUND)
+                .accessibilityLevel('no').hitTestBehavior(HitTestMode.None)
+            }
           }.id(this.imageId + '-frame').width(this.frameWidth()).height(this.frameHeight())
             .border({ width: 1, color: $r('app.color.border_strong'), radius: STARWARD_RADIUS_CONTROL }).clip(true)
         }.id(this.imageId + '-open').padding(0).borderRadius(0).backgroundColor(Color.Transparent)
@@ -123,6 +130,7 @@ export struct StarwardQuestionImages {
   @Param availableWidth: number = 0;
   @Param groupId: string = 'question-images';
   @Param imageLabel: string = '题图';
+  @Param previewHint: string = '';
   @Param maxHeight: number = 340;
   @Param reducedMotion: boolean = true;
   @Param reserveLoadingSpace: boolean = false;
@@ -157,6 +165,7 @@ export struct StarwardQuestionImages {
                 imageCache: this.imageCache, active: this.active,
                 cellWidth: this.cellWidth(), maxHeight: this.maxHeight, imageId: `${this.groupId}-${start + index}`,
                 imageLabel: `${this.imageLabel} ${start + index + 1}，共 ${this.sources.length} 张`,
+                previewHint: this.previewHint,
                 reducedMotion: this.reducedMotion, reserveLoadingSpace: this.reserveLoadingSpace,
                 opened: () => this.opened(start + index) })
             }, (source: string) => `${this.ownerKey}:${source}`)

@@ -3,6 +3,7 @@ import { LobbyFeed } from '../../business/LobbyFeed';
 import { AssignmentSummary, GameFailure, Player, errorMessage } from '../../business/Models';
 import { ReadCancellation } from '../../business/ReadCancellation';
 import { GameplayViewModel } from '../GameplayViewModel';
+import { HomeLettersViewModel } from '../HomeLettersViewModel';
 import { JourneyNotificationsViewModel } from '../JourneyNotificationsViewModel';
 import { RewardsViewModel } from '../RewardsViewModel';
 import { isFatalPlayerReadFailure, SESSION_REQUEST_FAILURE_MESSAGE } from '../session/SessionFailures';
@@ -27,6 +28,7 @@ export interface LobbySyncState {
   readonly play: GameplayViewModel;
   readonly rewards: RewardsViewModel;
   readonly journey: JourneyNotificationsViewModel;
+  readonly homeLetters: HomeLettersViewModel;
   readonly profileBusy: boolean;
   readonly securityBusy: boolean;
   readonly securityUnconfirmed: boolean;
@@ -165,6 +167,7 @@ export class LobbySyncCoordinator {
         if (current()) {
           this.state.rewards.acceptHomeEntries(feed.rewards, rewardRevision);
           this.state.journey.acceptHomeEntries(feed.notifications, journeyRevision);
+          this.state.homeLetters.acceptHomeEntries(feed.homeLetters);
         }
         return feed.assignments;
       } catch (error) {

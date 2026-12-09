@@ -19,6 +19,10 @@ const blessJson: string = '{"id":"bless01","kind":"bless","title":"一些祝愿"
   '{"text":"第二句"}],"closingLines":[{"text":"片尾第一句","durationMs":0,"audioUrl":"/assets/end.mp3"},' +
   '{"text":"片尾第二句","audioUrl":"http://media.example.org/insecure.mp3"}]}}';
 
+function editorialWithCover(source: string): string {
+  return letterJson.replace('"variant":"magic"', '"variant":"editorial","coverImageUrl":' + JSON.stringify(source));
+}
+
 class NarrativeTransport implements HttpTransport {
   requests: TransportRequest[] = [];
   private replies: TransportResponse[] = [];
@@ -104,8 +108,37 @@ export default function narrativeDataTests(): void {
       expect(value.letter?.paragraphs[0].delayMs).assertEqual(0);
       expect(value.letter?.typingSpeedMs).assertEqual(60);
       expect(value.letter?.backgroundImages.length).assertEqual(0);
+      expect(value.letter?.coverImageUrl).assertEqual('');
       expect(value.letter?.pageBackgroundUrl).assertEqual('');
       expect(value.letter?.mainAudioUrl).assertEqual('');
+    });
+
+    it('decodesAllSixLetterVariantsWithoutRequiringASeparateCover', 0, () => {
+      const variants: string[] = ['modern', 'classical', 'magic', 'aurora', 'editorial', 'celestial'];
+      for (const variant of variants) {
+        const result: NarrativeContent = decodeNarrative(letterJson.replace('"variant":"magic"', `"variant":"${variant}"`));
+        expect(result.letter?.variant).assertEqual(variant);
+        expect(result.letter?.coverImageUrl).assertEqual('');
+        expect(result.letter?.paragraphs[0].content).assertEqual('第一页\n\n继续');
+      }
+    });
+
+    it('acceptsHttpsAndRootRelativeCoverImages', 0, () => {
+      const https: string = 'https://media.example.org/covers/mist.webp?size=800';
+      expect(decodeNarrative(editorialWithCover(https)).letter?.coverImageUrl).assertEqual(https);
+      expect(decodeNarrative(editorialWithCover(' /assets/cover.png ')).letter?.coverImageUrl).assertEqual('/assets/cover.png');
+    });
+
+    it('discardsInvalidCoverUrlsAndRejectsNonStringMediaFields', 0, () => {
+      const sources: string[] = ['http://media.example.org/cover.webp', '//media.example.org/cover.webp',
+        'https://user@media.example.org/cover.webp', 'covers/mist.webp', 'data:image/webp;base64,AA',
+        '/assets/bad image.png', '/assets\\cover.png', '/assets/cover\n.png'];
+      for (const source of sources) {
+        const result: NarrativeContent = decodeNarrative(editorialWithCover(source));
+        expect(result.letter?.coverImageUrl).assertEqual('');
+        expect(result.letter?.pageBackgroundUrl).assertEqual('/assets/paper.webp');
+      }
+      invalid(letterJson.replace('"variant":"magic"', '"variant":"editorial","coverImageUrl":42'));
     });
 
     it('keepsBlessingPhrasesAndClosingLinesInOrderWithTheirOwnAudioAndTiming', 0, () => {

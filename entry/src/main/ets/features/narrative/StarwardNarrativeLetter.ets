@@ -2,12 +2,18 @@ import { curves, LengthMetrics } from '@kit.ArkUI';
 import { NarrativeLetter } from '../../business/NarrativeModels';
 import { QuestionImageCache } from '../../platform/media/QuestionImageCache';
 import { NarrativeLetterController, splitCodePoints } from './letter/NarrativeLetterController';
-import { LetterColors, letterColors } from './letter/NarrativeLetterPalette';
+import { NarrativeLetterControls, NarrativeLetterPill } from './letter/NarrativeLetterControls';
+import { NarrativeLetterCover } from './letter/NarrativeLetterCover';
+import { NarrativeLetterNightSky } from './letter/NarrativeLetterOrnaments';
+import { LetterColors, LetterDesign, letterColors, LETTER_TOUCH_SIZE } from './letter/NarrativeLetterPalette';
 import { NarrativeLetterReader } from './letter/NarrativeLetterReader';
-import { NarrativeLetterControl, NarrativeLetterImage, NarrativeMusicPulse } from './letter/NarrativeLetterSubcomponents';
+import { LETTER_AUDIO_ID, LETTER_CONTROLS_ID, LETTER_OPEN_ID, LETTER_PAGE_COUNT_ID,
+  NarrativeLetterControl, NarrativeLetterImage, NarrativeMusicPulse } from './letter/NarrativeLetterSubcomponents';
 import { starwardShadow, starwardTextShadow } from '../../ui/core/StarwardLighting';
 
-/** 冻结版信件的信封、阅读区域和操作。 */
+const COVER_VIEWPORT_PADDING = 12;
+
+/** 原生信件的封面、阅读会话和操作。 */
 @ComponentV2
 export struct StarwardNarrativeLetter {
   @Require @Param letter: NarrativeLetter;
@@ -21,6 +27,7 @@ export struct StarwardNarrativeLetter {
   @Event returnToQuest: () => void = () => {};
   @Local private controller: NarrativeLetterController = new NarrativeLetterController();
   @Local private sceneWidth: number = 388;
+  @Local private sceneHeight: number = 0;
   private readonly imageCache = new QuestionImageCache(() => this.assetOwner());
 
   aboutToAppear(): void {
@@ -47,8 +54,12 @@ export struct StarwardNarrativeLetter {
   @Monitor('reducedMotion')
   motionChanged(): void { this.controller.setReducedMotion(this.reducedMotion); }
 
+  @Computed
+  get design(): LetterDesign | undefined { return this.colors().design; }
+
   private colors(): LetterColors { return letterColors(this.letter.variant); }
   private classical(): boolean { return this.letter.variant === 'classical'; }
+  private editorial(): boolean { return this.letter.variant === 'editorial'; }
   private assetOwner(): string { return this.foreground ? this.ownerKey : ''; }
 
   private envelopeWidth(): number { return Math.min(580, Math.max(160, this.sceneWidth - 42)); }
@@ -116,7 +127,7 @@ export struct StarwardNarrativeLetter {
           .textShadow(this.envelopeCaptionShadow())
           .letterSpacing('0.88fp').position({ right: 20, bottom: 17 })
       }.width('100%').height('100%')
-    }.id('narrative-letter-open').width(this.envelopeWidth()).height(this.envelopeHeight()).padding(0)
+    }.id(LETTER_OPEN_ID).width(this.envelopeWidth()).height(this.envelopeHeight()).padding(0)
       .borderRadius(0).backgroundColor(this.colors().envelope)
       .border({ width: 1, color: this.classical() ? '#D9AF76' : this.letter.variant === 'magic' ? '#4D8D82' : '#958568' })
       .shadow(starwardShadow(this.getUIContext(), { radiusVp: 54, offsetYVp: 20, color: '#7A000000' })).clip(true)
@@ -131,7 +142,7 @@ export struct StarwardNarrativeLetter {
         NarrativeMusicPulse()
       }
       Button(this.controller.musicState === 'playing' ? 'Ⅱ' : '♪', { type: ButtonType.Circle })
-        .id('narrative-letter-audio').width(48).height(48).backgroundColor('#E011120F')
+        .id(LETTER_AUDIO_ID).width(48).height(48).backgroundColor('#E011120F')
         .fontColor('#D9C98F').fontSize(19).border({ width: 1, color: '#665B3E' })
         .accessibilityText(this.controller.musicState === 'playing' || this.controller.musicState === 'loading' ? '暂停' : '播放')
         .onClick(() => this.controller.toggleMusic())
@@ -147,7 +158,7 @@ export struct StarwardNarrativeLetter {
           NarrativeLetterControl({ controlId: 'narrative-letter-previous', label: '上一页',
             available: this.controller.canTurn() && this.controller.pageIndex > 0, strokeTint: this.controlOutline(),
             action: () => this.controller.manualTurn(-1) })
-          Text((this.controller.pageIndex + 1) + ' / ' + this.controller.pages.length).id('narrative-letter-page-count')
+          Text((this.controller.pageIndex + 1) + ' / ' + this.controller.pages.length).id(LETTER_PAGE_COUNT_ID)
             .fontSize(12).fontFamily('monospace').fontColor('#AAA79F').textAlign(TextAlign.Center)
             .accessibilityText('第 ' + (this.controller.pageIndex + 1) + ' 页，共 ' + this.controller.pages.length + ' 页')
           NarrativeLetterControl({ controlId: 'narrative-letter-next', label: '下一页',
@@ -168,44 +179,108 @@ export struct StarwardNarrativeLetter {
         }
         if (this.controller.finished && this.letter.mainAudioUrl.length > 0) { this.musicButton() }
       }.width('100%')
-    }.id('narrative-letter-controls').width('100%').padding({ left: 10, right: 10, top: 9, bottom: 9 })
+    }.id(LETTER_CONTROLS_ID).width('100%').padding({ left: 10, right: 10, top: 9, bottom: 9 })
       .backgroundColor('#C70E0F0C').border({ width: 1, color: this.controlOutline(true) })
+  }
+
+  @Builder
+  private designedScene(design: LetterDesign) {
+    if (this.editorial()) {
+      Column().width('100%').height('100%').linearGradient({ direction: GradientDirection.Bottom,
+        colors: [[this.colors().canvas, 0], ['#EDF2FA', 0.57], [this.colors().canvas, 1]] })
+        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+    } else {
+      if (this.letter.pageBackgroundUrl.length > 0 && this.assetOwner().length > 0) {
+        NarrativeLetterImage({ source: this.letter.pageBackgroundUrl, ownerKey: this.assetOwner(),
+          imageCache: this.imageCache, reducedMotion: this.reducedMotion, imageOpacity: 0.13 })
+      }
+      NarrativeLetterNightSky({ design: design })
+    }
+    if (this.controller.opened) {
+      Column({ space: 12 }) {
+        Column() {
+          NarrativeLetterReader({ controller: this.controller, letter: this.letter, ownerKey: this.assetOwner(),
+            imageCache: this.imageCache, title: this.title, displayFont: this.displayFont, reducedMotion: this.reducedMotion })
+        }.width('100%').layoutWeight(1).padding({ left: this.editorial() ? design.readerGutter : 0,
+          right: this.editorial() ? design.readerGutter : 0 })
+        NarrativeLetterControls({ controller: this.controller, colors: this.colors(), design: design,
+          editorial: this.editorial(), hasMusic: this.letter.mainAudioUrl.length > 0,
+          foreground: this.foreground, reducedMotion: this.reducedMotion })
+      }.width('100%').constraintSize({ maxWidth: 624 }).height('100%')
+        .padding({ top: this.topInset + design.readerTop, bottom: this.bottomInset + 10,
+          left: this.editorial() ? 0 : design.readerGutter, right: this.editorial() ? 0 : design.readerGutter })
+    } else {
+      this.designedCover(design)
+    }
+  }
+
+  @Builder
+  private designedCover(design: LetterDesign) {
+    Column() {
+      Row() {
+        NarrativeLetterPill({ controlId: 'narrative-letter-return', label: '← 返回', design: design,
+          ink: this.colors().ink, select: () => this.returnToQuest() })
+      }.width('100%').height(LETTER_TOUCH_SIZE).padding({ left: design.readerGutter })
+      Scroll() {
+        Column() {
+          Stack() {
+            NarrativeLetterCover({ letter: this.letter, title: this.title, displayFont: this.displayFont,
+              colors: this.colors(), design: design, coverWidth: Math.max(0, Math.min(392, this.sceneWidth - 2 * design.coverGutter)),
+              ownerKey: this.assetOwner(), imageCache: this.imageCache, reducedMotion: this.reducedMotion,
+              open: () => this.controller.open() })
+          }.transition(this.envelopeTransition())
+        }.width('100%').constraintSize({ minHeight: Math.max(0, this.sceneHeight - this.topInset - this.bottomInset -
+          LETTER_TOUCH_SIZE - 2 * COVER_VIEWPORT_PADDING) })
+          .justifyContent(FlexAlign.Center)
+      }.width('100%').layoutWeight(1).scrollBar(BarState.Off)
+    }.width('100%').constraintSize({ maxWidth: 624 }).height('100%')
+      .padding({ top: this.topInset + COVER_VIEWPORT_PADDING, bottom: this.bottomInset + COVER_VIEWPORT_PADDING })
+  }
+
+  @Builder
+  private legacyScene() {
+    if (this.letter.pageBackgroundUrl.length > 0 && this.assetOwner().length > 0) {
+      NarrativeLetterImage({ source: this.letter.pageBackgroundUrl, ownerKey: this.assetOwner(),
+        imageCache: this.imageCache, reducedMotion: this.reducedMotion, atmosphere: true })
+    }
+    Column().width('100%').height('100%').linearGradient({ direction: GradientDirection.Bottom,
+      colors: this.letter.variant === 'magic' ? [['#B3040808', 0], ['#EB040808', 1]] :
+        [['#A30A0B09', 0], ['#E00A0B09', 1]] }).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+    if (this.letter.variant === 'magic') {
+      Column().width('100%').height('100%').radialGradient({ center: ['50%', '40%'], radius: '50%',
+        colors: [['#3D2A6C63', 0], [Color.Transparent, 1]] }).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+    }
+    if (this.controller.opened) {
+      Column({ space: 12 }) {
+        NarrativeLetterReader({ controller: this.controller, letter: this.letter, ownerKey: this.assetOwner(),
+          imageCache: this.imageCache, title: this.title, displayFont: this.displayFont, reducedMotion: this.reducedMotion })
+        this.controls()
+      }.width('100%').constraintSize({ maxWidth: 808, maxHeight: 926 }).height('100%')
+        .padding({ top: this.topInset + 48, bottom: this.bottomInset + 18, left: 14, right: 14 })
+    } else {
+      Column() {
+        this.envelope()
+      }.width('100%').height('100%').justifyContent(FlexAlign.Center)
+        .padding({ top: this.topInset + 48, bottom: this.bottomInset + 18 })
+      Column() {
+        NarrativeLetterControl({ controlId: 'narrative-letter-return', label: '← 返回冒险',
+          isReturn: true, action: () => this.returnToQuest() })
+      }.position({ x: 14, y: this.topInset + 12 })
+    }
   }
 
   build() {
     Stack() {
-      if (this.letter.pageBackgroundUrl.length > 0 && this.assetOwner().length > 0) {
-        NarrativeLetterImage({ source: this.letter.pageBackgroundUrl, ownerKey: this.assetOwner(),
-          imageCache: this.imageCache, reducedMotion: this.reducedMotion, atmosphere: true })
-      }
-      Column().width('100%').height('100%').linearGradient({ direction: GradientDirection.Bottom,
-        colors: this.letter.variant === 'magic' ? [['#B3040808', 0], ['#EB040808', 1]] :
-          [['#A30A0B09', 0], ['#E00A0B09', 1]] }).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-      if (this.letter.variant === 'magic') {
-        Column().width('100%').height('100%').radialGradient({ center: ['50%', '40%'], radius: '50%',
-          colors: [['#3D2A6C63', 0], [Color.Transparent, 1]] }).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-      }
-      if (this.controller.opened) {
-        Column({ space: 12 }) {
-          NarrativeLetterReader({ controller: this.controller, letter: this.letter, ownerKey: this.assetOwner(),
-            imageCache: this.imageCache, title: this.title, displayFont: this.displayFont, reducedMotion: this.reducedMotion })
-          this.controls()
-        }.width('100%').constraintSize({ maxWidth: 808, maxHeight: 926 }).height('100%')
-          .padding({ top: this.topInset + 48, bottom: this.bottomInset + 18, left: 14, right: 14 })
-      } else {
-        Column() {
-          this.envelope()
-        }.width('100%').height('100%').justifyContent(FlexAlign.Center)
-          .padding({ top: this.topInset + 48, bottom: this.bottomInset + 18 })
-        Column() {
-          NarrativeLetterControl({ controlId: 'narrative-letter-return', label: '← 返回冒险',
-            isReturn: true, action: () => this.returnToQuest() })
-        }.position({ x: 14, y: this.topInset + 12 })
-      }
+      if (this.design !== undefined) { this.designedScene(this.design) }
+      else { this.legacyScene() }
     }.id('narrative-letter').width('100%').height('100%').clip(true).backgroundColor(this.colors().canvas)
       .onAreaChange((_previous: Area, current: Area) => {
         const width: number = Number(current.width);
         if (Number.isFinite(width) && width > 0) { this.sceneWidth = width; }
+        if (this.design !== undefined) {
+          const height: number = Number(current.height);
+          if (Number.isFinite(height) && height > 0) { this.sceneHeight = height; }
+        }
       })
   }
 }

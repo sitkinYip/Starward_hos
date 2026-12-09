@@ -3,9 +3,11 @@ import { NarrativeLetter } from '../../../business/NarrativeModels';
 import { QuestionImageCache } from '../../../platform/media/QuestionImageCache';
 import { LetterColumn, LetterSegment, letterVerticalColumns } from '../NarrativeLetterPagination';
 import { NarrativeLetterController } from './NarrativeLetterController';
-import { FONT, LINE, LetterColors, letterColors, PARAGRAPH_GAP, TURN_MS, VERTICAL_CARET_HEIGHT, VERTICAL_CARET_WIDTH,
+import { NarrativeLetterBezel, NarrativeLetterOrbitEtching } from './NarrativeLetterOrnaments';
+import { NarrativeLetterPaperHeader, NarrativeLetterVoiceFooter } from './NarrativeLetterPaper';
+import { FONT, LINE, LetterColors, LetterDesign, letterColors, PARAGRAPH_GAP, TURN_MS, VERTICAL_CARET_HEIGHT, VERTICAL_CARET_WIDTH,
   VERTICAL_COLUMN, VERTICAL_LETTER, VERTICAL_PARAGRAPH_GAP } from './NarrativeLetterPalette';
-import { NarrativeLetterCurl, NarrativeLetterImage } from './NarrativeLetterSubcomponents';
+import { LETTER_TITLE_ID, NarrativeLetterCurl, NarrativeLetterImage } from './NarrativeLetterSubcomponents';
 
 @ComponentV2
 export struct NarrativeLetterReader {
@@ -22,8 +24,21 @@ export struct NarrativeLetterReader {
   @Monitor('displayFont')
   textLayoutChanged(): void { this.repaginate(); }
 
+  @Computed
+  get design(): LetterDesign | undefined { return this.colors().design; }
+
   private colors(): LetterColors { return letterColors(this.letter.variant); }
   private classical(): boolean { return this.letter.variant === 'classical'; }
+  private editorial(): boolean { return this.letter.variant === 'editorial'; }
+  private golden(): boolean { return this.letter.variant === 'celestial'; }
+
+  private bodyFont(): string {
+    return this.letter.variant === 'aurora' || this.editorial() ? 'sans-serif' : this.displayFont;
+  }
+
+  private bodySize(): number { return this.design?.bodySize ?? FONT; }
+  private bodyLine(): number { return this.design?.bodyLine ?? LINE; }
+  private paragraphGap(): number { return this.design?.paragraphGap ?? PARAGRAPH_GAP; }
 
   private paperImage(): string {
     return this.letter.backgroundImages[this.controller.backgroundIndex] || this.letter.pageBackgroundUrl;
@@ -63,16 +78,16 @@ export struct NarrativeLetterReader {
     const content: string = this.controller.segmentText(segment);
     if (this.classical()) { return this.verticalColumns(content).length * this.fontVp(VERTICAL_COLUMN); }
     const size = utility.measureTextSize({ textContent: content || '田', constraintWidth: this.controller.bodyWidth,
-      fontSize: FONT, lineHeight: LINE, fontFamily: this.displayFont, wordBreak: WordBreak.BREAK_WORD });
+      fontSize: this.bodySize(), lineHeight: this.bodyLine(), fontFamily: this.bodyFont(), wordBreak: WordBreak.BREAK_WORD });
     const height: number = Number(size?.height);
-    return Number.isFinite(height) && height > 0 ? this.getUIContext().px2vp(height) : this.fontVp(LINE);
+    return Number.isFinite(height) && height > 0 ? this.getUIContext().px2vp(height) : this.fontVp(this.bodyLine());
   }
 
   private repaginate(): void {
     if (!this.controller.opened || this.controller.bodyWidth <= 0 || this.controller.bodyHeight <= 0) { return; }
     const utility: MeasureUtils = this.getUIContext().getMeasureUtils();
     const limit: number = this.classical() ? this.controller.bodyWidth : this.controller.bodyHeight;
-    const gap: number = this.classical() ? VERTICAL_PARAGRAPH_GAP : this.fontVp(PARAGRAPH_GAP);
+    const gap: number = this.classical() ? VERTICAL_PARAGRAPH_GAP : this.fontVp(this.paragraphGap());
     this.controller.paginate(limit, gap, (segment: LetterSegment) => this.measure(utility, segment));
   }
 
@@ -100,7 +115,7 @@ export struct NarrativeLetterReader {
         .fontColor(this.letter.variant === 'magic' ? $r('app.color.narrative_magic_eyebrow') :
           $r('app.color.narrative_warm_eyebrow'))
       if (this.title.length > 0) {
-        Text(this.title).id('narrative-letter-title').fontFamily(this.displayFont).fontWeight(500)
+        Text(this.title).id(LETTER_TITLE_ID).fontFamily(this.displayFont).fontWeight(500)
           .fontSize(32).lineHeight('32fp').letterSpacing('-1.12fp').fontColor(this.colors().ink)
           .lineBreakStrategy(LineBreakStrategy.BALANCED).margin({ top: 12 }).maxLines(3)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -118,11 +133,11 @@ export struct NarrativeLetterReader {
     Text() {
       Span(this.controller.visibleText(segment))
       if (current && this.controller.showCursor(segment)) {
-        Span('▏').fontColor(this.controller.caretVisible ? this.colors().ink : Color.Transparent)
+        Span('▏').fontColor(this.controller.caretVisible ? (this.design?.accent ?? this.colors().ink) : Color.Transparent)
       }
     }.id('narrative-letter-paragraph-' + segment.paragraph + '-' + segment.start)
-      .width('100%').constraintSize({ minHeight: LINE }).fontFamily(this.displayFont)
-      .fontSize(FONT).lineHeight('32.3fp').fontColor(this.colors().ink)
+      .width('100%').constraintSize({ minHeight: this.bodyLine() }).fontFamily(this.bodyFont())
+      .fontSize(this.bodySize()).lineHeight(`${this.bodyLine()}fp`).fontColor(this.colors().ink)
       .textAlign(this.displayAlign(segment)).wordBreak(WordBreak.BREAK_WORD)
   }
 
@@ -163,7 +178,7 @@ export struct NarrativeLetterReader {
           }, (segment: LetterSegment) => segment.paragraph + ':' + segment.start + ':' + segment.end)
         }.width('100%').height('100%').direction(Direction.Rtl).justifyContent(FlexAlign.Start)
       } else {
-        Column({ space: this.fontVp(PARAGRAPH_GAP) }) {
+        Column({ space: this.fontVp(this.paragraphGap()) }) {
           ForEach(this.controller.pages[current ? this.controller.pageIndex : this.controller.previousPage] ?? [], (segment: LetterSegment) => {
             this.horizontalParagraph(segment, current)
           }, (segment: LetterSegment) => segment.paragraph + ':' + segment.start + ':' + segment.end)
@@ -175,6 +190,15 @@ export struct NarrativeLetterReader {
 
   @Builder
   private sheet(current: boolean) {
+    if (this.design !== undefined) {
+      this.designedSheet(current, this.design)
+    } else {
+      this.legacySheet(current)
+    }
+  }
+
+  @Builder
+  private legacySheet(current: boolean) {
     Stack() {
       if (this.paperImage().length > 0 && this.ownerKey.length > 0) {
         NarrativeLetterImage({ source: this.paperImage(), ownerKey: this.ownerKey, imageCache: this.imageCache,
@@ -194,6 +218,46 @@ export struct NarrativeLetterReader {
   }
 
   @Builder
+  private designedSheet(current: boolean, design: LetterDesign) {
+    Stack() {
+      if (this.paperImage().length > 0 && this.ownerKey.length > 0) {
+        NarrativeLetterImage({ source: this.paperImage(), ownerKey: this.ownerKey, imageCache: this.imageCache,
+          imageOpacity: design.paperImageOpacity, reducedMotion: this.reducedMotion })
+      }
+      if (this.editorial()) {
+        Column().width('100%').height('100%').linearGradient({ direction: GradientDirection.Bottom,
+          colors: [[Color.Transparent, 0], [Color.Transparent, 0.65], [design.sheen, 1]] })
+          .opacity(0.44).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+        Column() {
+          Column().width('100%').height('100%').borderWidth({ left: 1 }).borderColor(this.colors().frame)
+        }.width('100%').height('100%').padding({ left: 19, top: 22, bottom: 22 })
+          .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+      } else {
+        Column().width('100%').height('100%').radialGradient({ center: ['50%', '13%'], radius: '78%',
+          colors: [[design.sheen, 0], [Color.Transparent, 0.88]] })
+          .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+        if (this.golden() && this.paperWidth > 0) {
+          NarrativeLetterOrbitEtching({ diameter: this.paperWidth, tint: design.ornament })
+        }
+        NarrativeLetterBezel({ design: design, frame: this.colors().frame, golden: this.golden(), inset: 7 })
+      }
+      Column() {
+        NarrativeLetterPaperHeader({ variant: this.letter.variant, title: this.title, description: this.letter.description,
+          displayFont: this.displayFont, colors: this.colors(), design: design })
+        Column() {
+          this.paperBody(current)
+        }.width('100%').layoutWeight(1).padding({ top: 23, bottom: 12 })
+        // 伴读提示预留同样的高度，段落配音结束时不触发重新分页。
+        NarrativeLetterVoiceFooter({ variant: this.letter.variant, design: design, textColor: this.colors().subdued,
+          active: this.controller.voicePlaying && this.ownerKey.length > 0 })
+      }.width('100%').height('100%').padding({ top: this.golden() ? 37 : this.editorial() ? 31 : 27,
+        bottom: this.golden() ? 26 : 19, left: this.editorial() ? 40 : this.golden() ? 35 : 25,
+        right: this.golden() ? 35 : 25 })
+    }.width('100%').height('100%').backgroundColor(this.colors().paper)
+      .border({ width: 1, radius: design.paperRadius, color: this.colors().edge }).clip(true)
+  }
+
+  @Builder
   private paperFrame() {
     Column().width('100%').height('100%').border({ width: 1, color: this.colors().frame })
       .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
@@ -201,12 +265,14 @@ export struct NarrativeLetterReader {
 
   build() {
     Stack() {
-      Column().width('100%').height('100%').backgroundColor(this.colors().paper)
-        .border({ width: 1, color: this.colors().edge }).opacity(0.74)
-        .translate({ x: -7, y: 5 }).rotate({ angle: -0.28 }).hitTestBehavior(HitTestMode.None)
-      Column().width('100%').height('100%').backgroundColor(this.colors().paper)
-        .border({ width: 1, color: this.colors().edge })
-        .translate({ x: 9, y: 10 }).rotate({ angle: 0.35 }).hitTestBehavior(HitTestMode.None)
+      if (this.design === undefined) {
+        Column().width('100%').height('100%').backgroundColor(this.colors().paper)
+          .border({ width: 1, color: this.colors().edge }).opacity(0.74)
+          .translate({ x: -7, y: 5 }).rotate({ angle: -0.28 }).hitTestBehavior(HitTestMode.None)
+        Column().width('100%').height('100%').backgroundColor(this.colors().paper)
+          .border({ width: 1, color: this.colors().edge })
+          .translate({ x: 9, y: 10 }).rotate({ angle: 0.35 }).hitTestBehavior(HitTestMode.None)
+      }
       Stack() {
         this.sheet(true)
       }.id('narrative-letter-paper').width('100%').height('100%')

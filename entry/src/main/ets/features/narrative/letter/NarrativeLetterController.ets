@@ -45,6 +45,7 @@ export class NarrativeLetterController {
   @Trace caretVisible: boolean = true;
   @Trace backgroundIndex: number = 0;
   @Trace musicState: LetterMusicState = 'idle';
+  @Trace voicePlaying: boolean = false;
   @Trace bodyWidth: number = 0;
   @Trace bodyHeight: number = 0;
   @Trace pages: LetterSegment[][] = [];
@@ -59,7 +60,6 @@ export class NarrativeLetterController {
   private turningTimer: number = -1;
   private backgroundTimer: number = -1;
   private caretTimer: number = -1;
-  private voicePending: boolean = false;
   private readonly clock: NarrativeLetterClock;
   private readonly audio: LetterAudioChannel;
 
@@ -92,7 +92,7 @@ export class NarrativeLetterController {
     this.readingGeneration++;
     this.stopTimers();
     this.audio.close();
-    this.voicePending = false;
+    this.voicePlaying = false;
   }
 
   setForeground(foreground: boolean): void {
@@ -154,7 +154,7 @@ export class NarrativeLetterController {
     this.readingGeneration++;
     this.stopTimers();
     this.audio.close();
-    this.voicePending = false;
+    this.voicePlaying = false;
     this.pageIndex = 0;
     this.paragraphIndex = -1;
     this.visibleCharacters = 0;
@@ -194,7 +194,7 @@ export class NarrativeLetterController {
       this.finished || this.previousPage >= 0 || this.typingTimer !== -1) { return; }
     const currentChars: string[] | undefined = this.characterRuns[this.paragraphIndex];
     const typing: boolean = currentChars !== undefined && this.visibleCharacters < currentChars.length;
-    if (!typing && this.voicePending) { return; }
+    if (!typing && this.voicePlaying) { return; }
     const nextParagraph: NarrativeParagraph | undefined = this.letter.paragraphs[this.paragraphIndex + 1];
     const duration: number = typing ? this.letter.typingSpeedMs : (nextParagraph?.delayMs ?? 0);
     this.typingTimer = this.clock.timeout(() => {
@@ -221,10 +221,10 @@ export class NarrativeLetterController {
   private startVoice(source: string): void {
     if (source.length === 0) { return; }
     const generation: number = this.readingGeneration;
-    this.voicePending = true;
+    this.voicePlaying = true;
     this.audio.playVoice(source, () => {
       if (this.readingGeneration !== generation) { return; }
-      this.voicePending = false;
+      this.voicePlaying = false;
       this.scheduleTyping();
     });
   }
