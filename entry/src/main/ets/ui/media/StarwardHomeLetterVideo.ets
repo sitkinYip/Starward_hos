@@ -31,6 +31,7 @@ export class HomeLetterVideoPlayback {
   @Trace failed: boolean = false;
   private loader: ClueVideoFileLoader | null = null;
   private active: boolean = false;
+  private position: number = 0;
 
   async resume(source: string, cacheDir: string, current: () => boolean): Promise<void> {
     if (!current() || this.active) { return; }
@@ -63,13 +64,18 @@ export class HomeLetterVideoPlayback {
     this.attempt?.pause();
   }
 
-  dispose(): void {
+  detachPlayer(): void {
     this.pause();
     const attempt: HomeLetterVideoAttempt | null = this.attempt;
     this.attempt = null;
-    this.progress = 0;
     this.failed = false;
     attempt?.release();
+  }
+
+  dispose(): void {
+    this.detachPlayer();
+    this.position = 0;
+    this.progress = 0;
   }
 
   beforePlayback(attempt: HomeLetterVideoAttempt, current: boolean): void {
@@ -80,12 +86,18 @@ export class HomeLetterVideoPlayback {
     if (this.attempt !== attempt) { return; }
     attempt.prepared = true;
     attempt.duration = Number.isFinite(duration) && duration > 0 ? duration : 0;
-    this.beforePlayback(attempt, current);
+    try {
+      if (this.position > 0 && attempt.duration > 0) {
+        attempt.controller.setCurrentTime(Math.min(this.position, attempt.duration), SeekMode.Accurate);
+      }
+      if (this.active && current) { attempt.controller.start(); }
+    } catch { this.fail(attempt); }
   }
 
   update(attempt: HomeLetterVideoAttempt, time: number): void {
     if (this.attempt === attempt && this.active && attempt.duration > 0 && Number.isFinite(time)) {
-      this.progress = Math.max(0, Math.min(100, time / attempt.duration * 100));
+      this.position = Math.max(0, Math.min(attempt.duration, time));
+      this.progress = this.position / attempt.duration * 100;
     }
   }
 
@@ -115,7 +127,7 @@ export struct StarwardHomeLetterVideo {
 
   aboutToAppear(): void { this.syncPlayback(); }
 
-  aboutToDisappear(): void { this.playback.dispose(); }
+  aboutToDisappear(): void { this.playback.detachPlayer(); }
 
   @Monitor('active')
   private syncPlayback(): void {
@@ -128,7 +140,7 @@ export struct StarwardHomeLetterVideo {
   private player(attempt: HomeLetterVideoAttempt) {
     Video({ src: attempt.file.uri, controller: attempt.controller, posterOptions: { showFirstFrame: true } })
       .id('home-letter-video-player').width('100%').height('100%').objectFit(ImageFit.Cover)
-      .controls(false).muted(this.playback.muted).autoPlay(this.active).loop(this.loop)
+      .controls(false).muted(this.playback.muted).autoPlay(false).loop(this.loop)
       .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       .onStart(() => this.playback.beforePlayback(attempt, this.active && this.current()))
       .onPrepared((event: PreparedInfo) => this.playback.prepared(attempt, event.duration, this.active && this.current()))
@@ -137,20 +149,34 @@ export struct StarwardHomeLetterVideo {
       .onError(() => this.playback.fail(attempt))
   }
 
+  private controlIcon(fullscreen: boolean): Resource {
+    if (fullscreen) { return $r('app.media.icon_home_letter_fullscreen'); }
+    return this.playback.muted ? $r('app.media.icon_home_letter_muted') : $r('app.media.icon_home_letter_sound');
+  }
+
+  private controlDescription(fullscreen: boolean): string {
+    if (fullscreen) { return '全屏播放'; }
+    return this.playback.muted ? '已静音，开启声音' : '有声，关闭声音';
+  }
+
   @Builder
-  private control(icon: Resource, label: string, nodeId: string, accessibility: string, action: () => void) {
+  private control(fullscreen: boolean) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 5 }) {
-        Image(icon).width(15).height(15).fillColor('#F5F2ED').accessibilityLevel('no')
-        if (label.length > 0) { Text(label).fontSize(12).fontColor('#F5F2ED').maxLines(1) }
-      }.padding({ left: label.length > 0 ? 11 : 0, right: label.length > 0 ? 11 : 0 })
+        Image(this.controlIcon(fullscreen)).width(15).height(15).fillColor('#F5F2ED').accessibilityLevel('no')
+        if (!fullscreen) { Text(this.playback.muted ? '已静音' : '有声').fontSize(12).fontColor('#F5F2ED').maxLines(1) }
+      }.padding({ left: fullscreen ? 0 : 11, right: fullscreen ? 0 : 11 })
         .constraintSize({ minWidth: 34, minHeight: 34 }).justifyContent(FlexAlign.Center)
         .backgroundBlurStyle(this.blurEnabled ? BlurStyle.COMPONENT_THIN : BlurStyle.NONE)
         .backgroundColor(this.blurEnabled ? '#8F0B111A' : '#E00B111A')
         .border({ width: 1, radius: STARWARD_RADIUS_ROUND, color: '#55FFFFFF' }).clip(true)
-    }.id(nodeId).constraintSize({ minWidth: 44, minHeight: 44 }).padding(0).backgroundColor(Color.Transparent)
-      .accessibilityText(accessibility).clickEffect(starwardPress(this.reducedMotion))
-      .onClick(() => { if (this.active && this.current()) { action(); } })
+    }.id(fullscreen ? 'home-letter-video-fullscreen' : 'home-letter-video-sound')
+      .constraintSize({ minWidth: 44, minHeight: 44 }).padding(0).backgroundColor(Color.Transparent)
+      .accessibilityText(this.controlDescription(fullscreen)).clickEffect(starwardPress(this.reducedMotion))
+      .onClick(() => {
+        if (!this.active || !this.current()) { return; }
+        if (fullscreen) { this.fullscreen(); } else { this.playback.muted = !this.playback.muted; }
+      })
   }
 
   build() {
@@ -158,11 +184,8 @@ export struct StarwardHomeLetterVideo {
       if (this.playback.attempt !== null) { this.player(this.playback.attempt) }
       Column() {
         Row({ space: 3 }) {
-          this.control(this.playback.muted ? $r('app.media.icon_home_letter_muted') : $r('app.media.icon_home_letter_sound'),
-            this.playback.muted ? '已静音' : '有声', 'home-letter-video-sound',
-            this.playback.muted ? '已静音，开启声音' : '有声，关闭声音', () => { this.playback.muted = !this.playback.muted; })
-          this.control($r('app.media.icon_home_letter_fullscreen'), '', 'home-letter-video-fullscreen', '全屏播放',
-            () => this.fullscreen())
+          this.control(false)
+          this.control(true)
         }.padding({ right: 9, bottom: 3 })
         Progress({ value: this.playback.progress, total: 100, type: ProgressType.Linear })
           .id('home-letter-video-progress').width('100%').height(2).color(this.progressColor).backgroundColor('#35FFFFFF')

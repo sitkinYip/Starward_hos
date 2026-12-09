@@ -33,7 +33,10 @@ struct HomeLetterPresentation {
 
   @Monitor('eligible', 'model.closing', 'model.owner')
   private visibilityChanged(): void {
-    if (!this.current()) { this.releaseMedia(); }
+    if (!this.current()) {
+      this.playback.detachPlayer();
+      this.media.clearMedia();
+    }
   }
 
   private releaseMedia(): void {

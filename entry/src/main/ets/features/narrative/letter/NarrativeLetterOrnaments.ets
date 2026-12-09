@@ -87,35 +87,40 @@ export struct NarrativeLetterOrbitEtching {
 }
 
 @ComponentV2
+export struct NarrativeLetterRegistrationRow {
+  @Require @Param tint: string;
+
+  @Builder
+  private mark() {
+    Stack() {
+      Column().width(9).height(1).backgroundColor(this.tint)
+      Column().width(1).height(9).backgroundColor(this.tint)
+    }.width(9).height(9).opacity(0.62)
+  }
+
+  build() {
+    Row() {
+      this.mark()
+      this.mark()
+    }.width('100%').justifyContent(FlexAlign.SpaceBetween)
+      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+  }
+}
+
+@ComponentV2
 export struct NarrativeLetterBezel {
   @Require @Param design: LetterDesign;
   @Require @Param frame: string;
   @Param golden: boolean = false;
   @Param inset: number = 9;
 
-  @Builder
-  private registrationMark() {
-    Stack() {
-      Column().width(9).height(1).backgroundColor(this.design.highlight)
-      Column().width(1).height(9).backgroundColor(this.design.highlight)
-    }.width(9).height(9).opacity(0.62)
-  }
-
-  @Builder
-  private registrationRow() {
-    Row() {
-      this.registrationMark()
-      this.registrationMark()
-    }.width('100%').justifyContent(FlexAlign.SpaceBetween)
-  }
-
   build() {
     Column() {
       Column() {
         if (this.golden) {
-          this.registrationRow()
+          NarrativeLetterRegistrationRow({ tint: this.design.highlight })
           Blank()
-          this.registrationRow()
+          NarrativeLetterRegistrationRow({ tint: this.design.highlight })
         } else {
           Column().width('72%').height(1).linearGradient({ direction: GradientDirection.Right,
             colors: [[Color.Transparent, 0], [this.design.highlight, 0.5], [Color.Transparent, 1]] }).opacity(0.65)

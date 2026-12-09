@@ -1,9 +1,9 @@
 import { NarrativeLetter } from '../../../business/NarrativeModels';
 import { QuestionImageCache } from '../../../platform/media/QuestionImageCache';
 import { starwardShadow } from '../../../ui/core/StarwardLighting';
-import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_ROUND } from '../../../ui/core/StarwardRadii';
-import { NarrativeLetterBezel, NarrativeLetterOrbitalSeal, NarrativeLetterOrbitEtching,
-  NarrativeLetterStar } from './NarrativeLetterOrnaments';
+import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_ROUND } from '../../../ui/core/StarwardRadii';
+import { NarrativeLetterOrbitalSeal, NarrativeLetterOrbitEtching,
+  NarrativeLetterRegistrationRow, NarrativeLetterStar } from './NarrativeLetterOrnaments';
 import { editorialCoverSource, LetterColors, LetterDesign, LETTER_TOUCH_SIZE } from './NarrativeLetterPalette';
 import { LETTER_OPEN_ID, NarrativeLetterImage } from './NarrativeLetterSubcomponents';
 
@@ -25,7 +25,7 @@ export struct NarrativeLetterCover {
   private caption(): string { return this.title || '一封未署名的来信'; }
 
   private artWidth(): number {
-    return Math.max(0, Math.min(this.coverWidth - 36, this.coverWidth * (this.golden() ? 0.90 : 0.65)));
+    return Math.max(0, Math.min(this.coverWidth - (this.golden() ? 40 : 36), this.coverWidth * (this.golden() ? 0.88 : 0.65)));
   }
 
   private photoHeight(): number { return Math.max(0, (this.coverWidth - 24) * 1.07); }
@@ -58,28 +58,49 @@ export struct NarrativeLetterCover {
   }
 
   @Builder
-  private bezel() {
-    NarrativeLetterBezel({ design: this.design, frame: this.colors.frame, golden: this.golden(), inset: this.golden() ? 11 : 9 })
-  }
-
-  @Builder
   private darkCover() {
+    // 用内层边框直接包裹正文内容，避免无固定高度容器上使用 overlay height('100%') 导致底边内框被裁切。
     Column() {
-      Stack() {
+      Column() {
         if (this.golden()) {
-          NarrativeLetterOrbitEtching({ diameter: this.artWidth(), tint: this.design.ornament, cover: true })
+          Column() {
+            NarrativeLetterRegistrationRow({ tint: this.design.highlight })
+          }.width('100%').padding({ left: 9, right: 9, top: 9 })
+        } else {
+          Column().width('72%').height(1).linearGradient({ direction: GradientDirection.Right,
+            colors: [[Color.Transparent, 0], [this.design.highlight, 0.5], [Color.Transparent, 1]] }).opacity(0.65)
+            .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
         }
-        NarrativeLetterOrbitalSeal({ diameter: this.artWidth() * (this.golden() ? 0.48 : 0.77), design: this.design,
-          golden: this.golden() })
-      }.width(this.artWidth()).height(this.artWidth()).margin({ bottom: this.golden() ? 24 : 10 })
-      this.captionBlock()
-      Row() { this.openLabel() }.justifyContent(FlexAlign.Center).width('100%')
-        .margin({ top: this.coverWidth * (this.golden() ? 0.16 : 0.10) })
-    }.width('100%').padding({ top: this.coverWidth * (this.golden() ? 0.075 : 0.12),
-      bottom: this.coverWidth * (this.golden() ? 0.14 : 0.12), left: 18, right: 18 })
+        Column() {
+          Stack() {
+            if (this.golden()) {
+              NarrativeLetterOrbitEtching({ diameter: this.artWidth(), tint: this.design.ornament, cover: true })
+            }
+            NarrativeLetterOrbitalSeal({ diameter: this.artWidth() * (this.golden() ? 0.48 : 0.77), design: this.design,
+              golden: this.golden() })
+          }.width(this.artWidth()).height(this.artWidth()).margin({ bottom: this.golden() ? 22 : 10 })
+          Column() {
+            this.captionBlock()
+          }.width('100%').padding({ left: this.golden() ? 10 : 0, right: this.golden() ? 10 : 0 })
+          Row() { this.openLabel() }.justifyContent(FlexAlign.Center).width('100%')
+            .margin({ top: this.coverWidth * (this.golden() ? 0.15 : 0.10) })
+        }.width('100%')
+          .padding({
+            top: Math.max(8, this.coverWidth * (this.golden() ? 0.025 : 0.10)),
+            bottom: Math.max(14, this.coverWidth * (this.golden() ? 0.08 : 0.10)),
+            left: this.golden() ? 7 : 10,
+            right: this.golden() ? 7 : 10
+          })
+        if (this.golden()) {
+          Column() {
+            NarrativeLetterRegistrationRow({ tint: this.design.highlight })
+          }.width('100%').padding({ left: 9, right: 9, bottom: 9 })
+        }
+      }.width('100%')
+        .border({ width: 1, radius: STARWARD_RADIUS_CONTROL, color: this.colors.frame })
+    }.width('100%').padding(this.golden() ? 11 : 9)
       .radialGradient({ center: ['50%', '28%'], radius: '70%',
         colors: [[this.design.sheen, 0], [this.colors.envelope, 0.60], [this.colors.paper, 1]] })
-      .overlay(this.bezel(), { align: Alignment.Center })
   }
 
   @Builder

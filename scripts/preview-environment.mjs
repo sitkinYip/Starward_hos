@@ -4,8 +4,10 @@ import http from 'node:http';
 import https from 'node:https';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, X509Certificate, createPublicKey } from 'node:crypto';
+import { constants } from 'node:fs';
 import { mkdir, readFile, writeFile, chmod, cp, readdir, lstat, rm, open, rename } from 'node:fs/promises';
 import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(import.meta.url);
@@ -14,6 +16,16 @@ const home = path.join(root, 'artifacts/private/profile-preview');
 const snapshot = path.join(home, 'source');
 const data = path.join(home, 'pb_data');
 const tls = path.join(home, 'tls');
+const media = path.join(home, 'media');
+const fixtureMedia = new Map([
+  ['/__starward_test_media/preview-star-orbit.json', ['preview-star-orbit.json', 'application/json']],
+  ['/__starward_test_media/preview-starlight-invitation.mp4', ['preview-starlight-invitation.mp4', 'video/mp4']],
+  ['/__starward_fixture_media/auto-clue-a.png', ['auto-clue-a.png', 'image/png']],
+  ['/__starward_fixture_media/auto-clue-b.png', ['auto-clue-b.png', 'image/png']],
+  ['/__starward_fixture_media/quest-bg-session.png', ['quest-bg-session.png', 'image/png']],
+  ['/starward-fixture/bgm/theme-a.mp3', ['theme-a.mp3', 'audio/mpeg']],
+  ['/starward-fixture/bgm/theme-b.mp3', ['theme-b.mp3', 'audio/mpeg']],
+]);
 const manifestFile = path.join(home, 'manifest.json');
 const loginFile = path.join(home, 'login.json');
 const runFile = path.join(home, 'run.json');
@@ -314,7 +326,7 @@ async function prepare() {
     privateLoginFile: path.relative(root, loginFile), packageConfigurationChanged: false }));
 }
 function permitted(method, pathname) {
-  return (method === 'GET' && ['/api/health', '/api/questions/v1/me', '/api/questions/v1/notifications', '/api/questions/v1/rewards', '/api/questions/v1/assignments'].includes(pathname)) ||
+  return (method === 'GET' && ['/api/health', '/api/questions/v1/home', '/api/questions/v1/me', '/api/questions/v1/notifications', '/api/questions/v1/rewards', '/api/questions/v1/assignments'].includes(pathname)) ||
     (method === 'GET' && (pathname === '/api/questions/v1/mailbox/archive' ||
       /^\/api\/questions\/v1\/mailbox\/session-clues\/[a-z0-9]{15}$/.test(pathname))) ||
     (method === 'GET' && /^\/api\/questions\/v1\/assignments\/[a-z0-9]{15}(?:\/narratives\/[a-z0-9]{15})?$/.test(pathname)) ||
@@ -322,10 +334,52 @@ function permitted(method, pathname) {
     (method === 'POST' && ['/api/collections/game_players/auth-with-password', '/api/questions/v1/me/change-password', '/api/files/token'].includes(pathname)) ||
     (method === 'POST' && /^\/api\/questions\/v1\/assignments\/[a-z0-9]{15}\/(start|answers)$/.test(pathname)) ||
     (method === 'POST' && /^\/api\/questions\/v1\/notifications\/[a-z0-9]{15}\/read$/.test(pathname)) ||
+    (method === 'POST' && /^\/api\/questions\/v1\/home-letters\/[a-z0-9]{15}\/ack$/.test(pathname)) ||
     (method === 'PATCH' && pathname === '/api/questions/v1/me/profile');
 }
 function response(res, status, value) {
   if (!res.destroyed && !res.writableEnded) { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(value)); }
+}
+function byteRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(header.trim());
+  if (!match || (!match[1] && !match[2]) || size === 0) return null;
+  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(size - 1, Number(match[2])) : size - 1;
+  return start <= end ? { start, end } : null;
+}
+async function serveFixture(req, res, [name, contentType]) {
+  const filename = path.join(media, name);
+  let file;
+  try {
+    await regular(filename);
+    file = await open(filename, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    response(res, 404, { error: { code: 'NOT_FOUND', message: '预览媒体不存在' } });
+    return;
+  }
+  try {
+    const item = await file.stat();
+    if (!item.isFile() || (item.mode & 0o077)) fail('Preview media must be a private regular file');
+    const headers = { 'Content-Type': contentType, 'Content-Length': item.size, 'Accept-Ranges': 'bytes',
+      'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+    let range;
+    if (req.method === 'GET' && req.headers.range !== undefined) {
+      range = byteRange(req.headers.range, item.size);
+      if (!range) {
+        res.writeHead(416, { ...headers, 'Content-Length': 0, 'Content-Range': `bytes */${item.size}` });
+        res.end();
+        return;
+      }
+      headers['Content-Length'] = range.end - range.start + 1;
+      headers['Content-Range'] = `bytes ${range.start}-${range.end}/${item.size}`;
+    }
+    res.writeHead(range ? 206 : 200, headers);
+    if (req.method === 'HEAD' || item.size === 0) res.end();
+    else await pipeline(file.createReadStream({ ...range, autoClose: false }), res);
+  } finally {
+    await file.close();
+  }
 }
 async function requestBytes(req, maximum = 2500000) {
   const chunks = []; let size = 0;
@@ -467,6 +521,8 @@ async function serve() {
         if (origin && !/^http:\/\/(localhost|127\.0\.0\.1)(:[0-9]+)?$/.test(origin)) { response(res, 403, { error: { code: 'ORIGIN_DENIED', message: '隔离预览来源受限' } }); return; }
         if (origin) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Headers', 'Authorization,Content-Type,Accept'); res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,OPTIONS'); }
         if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+        const fixture = fixtureMedia.get(req.url);
+        if (fixture && (req.method === 'GET' || req.method === 'HEAD')) { await serveFixture(req, res, fixture); return; }
         if (!permitted(req.method, url.pathname)) { response(res, 404, { error: { code: 'NOT_FOUND', message: '专用预览仅提供玩家接口' } }); return; }
         const body = await requestBytes(req);
         const upstream = await fetch(backendBase + url.pathname + url.search, { method: req.method, headers: {

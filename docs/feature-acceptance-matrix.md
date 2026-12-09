@@ -10,7 +10,7 @@
 | 展示范围 | 登录且完成改密后，在启程大厅按服务端顺序展示，每账号会话最多三封。隐私、登录、通知权限、外部路由、其他弹层或切栏接管时暂停，返回后核对当前信和队列。退出及换号清空旧信、回执和媒体。 |
 | 读信和回执 | 核对按钮、蒙层和系统返回。不可关闭的信只接受主按钮。连点只发一次，网络失败可继续关闭或跳转，下次成功同步用原动作及请求标识重试。站内路径走统一路由，HTTP(S) 外链走系统打开。 |
 | 三套版式 | 直板机同内容宽度分别核对跟随应用、锁深和锁浅。欢迎礼卡为冰蓝舞台及全宽主按钮，邀请函为古金双边框、16:10 视频及等宽队列数字，公告为平衡标题、内嵌图片和底部操作区。核对长文滚动、真实安全区、44vp 触控和读屏。 |
-| 媒体与减少动画 | 核对视频首次带声自动播、静音、原生全屏、2vp 进度、看图或后台时暂停、离开释放文件。Lottie 核对有效数据、坏数据、超限、无封面降级、减少动画和关闭清理。 |
+| 媒体与减少动画 | 核对视频首次带声自动播、静音与恢复时的可见标签和读屏文案、原生全屏、2vp 进度、看图或后台时暂停、回到同一封信后从原播放位置继续、离开释放文件。Lottie 核对有效数据、坏数据、超限、无封面降级、减少动画和关闭清理。 |
 
 公告副说明放在底部操作区，三套模板在同时排队多封时均显示等宽队列序号（如 `1 / 2`）。日期和提醒仅按服务端实际文案呈现。欢迎礼卡的 Lottie 舞台不显示设计标注。
 
@@ -20,6 +20,8 @@
 | 静态检查 | 宿主机执行 `scripts/hm.sh lint` 通过（`Errors: 0 | Warnings: 0 | Suggestions: 1`，仅保留一条既有 `NarrativeLetterSubcomponents.ets:183` 背景模糊性能建议，见 [Lint 报告](../artifacts/validation/lint.json)）。`git diff --check` 通过。 |
 | 业务单测 | 宿主机执行 `scripts/hm.sh test` 全量 Hypium 单元测试通过：**717 / 717 passed, 0 failed, 0 ignored**（见 [测试摘要](../artifacts/validation/local-test-summary.json)，含新增 `HomeLetter.test.ets` 11 项用例，覆盖聚合兼容解码、队列与账号隔离、幂等稳定回执、路由链接校验、Lottie 路径/策略边界与有界矢量解码及降级规则）。 |
 | 真机与视觉 | `scripts/hm.sh doctor` 识别 0 台设备。USB 真机安装启动、真实 `url.URL`/TLS 解析与隔离 HTTPS 回执、系统返回、内联有声视频与音频焦点、Lottie 动画与减少动画、三套双主题同宽原图、生产联调待真机实测。 |
+
+2026-12-09 连接 API 26 直板机后，独立预览包补验了三套首页信的顺序、主题、站内链接、媒体和账号切换。真实 HTTPS 与 SQLite 逐项对齐 7 条回执，单封 `once` 的 `viewCount` 均为 1。验证了刷新、冷启动及与旅途来信分流。修复视频静音反馈及前后台续播后复测通过。系统过渡动画关闭时，Lottie 停在可见的静态首帧。Faultlogger 和 hilog 本轮均无预览包崩溃、冻结或未捕获异常。随后在固定预览包（`com.sitkin.starward.preview`）中补修了星穹琉璃与星轨鎏金封缄底部内框裁切问题（[NarrativeLetterCover.ets](../entry/src/main/ets/features/narrative/letter/NarrativeLetterCover.ets) 改用外层留白包裹内层圆角边框，复用 [NarrativeLetterOrnaments.ets](../entry/src/main/ets/features/narrative/letter/NarrativeLetterOrnaments.ets) 的 `NarrativeLetterRegistrationRow`），并将固定预览中的星轨邀请函切回 `themeMode: "auto"`；复跑宿主机 `scripts/hm.sh build && scripts/hm.sh lint && scripts/hm.sh test` 全绿（`0 errors / 0 warnings`，`717 / 717 passed`），真机原图逐张确认星轨邀请函日间（暖象牙棉纸 + 复古金 + 曜石黑胶囊按钮）/ 夜间（黑金）双主题切换正常，星穹琉璃与星轨鎏金封缄四边内框及底角完整无裁切，Faultlogger 无新增崩溃，系统外观已恢复为浅色并停留在首封欢迎首页信交付。完整原图与台账留在本机私有验收目录，生产链路待独立验证。
 
 ## 架构重构 Batch 0 逐状态验收
 
@@ -1816,6 +1818,8 @@ API 26 USB 直板机通过。展开系统媒体卡片后，播放中拖动到 4,
 | 静态检查 | 宿主执行 `scripts/hm.sh lint` 通过（`Errors: 0 | Warnings: 0 | Suggestions: 1`，仅保留一条既有背景模糊性能建议，`artifacts/validation/lint.json`）。`git diff --check` 通过，17 个既有信笺节点 ID 全部保留。 |
 | 本地测试 | 宿主执行 `scripts/hm.sh test` 全量 Hypium 单元测试通过：**706 / 706 passed, 0 failed, 0 ignored**（`artifacts/validation/local-test-summary.json`），覆盖六种变体解码、`coverImageUrl` 边界、`voicePlaying` 状态、封面图回退与深浅系统栏租约。 |
 | 真机与联调 | USB 真机安装启动、隔离 HTTPS、生产联调、376 vp 交互与同数据真机原图对照待实测。 |
+
+2026-12-09 在 API 26 直板机补验三种新信封与展开态、晨雾摄影封面及无图回退、状态栏对比度、显示全文、翻页、系统返回与目录位置。古风样本的竖排和横向翻页回归通过，星穹样本的真实背景乐和配音均已播放并释放。按实测 387 vp 直板机与 388 CSS px Web 视口复核，标题换行与分页差异保留在本机私有报告。生产链路与 376 vp 设备待独立验证。
 
 ### M02b 来信的场次线索分段（2026-12-02）
 

@@ -596,7 +596,7 @@ EXIF 变换与 Preferences 读写共用平台适配。各偏好仍由原调用�
 
 2026-12-09。首页信沿用 `/api/questions/v1/home` 的账号代次，独立于旅途来信及星海信笺。根壳按首页、登录和覆盖层状态控制显示，`HomeLettersViewModel` 管理每账号会话最多三封、已展示 ID 和回执。关闭和链接交接即时响应。后续成功聚合同步时仅重试暂时失败的回执，复用动作和 `requestId`。后端判断收件范围、时段及频次。
 
-弹层复用 `StarwardGlassDialog` 和根层高斯蒙层，图片及全屏视频沿用已有原生查看器和账号缓存。鸿蒙邀请函用原生 `Video` 播放经 HTTPS 下载的临时 MP4，前台默认有声自动播，覆盖时暂停，关闭时释放文件。[ArkUI Video](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-media-components-video/)
+弹层复用 `StarwardGlassDialog` 和根层高斯蒙层，图片及全屏视频沿用已有原生查看器和账号缓存。鸿蒙邀请函用原生 `Video` 播放经 HTTPS 下载的临时 MP4，前台默认有声自动播，覆盖时暂停。弹层因后台切换而卸载时释放播放器及文件，播放位置随同一封信保留，回前台后重建播放器并定位。确认关闭或退出账号时清除该位置。[ArkUI Video](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-media-components-video/)
 
 远程 Lottie 通过根依赖 `@ohos/lottie@2.0.38` 和 ArkUI Canvas 播放经校验的自包含矢量 JSON，限制为 2 MiB。异常回退至封面或收起舞台，减少动画停在首帧，卸载销毁当前动画实例。[首页信验收表](feature-acceptance-matrix.md#2026-12-09首页信逐状态验收)
 
