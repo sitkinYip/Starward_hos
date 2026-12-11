@@ -14,7 +14,7 @@ export struct StarwardAnswerResultOverlay {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       StarwardGlassBackdrop({ nodeId: this.backdropId, dismissible: this.dismissible,
-        dismiss: () => this.dismiss() })
+        tint: $r('app.color.answer_result_mask'), dismiss: () => this.dismiss() })
       this.content()
     }.id(this.nodeId).width('100%').height('100%').hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
       .transition(TransitionEffect.OPACITY.animation({

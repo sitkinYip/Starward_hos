@@ -136,6 +136,13 @@
       "name": "success_border",
       "value": "#617CD4C0"
     },
+    { "name": "feedback_success_start", "value": "#247CD4C0" },
+    { "name": "feedback_success_end", "value": "#087CD4C0" },
+    { "name": "feedback_danger_start", "value": "#26E28B8B" },
+    { "name": "feedback_danger_end", "value": "#08E28B8B" },
+    { "name": "feedback_accent_start", "value": "#248DB4FF" },
+    { "name": "feedback_accent_end", "value": "#088DB4FF" },
+    { "name": "feedback_clear", "value": "#00141D34" },
     {
       "name": "answer_recovery_mask",
       "value": "#AD04070F"
@@ -372,6 +379,7 @@
       "name": "modal_mask",
       "value": "#4D070A12"
     },
+    { "name": "answer_result_mask", "value": "#C7050810" },
     {
       "name": "shadow",
       "value": "#7502050E"
@@ -419,6 +427,8 @@
       "name": "glow_accent",
       "value": "#8F8DB4FF"
     },
+    { "name": "glow_success", "value": "#707CD4C0" },
+    { "name": "glow_danger", "value": "#6BE28B8B" },
     {
       "name": "glow_accent_strong",
       "value": "#C79EC4FF"
@@ -463,6 +473,19 @@
       "name": "glass_card_active_bottom",
       "value": "#DB111A2E"
     },
+    { "name": "toast_aurora_bg", "value": "#DB121B30" },
+    { "name": "frost_border", "value": "#7AA5D4FF" },
+    { "name": "glow_frost", "value": "#3D8DC6FF" },
+    { "name": "frost_veil", "value": "#249ACEFF" },
+    { "name": "frost_sheen", "value": "#24DCF0FF" },
+    { "name": "frost_clear", "value": "#009ACEFF" },
+    { "name": "frost_sheen_clear", "value": "#00DCF0FF" },
+    { "name": "seal_rose", "value": "#38E28B8B" },
+    { "name": "seal_rose_clear", "value": "#00E28B8B" },
+    { "name": "seal_aurora", "value": "#338DB4FF" },
+    { "name": "seal_aurora_clear", "value": "#008DB4FF" },
+    { "name": "seal_border", "value": "#75E28B8B" },
+    { "name": "glow_seal", "value": "#38E28B8B" },
     { "name": "home_letter_stage", "value": "#0E1629" },
     { "name": "home_letter_paper", "value": "#171B25" },
     { "name": "home_letter_paper_shade", "value": "#11141D" },

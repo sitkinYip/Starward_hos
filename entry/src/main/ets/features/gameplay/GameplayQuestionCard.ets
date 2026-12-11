@@ -1,26 +1,29 @@
 import { GameplayClue, GameplayContentBlock, GameplayLevel } from '../../business/GameplayModels';
+import { GameplayAnswerBlock, GameplayAnswerBlockKind } from '../../business/GameplayRules';
 import { PrimaryAction } from '../../ui/primitives/PrimaryAction';
 import { SecondaryAction } from '../../ui/primitives/SecondaryAction';
 import { StarwardAssignmentRequest } from '../../ui/primitives/StarwardAssignmentRequest';
+import { StarwardGlassCard } from '../../ui/primitives/StarwardGlassCard';
 import { StarwardClueArchive } from './ui/StarwardClueArchive';
 import { StarwardMinigameRecord } from './ui/StarwardMinigameDock';
 import { StarwardQuestFeedback } from './ui/StarwardQuestFeedback';
 import { StarwardQuestMessages } from '../../ui/core/StarwardQuestMessages';
 import { StarwardQuestionImages } from '../../ui/media/StarwardQuestionImages';
 import { StarwardQuestionSwiper } from './ui/StarwardQuestionSwiper';
+import { questionSealEdge, StarwardQuestionSealEdge } from './ui/StarwardQuestionSealEdge';
 import { STARWARD_RADIUS_CONTROL } from '../../ui/core/StarwardRadii';
 import { StarwardRichContent } from '../../ui/media/StarwardRichContent';
 import { StarwardVideoPoster } from '../../ui/media/StarwardVideoPoster';
-import { GAMEPLAY_MAX_CONTENT_WIDTH, GameplayProgress, GameplayQuestionHeading, GameplaySurface } from '../GameplayChrome';
+import { GAMEPLAY_MAX_CONTENT_WIDTH, GameplayProgress, GameplayQuestionHeading, GameplayQuestionTitle } from '../GameplayChrome';
 import { GameplayViewModel } from '../GameplayViewModel';
 import { GameplayClueFlow } from './GameplayClueFlow';
 import { GameplayDialogHost } from './GameplayDialogHost';
 import { GameplayMediaController } from './GameplayMediaController';
 import { GameplayOverlayGate } from './GameplayOverlayGate';
 import { GameplayPageInputs } from './GameplayPageInputs';
-import { answerFeedbackDanger, blockImages, buildQuestionNavigationItems, buildQuestionPreviewClues, computeSwipeableQuestionIds,
-  contentBlocks, currentCompleted, hasAnswerFeedback, hasHints, legacyQuestionText, levelById, questionLegacyNodeId,
-  readableQuestionId, showsQuestionImages, titleVisible } from './GameplayQuestionProjection';
+import { blockImages, buildQuestionNavigationItems, buildQuestionPreviewClues, computeSwipeableQuestionIds,
+  contentBlocks, GameplayQuestionSeal, hasHints, legacyQuestionText, levelById, questionBlockNotice, questionLegacyNodeId,
+  questionSeal, readableQuestionId, showsQuestionImages, titleVisible } from './GameplayQuestionProjection';
 import { GameplayScrollCoordinator, readingGutter, readingSidePadding } from './GameplayScrollCoordinator';
 
 @ComponentV2
@@ -73,7 +76,7 @@ export struct GameplayQuestionCard {
   @Event selectQuestion: (index: number) => void = () => {};
   @Event selectSwipedQuestion: (id: string) => boolean = () => false;
   @Event questionSwiperSettled: (id: string) => void = () => {};
-  @Event measureNewFeedback: (levelId: string, revision: number, area: Area) => void = () => {};
+  @Event measurePenalty: (owner: string, kind: GameplayQuestionSeal, area: Area) => void = () => {};
   @Event leave: () => void = () => {};
   private lastSwipeableQuestionIds: string[] = [];
 
@@ -98,6 +101,14 @@ export struct GameplayQuestionCard {
 
   private questionMediaHeight(): number { return this.inputs.viewportWidth <= 620 ? 300 : 420; }
 
+  @Computed private get blockedNotice(): GameplayAnswerBlock | null {
+    return questionBlockNotice(this.play);
+  }
+
+  private cardSeal(levelId: string): GameplayQuestionSeal | null {
+    return levelId === this.activeQuestionId ? questionSeal(this.blockedNotice) : null;
+  }
+
   @Builder
   private questionLegacyBody(levelId: string, index: number) {
     GameplayLegacyQuestionBody({ play: this.play, inputs: this.inputs, media: this.media, gate: this.gate, clues: this.clues,
@@ -116,117 +127,124 @@ export struct GameplayQuestionCard {
   }
 
   @Builder
-  private answerFeedback(levelId: string) {
-    Column({ space: 8 }) {
-      if (!currentCompleted(this.play.currentLevel()) && this.play.blockedReason().length > 0) {
-        Text(this.play.blockedReason()).id('gameplay-penalty').width('100%')
-          .fontSize(16).lineHeight('25.6fp').fontColor($r('app.color.accent_text'))
-          .padding({ top: 6, bottom: 6, left: 12, right: 12 }).borderRadius(STARWARD_RADIUS_CONTROL)
-          .backgroundColor($r('app.color.accent_faint'))
-      }
-      if (hasAnswerFeedback(this.play)) {
-        ForEach([this.play.feedbackVersion], (version: number) => {
-          Column() {
-            StarwardQuestFeedback({
-              message: this.play.answerError.length > 0 ? this.play.answerError : this.play.feedback,
-              messageId: this.play.answerError.length > 0 ? 'gameplay-answer-error' : 'gameplay-feedback-message',
-              danger: answerFeedbackDanger(this.play),
-              transient: this.play.feedbackTransient, motionEnabled: this.gate.answerMotionEnabled()
-            })
-          }.width('100%').onAreaChange((_previous: Area, area: Area) => this.measureNewFeedback(levelId, version, area))
+  private blockNotice(levelId: string) {
+    if (levelId === this.activeQuestionId && this.blockedNotice !== null) {
+      ForEach([this.blockedNotice.kind], (kind: GameplayAnswerBlockKind) => {
+        Column() {
+          StarwardQuestFeedback({ message: this.blockedNotice?.message ?? '', messageId: 'gameplay-penalty', blockKind: kind })
+        }.width('100%').onAreaChange((_previous: Area, area: Area) => {
+          if (levelId === this.activeQuestionId && kind === this.blockedNotice?.kind && kind !== 'info') {
+            this.measurePenalty(this.media.questionImageOwner(levelId), kind, area);
+          }
+        })
+      }, (kind: GameplayAnswerBlockKind) => kind)
+    }
+  }
+
+  @Builder
+  private questionCardContent(levelId: string) {
+    Column() {
+      GameplayQuestionHeading({ questionNumber: this.levelById(levelId)?.position || 0,
+        active: levelId === this.activeQuestionId, hasHint: hasHints(this.play.snapshot, levelId),
+        hintExpanded: levelId === this.activeQuestionId && this.dialogs.sheet === 'hint' && this.dialogs.sheetVisible,
+        hintEnabled: this.gate.questionMediaReady(), openHint: () => this.dialogs.openGameplaySheet('hint') })
+      this.blockNotice(levelId)
+      GameplayQuestionTitle({
+        title: titleVisible(this.play.snapshot, levelId) ? this.levelById(levelId)?.question?.title ?? '' : '',
+        viewportWidth: this.inputs.viewportWidth, active: levelId === this.activeQuestionId })
+      Column({ space: this.inputs.viewportWidth <= 620 ? 14 : 16 }) {
+        if (this.contentBlocks(levelId).some((block: GameplayContentBlock) => block.text.length > 0)) {
+          Column({ space: this.inputs.viewportWidth <= 620 ? 14 : 16 }) {
+            ForEach(this.contentBlocks(levelId), (block: GameplayContentBlock, index: number) => {
+              if (block.text.length > 0) { this.questionLegacyBody(levelId, index); }
+            }, (block: GameplayContentBlock, index: number) => `${index}:${block.text}`)
+          }.width('100%').alignItems(HorizontalAlign.Start)
+        }
+        if (showsQuestionImages(this.play, this.inputs.foreground, levelId) &&
+          this.contentBlocks(levelId).some((block: GameplayContentBlock) =>
+            block.videoUrl.trim().length > 0 || blockImages(block).length > 0)) {
+          Column({ space: this.inputs.viewportWidth <= 620 ? 14 : 16 }) {
+            ForEach(this.contentBlocks(levelId), (block: GameplayContentBlock, index: number) => {
+              if (block.videoUrl.trim().length > 0) {
+                StarwardVideoPoster({ source: block.imageUrl, ownerKey: this.media.questionImageOwner(levelId),
+                  ownerIsCurrent: (key: string) => this.play.visible && this.play.snapshot !== null &&
+                    showsQuestionImages(this.play, this.inputs.foreground, levelId) && key === this.media.questionImageOwner(levelId),
+                  imageCache: this.media.imageCache, active: levelId === this.activeQuestionId,
+                  nodeId: levelId === this.activeQuestionId ? `gameplay-question-video-${index}` :
+                    `question-video-preview-${this.levelById(levelId)?.position || 0}-${index}`,
+                  playLabel: `播放题目视频 ${index + 1}`, maxHeight: this.questionMediaHeight(),
+                  playable: this.gate.questionMediaReady(),
+                  play: () => this.media.openQuestionVideo(levelId, index) }).borderRadius(STARWARD_RADIUS_CONTROL).clip(true)
+              } else if (blockImages(block).length > 0) {
+                StarwardQuestionImages({ sources: blockImages(block), ownerKey: this.media.questionImageOwner(levelId),
+                  ownerIsCurrent: (key: string) => this.media.imageCacheOwner().length > 0 &&
+                    showsQuestionImages(this.play, this.inputs.foreground, levelId) && key === this.media.questionImageOwner(levelId),
+                  imageCache: this.media.imageCache, active: levelId === this.activeQuestionId,
+                  availableWidth: this.scroll.questionContentWidth, reserveLoadingSpace: true,
+                  groupId: levelId === this.activeQuestionId ? `question-images-${index}` :
+                    `question-preview-${this.levelById(levelId)?.position || 0}-${index}`,
+                  maxHeight: this.questionMediaHeight(), reducedMotion: this.inputs.reducedMotion,
+                  opened: (imageIndex: number) => {
+                    if (levelId === this.activeQuestionId) { this.media.openImages(index, imageIndex); }
+                  } }).borderRadius(STARWARD_RADIUS_CONTROL).clip(true)
+              }
+            }, (block: GameplayContentBlock, index: number) =>
+              `${index}:${JSON.stringify([block.videoUrl, block.imageUrl, block.imageUrls])}`)
+          }.width('100%').alignItems(HorizontalAlign.Start)
+        }
+      }.id(levelId === this.activeQuestionId ? 'question-content' : '')
+        .width('100%').alignItems(HorizontalAlign.Start).margin({ top: 14 })
+        .onAreaChange((_previous: Area, current: Area) => {
+          const width: number = Number(current.width);
+          if (levelId === this.activeQuestionId && Number.isFinite(width) && width > 2 &&
+            width !== this.scroll.questionContentWidth) { this.scroll.questionContentWidth = width; }
+        })
+      if (levelId === this.activeQuestionId && !this.play.retryAnswer && this.play.answerJudgment?.correct === true &&
+        this.play.feedback.length > 0) {
+        ForEach([this.play.feedbackVersion], (_version: number) => {
+          StarwardQuestFeedback({ message: this.play.feedback, messageId: 'gameplay-feedback-message',
+            nodeId: 'gameplay-feedback', motionEnabled: this.gate.answerMotionEnabled() })
         }, (version: number) => version.toString())
       }
-    }.width('100%').alignItems(HorizontalAlign.Start)
+      if (this.levelById(levelId)?.question?.kind === 'minigame') {
+        if ((this.levelById(levelId)?.completedAt ?? '').length > 0) {
+          StarwardMinigameRecord({ meta: this.levelById(levelId)?.lastSubmissionMeta ?? null })
+            .margin({ top: 16 })
+        }
+        if (this.levelById(levelId)?.question?.minigame === null ||
+          (levelId === this.activeQuestionId && this.play.minigame.error.length > 0)) {
+          Text(this.levelById(levelId)?.question?.minigame === null ? '当前挑战暂不可用。' : this.play.minigame.error)
+            .id(levelId === this.activeQuestionId ? 'gameplay-minigame-status' : '')
+            .width('100%').fontSize(14).fontColor($r('app.color.muted')).margin({ top: 12 })
+            .accessibilityDescription('小游戏启动状态')
+        }
+      }
+      if (this.questionPreviewClues.has(levelId)) {
+        StarwardClueArchive({ clues: this.questionPreviewClues.get(levelId) ?? [],
+          active: levelId === this.activeQuestionId, reducedMotion: this.inputs.reducedMotion,
+          openedNarrativeIds: this.clues.openedNarrativeIds, opened: (id: string) => {
+            if (levelId === this.activeQuestionId) { this.clues.openClue(id); }
+          } })
+      }
+    }.id(levelId === this.activeQuestionId ? 'gameplay-question-card' : '')
+      .width('100%').alignItems(HorizontalAlign.Start)
+      .padding(this.inputs.viewportWidth <= 620 ? { top: 20, left: 18, right: 18, bottom: 20 } :
+        { top: 22, left: 20, right: 20, bottom: 22 })
+      .onAreaChange((_previous: Area, area: Area) => {
+        if (levelId === this.activeQuestionId) { this.scroll.measureQuestionCard(this.media.questionImageOwner(levelId), area); }
+      })
   }
 
   @Builder
   private questionCard(levelId: string) {
-    GameplaySurface({ lightweight: true, interactive: false, reducedMotion: this.inputs.reducedMotion }) {
-      Column() {
-        GameplayQuestionHeading({ questionNumber: this.levelById(levelId)?.position || 0,
-          title: titleVisible(this.play.snapshot, levelId) ? this.levelById(levelId)?.question?.title ?? '' : '',
-          viewportWidth: this.inputs.viewportWidth,
-          active: levelId === this.activeQuestionId, hasHint: hasHints(this.play.snapshot, levelId),
-          hintExpanded: levelId === this.activeQuestionId && this.dialogs.sheet === 'hint' && this.dialogs.sheetVisible,
-          hintEnabled: this.gate.questionMediaReady(), openHint: () => this.dialogs.openGameplaySheet('hint') })
-        Column({ space: this.inputs.viewportWidth <= 620 ? 14 : 16 }) {
-          if (this.contentBlocks(levelId).some((block: GameplayContentBlock) => block.text.length > 0)) {
-            Column({ space: this.inputs.viewportWidth <= 620 ? 14 : 16 }) {
-              ForEach(this.contentBlocks(levelId), (block: GameplayContentBlock, index: number) => {
-                if (block.text.length > 0) { this.questionLegacyBody(levelId, index); }
-              }, (block: GameplayContentBlock, index: number) => `${index}:${block.text}`)
-            }.width('100%').alignItems(HorizontalAlign.Start)
-          }
-          if (showsQuestionImages(this.play, this.inputs.foreground, levelId) &&
-            this.contentBlocks(levelId).some((block: GameplayContentBlock) =>
-              block.videoUrl.trim().length > 0 || blockImages(block).length > 0)) {
-            Column({ space: this.inputs.viewportWidth <= 620 ? 14 : 16 }) {
-              ForEach(this.contentBlocks(levelId), (block: GameplayContentBlock, index: number) => {
-                if (block.videoUrl.trim().length > 0) {
-                  StarwardVideoPoster({ source: block.imageUrl, ownerKey: this.media.questionImageOwner(levelId),
-                    ownerIsCurrent: (key: string) => this.play.visible && this.play.snapshot !== null &&
-                      showsQuestionImages(this.play, this.inputs.foreground, levelId) && key === this.media.questionImageOwner(levelId),
-                    imageCache: this.media.imageCache, active: levelId === this.activeQuestionId,
-                    nodeId: levelId === this.activeQuestionId ? `gameplay-question-video-${index}` :
-                      `question-video-preview-${this.levelById(levelId)?.position || 0}-${index}`,
-                    playLabel: `播放题目视频 ${index + 1}`, maxHeight: this.questionMediaHeight(),
-                    playable: this.gate.questionMediaReady(),
-                    play: () => this.media.openQuestionVideo(levelId, index) }).borderRadius(STARWARD_RADIUS_CONTROL).clip(true)
-                } else if (blockImages(block).length > 0) {
-                  StarwardQuestionImages({ sources: blockImages(block), ownerKey: this.media.questionImageOwner(levelId),
-                    ownerIsCurrent: (key: string) => this.media.imageCacheOwner().length > 0 &&
-                      showsQuestionImages(this.play, this.inputs.foreground, levelId) && key === this.media.questionImageOwner(levelId),
-                    imageCache: this.media.imageCache, active: levelId === this.activeQuestionId,
-                    availableWidth: this.scroll.questionContentWidth, reserveLoadingSpace: true,
-                    groupId: levelId === this.activeQuestionId ? `question-images-${index}` :
-                      `question-preview-${this.levelById(levelId)?.position || 0}-${index}`,
-                    maxHeight: this.questionMediaHeight(), reducedMotion: this.inputs.reducedMotion,
-                    opened: (imageIndex: number) => {
-                      if (levelId === this.activeQuestionId) { this.media.openImages(index, imageIndex); }
-                    } }).borderRadius(STARWARD_RADIUS_CONTROL).clip(true)
-                }
-              }, (block: GameplayContentBlock, index: number) =>
-                `${index}:${JSON.stringify([block.videoUrl, block.imageUrl, block.imageUrls])}`)
-            }.width('100%').alignItems(HorizontalAlign.Start)
-          }
-        }.id(levelId === this.activeQuestionId ? 'question-content' : '')
-          .width('100%').alignItems(HorizontalAlign.Start).margin({ top: 14 })
-          .onAreaChange((_previous: Area, current: Area) => {
-            const width: number = Number(current.width);
-            if (levelId === this.activeQuestionId && Number.isFinite(width) && width > 2 &&
-              width !== this.scroll.questionContentWidth) { this.scroll.questionContentWidth = width; }
-          })
-        if (levelId === this.activeQuestionId) {
-          if ((!currentCompleted(this.play.currentLevel()) && this.play.blockedReason().length > 0) || hasAnswerFeedback(this.play)) {
-            Column() {
-              this.answerFeedback(levelId)
-            }.width('100%').margin({ top: 16 })
-          }
+    StarwardGlassCard({ strongBorder: true, edge: questionSealEdge(this.cardSeal(levelId)) }) {
+      Stack({ alignContent: Alignment.Top }) {
+        this.questionCardContent(levelId)
+        if (this.cardSeal(levelId) !== null) {
+          StarwardQuestionSealEdge({ kind: this.cardSeal(levelId) ?? 'cooldown' })
+          StarwardQuestionSealEdge({ kind: this.cardSeal(levelId) ?? 'cooldown', topEdge: false })
         }
-        if (this.levelById(levelId)?.question?.kind === 'minigame') {
-          if ((this.levelById(levelId)?.completedAt ?? '').length > 0) {
-            StarwardMinigameRecord({ meta: this.levelById(levelId)?.lastSubmissionMeta ?? null })
-              .margin({ top: 16 })
-          }
-          if (this.levelById(levelId)?.question?.minigame === null ||
-            (levelId === this.activeQuestionId && this.play.minigame.error.length > 0)) {
-            Text(this.levelById(levelId)?.question?.minigame === null ? '当前挑战暂不可用。' : this.play.minigame.error)
-              .id(levelId === this.activeQuestionId ? 'gameplay-minigame-status' : '')
-              .width('100%').fontSize(14).fontColor($r('app.color.muted')).margin({ top: 12 })
-              .accessibilityDescription('小游戏启动状态')
-          }
-        }
-        if (this.questionPreviewClues.has(levelId)) {
-          StarwardClueArchive({ clues: this.questionPreviewClues.get(levelId) ?? [],
-            active: levelId === this.activeQuestionId, reducedMotion: this.inputs.reducedMotion,
-            openedNarrativeIds: this.clues.openedNarrativeIds, opened: (id: string) => {
-              if (levelId === this.activeQuestionId) { this.clues.openClue(id); }
-            } })
-        }
-      }.id(levelId === this.activeQuestionId ? 'gameplay-question-card' : '')
-        .width('100%').alignItems(HorizontalAlign.Start)
-        .padding(this.inputs.viewportWidth <= 620 ? { top: 20, left: 18, right: 18, bottom: 20 } :
-          { top: 22, left: 20, right: 20, bottom: 22 })
+      }.width('100%')
     }
   }
 

@@ -29,6 +29,7 @@ export class StarwardModalBackdropState {
 export struct StarwardGlassBackdrop {
   @Param nodeId: string = '';
   @Param dismissible: boolean = false;
+  @Param tint: ResourceColor = $r('app.color.modal_mask');
   @Event dismiss: () => void = () => {};
   private blurRadius: number = 0;
 
@@ -39,7 +40,7 @@ export struct StarwardGlassBackdrop {
   build() {
     Column() {}.id(this.nodeId).width('100%').height('100%')
       .backdropBlur(this.blurRadius, undefined, { disableSystemAdaptation: false })
-      .backgroundColor($r('app.color.modal_mask'))
+      .backgroundColor(this.tint)
       .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT],
         [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
       .hitTestBehavior(this.dismissible ? HitTestMode.Default : HitTestMode.None)

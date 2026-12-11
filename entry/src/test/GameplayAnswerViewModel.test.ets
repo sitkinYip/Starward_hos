@@ -6,6 +6,8 @@ import { decodeGameplay } from '../main/ets/data/GameplayDecoder';
 import { decodePlayer } from '../main/ets/data/DtoDecoder';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
 import { GameplayAnswerBurst, GameplayRankUp, GameplayViewModel } from '../main/ets/features/GameplayViewModel';
+import { GameplayAnswerToastClock, GameplayAnswerToastState } from '../main/ets/features/gameplay/GameplayAnswerToastState';
+import { questionBlockNotice, questionSeal } from '../main/ets/features/gameplay/GameplayQuestionProjection';
 import { GAMEPLAY_CHOICE_JSON, GAMEPLAY_STARTED_JSON } from './fixtures/GameplayFixture';
 import { WEB_PLAYER_JSON } from './fixtures/WebFixture';
 
@@ -144,6 +146,42 @@ function viewModelWithRank(repository: AnswerRepository): GameplayViewModel {
   return viewModel(repository, (updated: Player) => { player = updated; }, () => player);
 }
 
+async function submitClueAnswer(vm: GameplayViewModel, repository: AnswerRepository,
+  result: GameplayAnswerResult, answer: string = '星辰大海'): Promise<void> {
+  await vm.open('assignment1');
+  vm.editAnswer(answer);
+  const pending: Promise<void> = vm.submitAnswer();
+  repository.answers[0].succeed(result);
+  await pending;
+}
+
+function waitForClueBurst(): Promise<void> {
+  return new Promise<void>((resolve: () => void) => { setTimeout(resolve, 1850); });
+}
+
+class AnswerToastClockFixture {
+  now: number = 100;
+  deadline: number = 0;
+  callback: (() => void) | null = null;
+  private handle: number = 0;
+  readonly clock: GameplayAnswerToastClock = {
+    now: () => this.now,
+    schedule: (callback: () => void, duration: number) => {
+      this.callback = callback;
+      this.deadline = this.now + duration;
+      return ++this.handle;
+    },
+    cancel: (timer: number) => {
+      if (timer === this.handle) { this.callback = null; }
+    }
+  };
+
+  advance(duration: number): void {
+    this.now += duration;
+    if (this.now >= this.deadline) { this.callback?.(); }
+  }
+}
+
 export default function gameplayAnswerViewModelTests(): void {
   describe('GameplayAnswerViewModel', () => {
     it('emptyInputDoesNotWriteAndPendingUsesRawAnswerWithSingleFlight', 0, async () => {
@@ -153,10 +191,12 @@ export default function gameplayAnswerViewModelTests(): void {
       vm.editAnswer('   ');
       await vm.submitAnswer();
       expect(repository.answers.length).assertEqual(0);
-      expect(vm.answerError).assertEqual('请先输入或选择答案。');
+      expect(vm.answerToast.current?.message).assertEqual('请先输入或选择答案。');
+      expect(vm.answerToast.current?.duration).assertEqual(3000);
       expect(vm.answerJudgment).assertNull();
       vm.editAnswer(' 星辰大海 ');
       const pending: Promise<void> = vm.submitAnswer();
+      expect(vm.answerToast.current).assertNull();
       await vm.submitAnswer();
       vm.editAnswer('被禁止的编辑');
       vm.moveTo(1);
@@ -172,6 +212,85 @@ export default function gameplayAnswerViewModelTests(): void {
       await pending;
       expect(vm.answerJudgment?.correct).assertTrue();
       vm.leave();
+    });
+
+    it('expiresValidationAndRejectionAtTheirOwnDeadlines', 0, () => {
+      const time = new AnswerToastClockFixture();
+      const toast = new GameplayAnswerToastState(time.clock);
+      toast.show('请先输入或选择答案。', 'validation');
+      expect(toast.current?.expiresAt).assertEqual(3100);
+      time.advance(2999);
+      expect(toast.current?.message).assertEqual('请先输入或选择答案。');
+      time.advance(1);
+      expect(toast.current).assertNull();
+      toast.show('拒收', 'rejection');
+      expect(toast.current?.expiresAt).assertEqual(7300);
+      time.advance(4199);
+      expect(toast.current?.message).assertEqual('拒收');
+      time.advance(1);
+      expect(toast.current).assertNull();
+    });
+
+    it('replacingAndDismissingToastRetiresOldTimersAndClickActions', 0, () => {
+      const time = new AnswerToastClockFixture();
+      const toast = new GameplayAnswerToastState(time.clock);
+      toast.show('第一次', 'validation');
+      const firstId: number = toast.current?.id ?? 0;
+      const lateExpiration = time.callback;
+      toast.show('第二次', 'validation');
+      toast.dismiss(firstId);
+      lateExpiration?.();
+      expect(toast.current?.message).assertEqual('第二次');
+      toast.dismiss(toast.current?.id ?? 0);
+      expect(toast.current).assertNull();
+      expect(time.callback).assertNull();
+    });
+
+    it('showsOneToastForMissingChoiceAndServerRejectionThenClearsOnQuestionChange', 0, async () => {
+      const repository = new AnswerRepository();
+      repository.server = choiceSnapshot();
+      const vm = viewModel(repository);
+      await vm.open('assignment1');
+      await vm.submitAnswer();
+      expect(repository.answers.length).assertEqual(0);
+      expect(vm.answerToast.current?.duration).assertEqual(3000);
+      vm.editAnswer('B');
+      const pending: Promise<void> = vm.submitAnswer();
+      expect(vm.answerToast.current).assertNull();
+      repository.answers[0].fail(new GameFailure('ANSWER_REJECTED', '观测台暂未接收报码。', 422));
+      await pending;
+      expect(vm.answerToast.current?.message).assertEqual('观测台暂未接收报码。');
+      expect(vm.answerToast.current?.duration).assertEqual(4200);
+      expect(vm.draftAnswer).assertEqual('B');
+      expect(vm.feedback).assertEqual('');
+      expect(vm.answerJudgment).assertNull();
+      expect(vm.retryAnswer).assertFalse();
+      vm.moveTo(0);
+      expect(vm.activeIndex).assertEqual(0);
+      expect(vm.answerToast.current).assertNull();
+      vm.leave();
+    });
+
+    it('clearsToastOnLeaveAndOwnerChangeAndIgnoresLateRejections', 0, async () => {
+      const repository = new AnswerRepository();
+      const vm = viewModel(repository);
+      await vm.open('assignment1');
+      await vm.submitAnswer();
+      vm.leave();
+      expect(vm.answerToast.current).assertNull();
+      await vm.open('assignment1');
+      await vm.submitAnswer();
+      vm.bindOwner('playerbob');
+      expect(vm.answerToast.current).assertNull();
+      vm.bindOwner('playeralice');
+      await vm.open('assignment1');
+      vm.editAnswer('待拒收答案');
+      const previous: Promise<void> = vm.submitAnswer();
+      vm.bindOwner('playerbob');
+      repository.answers[0].fail(new GameFailure('ANSWER_REJECTED', '旧账号拒收文案', 422));
+      await previous;
+      expect(vm.answerToast.current).assertNull();
+      expect(vm.snapshot).assertNull();
     });
 
     it('incorrect200AcceptsOnlyReturnedProgressAndAllowsANewAnswerIdentity', 0, async () => {
@@ -446,6 +565,14 @@ export default function gameplayAnswerViewModelTests(): void {
       await pending;
       expect(vm.activeIndex).assertEqual(0);
       expect(vm.snapshot?.detail.currentIndex).assertEqual(1);
+      expect(vm.answerBurst?.continuation).assertEqual('clues');
+      expect(vm.answerBurst?.durationMs).assertEqual(1800);
+      expect(vm.automaticClue).assertNull();
+      expect(vm.rankUp).assertNull();
+      expect(vm.canRefresh()).assertFalse();
+      vm.finishAutomaticClue(result.assignment.clues[0], true);
+      expect(vm.automaticClue).assertNull();
+      await waitForClueBurst();
       expect(vm.automaticClue?.kind).assertEqual('text');
       expect(vm.answerBurst).assertNull();
       expect(vm.canRefresh()).assertFalse();
@@ -465,6 +592,38 @@ export default function gameplayAnswerViewModelTests(): void {
       expect(repository.answers.length).assertEqual(1);
     });
 
+    it('continuingOrDismissingTheBurstStartsTheSameQueueAndKeepsAutoNext', 0, async () => {
+      for (const proceed of [true, false]) {
+        const repository = new AnswerRepository();
+        const vm: GameplayViewModel = viewModelWithRank(repository);
+        const result: GameplayAnswerResult = withRank(clueResult(['video', 'text', 'image']));
+        await submitClueAnswer(vm, repository, result);
+        const burst: GameplayAnswerBurst | null = vm.answerBurst;
+        expect(burst?.nextIndex).assertEqual(-1);
+        expect(vm.activeIndex).assertEqual(0);
+        expect(vm.automaticClue).assertNull();
+        if (burst !== null) {
+          vm.finishAnswerBurst(burst, proceed);
+          vm.finishAnswerBurst(burst, !proceed);
+        }
+        expect(vm.answerBurst).assertNull();
+        expect(vm.automaticClue?.kind).assertEqual('video');
+        expect(vm.rankUp).assertNull();
+        vm.finishAutomaticClue(result.assignment.clues[0], true);
+        if (burst !== null) { vm.finishAnswerBurst(burst, proceed); }
+        expect(vm.automaticClue?.kind).assertEqual('text');
+        expect(vm.activeIndex).assertEqual(0);
+        vm.finishAutomaticClue(result.assignment.clues[1], true);
+        expect(vm.automaticClue?.kind).assertEqual('image');
+        vm.finishAutomaticClue(result.assignment.clues[2], true);
+        expect(vm.activeIndex).assertEqual(1);
+        expect(vm.automaticClue).assertNull();
+        expect(vm.rankUp?.order).assertEqual(2);
+        expect(repository.answers.length).assertEqual(1);
+        vm.leave();
+      }
+    });
+
     it('earlyVideoCloseCancelsAdvanceAndGetNeverReopensTheQueue', 0, async () => {
       const repository: AnswerRepository = new AnswerRepository();
       const vm: GameplayViewModel = viewModelWithRank(repository);
@@ -474,8 +633,13 @@ export default function gameplayAnswerViewModelTests(): void {
       const result: GameplayAnswerResult = withRank(clueResult(['text', 'video', 'image']));
       repository.answers[0].succeed(result);
       await pending;
+      const burst: GameplayAnswerBurst | null = vm.answerBurst;
+      expect(burst?.continuation).assertEqual('clues');
+      if (burst !== null) { vm.finishAnswerBurst(burst, true); }
+      expect(vm.automaticClue?.kind).assertEqual('text');
       vm.finishAutomaticClue(result.assignment.clues[0], true);
       vm.finishAutomaticClue(result.assignment.clues[1], false);
+      vm.finishAutomaticClue(result.assignment.clues[1], true);
       expect(vm.automaticClue?.kind).assertEqual('image');
       vm.finishAutomaticClue(result.assignment.clues[2], true);
       expect(vm.activeIndex).assertEqual(0);
@@ -504,6 +668,7 @@ export default function gameplayAnswerViewModelTests(): void {
       await pending;
       expect(vm.snapshot?.detail.currentIndex).assertEqual(1);
       expect(vm.activeIndex).assertEqual(0);
+      expect(vm.answerBurst).assertNull();
       expect(vm.automaticClue).assertNull();
       expect(vm.rankUp).assertNull();
       expect(repository.answers.length).assertEqual(1);
@@ -518,7 +683,13 @@ export default function gameplayAnswerViewModelTests(): void {
       const result: GameplayAnswerResult = clueResult(['video', 'video'], false);
       repository.answers[0].succeed(result);
       await pending;
+      const burst: GameplayAnswerBurst | null = vm.answerBurst;
+      expect(burst?.continuation).assertEqual('clues');
+      expect(vm.automaticClue).assertNull();
+      if (burst !== null) { vm.finishAnswerBurst(burst, false); }
+      expect(vm.automaticClue?.id).assertEqual(result.assignment.clues[0].id);
       vm.finishAutomaticClue(result.assignment.clues[0], true);
+      expect(vm.automaticClue?.id).assertEqual(result.assignment.clues[1].id);
       vm.finishAutomaticClue(result.assignment.clues[1], true);
       expect(vm.activeIndex).assertEqual(0);
       expect(vm.automaticClue).assertNull();
@@ -526,6 +697,24 @@ export default function gameplayAnswerViewModelTests(): void {
       vm.finishAutomaticClue(result.assignment.clues[1], true);
       expect(vm.snapshot).assertNull();
       expect(vm.visible).assertFalse();
+    });
+
+    it('anExpiredClueBurstAlsoStaysOnTheQuestionWhenAutoNextIsDisabled', 0, async () => {
+      const repository = new AnswerRepository();
+      const vm: GameplayViewModel = viewModelWithRank(repository);
+      const result: GameplayAnswerResult = withRank(clueResult(['video'], false));
+      await submitClueAnswer(vm, repository, result);
+      expect(vm.answerBurst?.continuation).assertEqual('clues');
+      expect(vm.automaticClue).assertNull();
+      await waitForClueBurst();
+      expect(vm.answerBurst).assertNull();
+      expect(vm.automaticClue?.kind).assertEqual('video');
+      expect(vm.rankUp).assertNull();
+      vm.finishAutomaticClue(result.assignment.clues[0], true);
+      expect(vm.automaticClue).assertNull();
+      expect(vm.activeIndex).assertEqual(0);
+      expect(vm.rankUp?.order).assertEqual(2);
+      vm.leave();
     });
 
     it('textLinkHandoffAllowsOnlyItsReadAndKeepsTheQueueWithoutAutoAdvance', 0, async () => {
@@ -537,6 +726,9 @@ export default function gameplayAnswerViewModelTests(): void {
       const result: GameplayAnswerResult = clueResult(['text', 'image']);
       repository.answers[0].succeed(result);
       await pending;
+      const burst: GameplayAnswerBurst | null = vm.answerBurst;
+      expect(burst?.continuation).assertEqual('clues');
+      if (burst !== null) { vm.finishAnswerBurst(burst, true); }
       repository.server = result.assignment;
       await vm.refresh();
       await vm.refresh(result.assignment.clues[1]);
@@ -552,6 +744,58 @@ export default function gameplayAnswerViewModelTests(): void {
       expect(repository.answers.length).assertEqual(1);
     });
 
+    it('backgroundAfterAnExplicitTextLinkKeepsOnlyTheCurrentReading', 0, async () => {
+      const repository = new AnswerRepository();
+      repository.server = choiceSnapshot();
+      const vm: GameplayViewModel = viewModelWithRank(repository);
+      const result: GameplayAnswerResult = withRank(finalClueResult());
+      await submitClueAnswer(vm, repository, result, 'B');
+      const burst: GameplayAnswerBurst | null = vm.answerBurst;
+      expect(burst?.completed).assertTrue();
+      if (burst !== null) { vm.finishAnswerBurst(burst, true); }
+      const reading: GameplayClue = result.assignment.clues[0];
+      expect(vm.automaticClue === reading).assertTrue();
+      vm.suspendClueReading();
+      expect(vm.automaticClue === reading).assertTrue();
+      vm.finishAutomaticClue(reading, true);
+      expect(vm.automaticClue).assertNull();
+      expect(vm.completionRevision).assertEqual(0);
+      expect(vm.rankUp).assertNull();
+      vm.leave();
+    });
+
+    it('cuttingTheQuestionOrAccountClearsCluesWaitingBehindTheBurst', 0, async () => {
+      const movedRepository = new AnswerRepository();
+      const moved: GameplayViewModel = viewModel(movedRepository);
+      const result: GameplayAnswerResult = clueResult(['video', 'image']);
+      await submitClueAnswer(moved, movedRepository, result);
+      const movedBurst: GameplayAnswerBurst | null = moved.answerBurst;
+      expect(movedBurst?.continuation).assertEqual('clues');
+      moved.moveTo(1);
+      expect(moved.activeIndex).assertEqual(1);
+      expect(moved.answerBurst).assertNull();
+      if (movedBurst !== null) { moved.finishAnswerBurst(movedBurst, true); }
+
+      const switchedRepository = new AnswerRepository();
+      const switched: GameplayViewModel = viewModelWithRank(switchedRepository);
+      const ranked: GameplayAnswerResult = withRank(clueResult(['video', 'image']));
+      await submitClueAnswer(switched, switchedRepository, ranked);
+      const switchedBurst: GameplayAnswerBurst | null = switched.answerBurst;
+      expect(switchedBurst?.continuation).assertEqual('clues');
+      switched.bindOwner('another-player');
+      if (switchedBurst !== null) { switched.finishAnswerBurst(switchedBurst, false); }
+      await waitForClueBurst();
+      expect(moved.automaticClue).assertNull();
+      expect(moved.activeIndex).assertEqual(1);
+      expect(switched.activeIndex).assertEqual(0);
+      expect(switched.snapshot).assertNull();
+      expect(switched.automaticClue).assertNull();
+      expect(switched.answerBurst).assertNull();
+      expect(switched.completionRevision).assertEqual(0);
+      expect(switched.rankUp).assertNull();
+      moved.leave();
+    });
+
     it('unknownOutcomeFreezesOriginalBodyAcrossRetryAndPageReentry', 0, async () => {
       const repository: AnswerRepository = new AnswerRepository();
       const vm: GameplayViewModel = viewModelWithRank(repository);
@@ -562,6 +806,7 @@ export default function gameplayAnswerViewModelTests(): void {
       await first;
       vm.editAnswer('不能替换原体');
       expect(vm.retryAnswer).assertTrue();
+      expect(vm.answerToast.current).assertNull();
       expect(vm.draftAnswer).assertEqual(' 星辰大海 ');
       await vm.refresh();
       expect(repository.reads).assertEqual(1);
@@ -659,13 +904,26 @@ export default function gameplayAnswerViewModelTests(): void {
       await pending;
       expect(vm.answerAllowed()).assertFalse();
       expect(vm.blockedReason().includes('距离再次尝试')).assertTrue();
+      expect(questionSeal(questionBlockNotice(vm))).assertEqual('cooldown');
+      const initialMessage: string = questionBlockNotice(vm)?.message ?? '';
+      vm.now += 1000;
+      expect(questionBlockNotice(vm)?.message === initialMessage).assertFalse();
       vm.now += 61000;
       expect(vm.answerAllowed()).assertTrue();
+      expect(questionSeal(questionBlockNotice(vm))).assertNull();
       expect(vm.currentLevel()?.wrongCount).assertEqual(1);
       expect(vm.currentLevel()?.cooldownUntil).assertEqual(penalised.levels[1].cooldownUntil);
       expect(repository.answers.length).assertEqual(1);
       penalised.levels[1].locked = true;
       expect(vm.answerAllowed()).assertFalse();
+      expect(questionSeal(questionBlockNotice(vm))).assertEqual('locked');
+      expect(questionBlockNotice(vm)?.message).assertEqual('此题已永久锁定');
+      vm.moveTo(0);
+      expect(questionBlockNotice(vm)).assertNull();
+      vm.moveTo(1);
+      penalised.detail.endsAt = new Date(vm.now - 1).toISOString();
+      expect(questionBlockNotice(vm)?.kind).assertEqual('info');
+      expect(questionSeal(questionBlockNotice(vm))).assertNull();
       vm.leave();
     });
 
@@ -684,10 +942,12 @@ export default function gameplayAnswerViewModelTests(): void {
       expect(vm.currentLevel()?.locked).assertTrue();
       expect(vm.answerAllowed()).assertFalse();
       expect(vm.retryAnswer).assertFalse();
+      expect(vm.answerToast.current?.message).assertEqual('已锁定');
       repository.readFailure = new GameFailure('NOT_FOUND', '不可访问', 404);
       await vm.reload();
       expect(vm.snapshot).assertNull();
       expect(vm.error).assertEqual('不可访问');
+      expect(vm.answerToast.current).assertNull();
       vm.leave();
     });
 
@@ -702,6 +962,7 @@ export default function gameplayAnswerViewModelTests(): void {
       await pending;
       expect(vm.completionRevision).assertEqual(1);
       expect(vm.snapshot?.detail.status).assertEqual('completed');
+      expect(vm.answerBurst).assertNull();
       await vm.submitAnswer();
       expect(repository.answers.length).assertEqual(1);
       vm.leave();
@@ -725,6 +986,11 @@ export default function gameplayAnswerViewModelTests(): void {
       await pending;
       expect(vm.snapshot?.detail.status).assertEqual('completed');
       expect(vm.completionRevision).assertEqual(0);
+      const burst: GameplayAnswerBurst | null = vm.answerBurst;
+      expect(burst?.completed).assertTrue();
+      expect(burst?.continuation).assertEqual('clues');
+      expect(vm.automaticClue).assertNull();
+      if (burst !== null) { vm.finishAnswerBurst(burst, false); }
       expect(vm.automaticClue?.kind).assertEqual('text');
       vm.finishAutomaticClue(result.assignment.clues[0], true);
       expect(vm.automaticClue?.kind).assertEqual('video');
@@ -771,6 +1037,7 @@ export default function gameplayAnswerViewModelTests(): void {
       await pending;
       const revision: number = vm.completionRevision;
       expect(vm.finaleStage).assertEqual('notice');
+      expect(vm.answerBurst).assertNull();
       expect(vm.automaticClue).assertNull();
       vm.acknowledgeFinale(revision + 1);
       expect(vm.finaleStage).assertEqual('notice');
@@ -872,8 +1139,13 @@ export default function gameplayAnswerViewModelTests(): void {
       const result: GameplayAnswerResult = withRank(finalClueResult());
       repository.answers[0].succeed(result);
       await pending;
+      const burst: GameplayAnswerBurst | null = vm.answerBurst;
+      expect(burst?.continuation).assertEqual('clues');
       vm.cancelAutomaticClues();
+      if (burst !== null) { vm.finishAnswerBurst(burst, false); }
       vm.finishAutomaticClue(result.assignment.clues[0], true);
+      expect(vm.answerBurst).assertNull();
+      expect(vm.automaticClue).assertNull();
       expect(vm.completionRevision).assertEqual(0);
       repository.server = result.assignment;
       await vm.reload();
@@ -883,6 +1155,23 @@ export default function gameplayAnswerViewModelTests(): void {
       expect(vm.rankUp).assertNull();
       expect(vm.snapshot?.detail.status).assertEqual('completed');
       expect(repository.answers.length).assertEqual(1);
+    });
+
+    it('discardingAHiddenBurstCancelsTheEntireQueuedPresentation', 0, async () => {
+      const repository = new AnswerRepository();
+      repository.server = choiceSnapshot();
+      const vm: GameplayViewModel = viewModelWithRank(repository);
+      const result: GameplayAnswerResult = withRank(finalClueResult());
+      await submitClueAnswer(vm, repository, result, 'B');
+      const burst: GameplayAnswerBurst | null = vm.answerBurst;
+      expect(burst?.continuation).assertEqual('clues');
+      vm.discardAnswerBurst();
+      if (burst !== null) { vm.finishAnswerBurst(burst, true); }
+      expect(vm.answerBurst).assertNull();
+      expect(vm.automaticClue).assertNull();
+      expect(vm.completionRevision).assertEqual(0);
+      expect(vm.rankUp).assertNull();
+      vm.leave();
     });
 
     it('alreadyCompletedAndLatestCancelledSettlementDoNotCelebrate', 0, async () => {

@@ -433,6 +433,13 @@ export default function minigameDataAndViewModelTests(): void {
         submit(ready(vm, []), 'win', true);
         await wait(160);
         expect(vm.minigame.session).assertNull();
+        if (index === 0) {
+          const burst = vm.answerBurst;
+          expect(burst?.continuation).assertEqual('clues');
+          expect(burst?.xpDelta).assertEqual(50);
+          expect(vm.automaticClue).assertNull();
+          if (burst !== null) { vm.finishAnswerBurst(burst, true); }
+        }
         expect(vm.answerBurst).assertNull();
         if (index === 0) { expect(vm.automaticClue?.id).assertEqual(clue.id); } else {
           expect(vm.finaleStage).assertEqual('notice');

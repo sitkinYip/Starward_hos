@@ -53,6 +53,7 @@ export function starwardAccentGradient(): LinearGradientOptions {
 export struct StarwardTopEdgeHighlight {
   @Param radius: number = STARWARD_RADIUS_PANEL;
   @Param color: ResourceColor = $r('app.color.glass_highlight');
+  @Param lineWidth: Length = '100%';
 
   private inset(): number {
     // 取圆角弧在距顶边 1vp 处的水平内缩。
@@ -63,7 +64,7 @@ export struct StarwardTopEdgeHighlight {
     Row() {
       Row().width('100%').height(1).linearGradient({ direction: GradientDirection.Right,
         colors: [[Color.Transparent, 0], [this.color, 0.48], [Color.Transparent, 1]] })
-    }.width('100%').height(2).padding({ top: 1, left: this.inset(), right: this.inset() })
+    }.width(this.lineWidth).height(2).padding({ top: 1, left: this.inset(), right: this.inset() })
       .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
   }
 }

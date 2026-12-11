@@ -27,7 +27,7 @@ export interface GameplaySuccessPresentation {
   automaticClues: GameplayClue[];
   completionClues: GameplayClue[] | null;
   finaleTarget: GameplayCompletionTarget | null;
-  clueAdvanceIndex: number;
+  autoNextIndex: number;
 }
 
 export interface GameplayAnswerSettlement {
@@ -54,7 +54,8 @@ export function deriveGameplaySettlement(result: GameplayAnswerResult, levelId: 
   if (snapshot.detail.status === 'cancelled') {
     return { message: '本场冒险已取消，进度已同步。', danger, judgment: null, presentation: null };
   }
-  const level: GameplayLevel | undefined = snapshot.levels.find((item: GameplayLevel) => item.id === levelId);
+  const levelIndex: number = snapshot.levels.findIndex((item: GameplayLevel) => item.id === levelId);
+  const level: GameplayLevel | undefined = levelIndex >= 0 ? snapshot.levels[levelIndex] : undefined;
   if (danger) {
     const message: string = incorrectMessage(level);
     return { message, danger, judgment: { levelId, correct: false, message }, presentation: null };
@@ -65,7 +66,7 @@ export function deriveGameplaySettlement(result: GameplayAnswerResult, levelId: 
   const message: string = snapshot.detail.status === 'completed' ? '全部题目已经完成。' : '回答正确，当前题目已完成。';
   return {
     message, danger, judgment: { levelId, correct: true, message },
-    presentation: successPresentation(result, level, previous, previousRankOrder)
+    presentation: successPresentation(result, level, levelIndex, previous, previousRankOrder)
   };
 }
 
@@ -74,7 +75,7 @@ function incorrectMessage(level: GameplayLevel | undefined): string {
   return (level?.cooldownUntil || '').length > 0 ? '惩罚倒计时结束后可以再次作答。' : '可以继续尝试。';
 }
 
-function successPresentation(result: GameplayAnswerResult, level: GameplayLevel | undefined,
+function successPresentation(result: GameplayAnswerResult, level: GameplayLevel | undefined, levelIndex: number,
   previous: GameplaySnapshot | null, previousRankOrder: number): GameplaySuccessPresentation {
   const snapshot: GameplaySnapshot = result.assignment;
   const completed: boolean = snapshot.detail.status === 'completed';
@@ -88,10 +89,12 @@ function successPresentation(result: GameplayAnswerResult, level: GameplayLevel 
   if (finale) { kind = 'finale'; }
   else if (automaticClues.length > 0) { kind = 'automatic'; }
   else if (completionClues !== null) { kind = 'completion'; }
+  const nextIndex: number = snapshot.detail.currentIndex;
+  const autoNextIndex: number = snapshot.detail.status === 'active' && level?.autoNext && level.completedAt.length > 0 &&
+    nextIndex > levelIndex && snapshot.levels[nextIndex]?.question ? nextIndex : -1;
   return {
     kind, level, rankUp: detectGameplayRankUp(result, level, previousRankOrder), automaticClues, completionClues,
-    finaleTarget: finale ? snapshot.completionTarget : null,
-    clueAdvanceIndex: !completed && level?.autoNext ? snapshot.detail.currentIndex : -1
+    finaleTarget: finale ? snapshot.completionTarget : null, autoNextIndex
   };
 }
 

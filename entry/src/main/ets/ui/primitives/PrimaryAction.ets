@@ -19,10 +19,14 @@ export struct PrimaryAction {
   @Param description: string = '';
   @Param reducedMotion: boolean = true;
   @Event action: () => void = () => {};
+  @Local private buttonWidth: number = 0;
 
   @Builder
   private highlight() {
-    StarwardTopEdgeHighlight({ radius: this.minHeight / 2, color: $r('app.color.btn_highlight') })
+    if (this.buttonWidth > 0) {
+      StarwardTopEdgeHighlight({ radius: this.minHeight / 2, color: $r('app.color.btn_highlight'),
+        lineWidth: this.buttonWidth })
+    }
   }
 
   build() {
@@ -42,6 +46,10 @@ export struct PrimaryAction {
       .padding({ left: this.horizontalInset, right: this.horizontalInset, top: 8, bottom: 8 })
       .borderRadius(STARWARD_RADIUS_ROUND).backgroundColor(Color.Transparent)
       .linearGradient(starwardAccentGradient()).overlay(this.highlight(), { align: Alignment.Top })
+      .onSizeChange((_previous: SizeOptions, size: SizeOptions) => {
+        const width: number = Number(size.width);
+        if (Number.isFinite(width) && width > 0 && width !== this.buttonWidth) { this.buttonWidth = width; }
+      })
       .shadow(this.actionEnabled ? starwardShadow(this.getUIContext(),
         { radiusVp: 20, offsetYVp: 6, color: $r('app.color.glow_accent'), fill: true }) : undefined)
       .opacity(this.actionEnabled ? 1 : 0.52).clickEffect(starwardPress(this.reducedMotion, this.actionEnabled))

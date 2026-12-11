@@ -1,25 +1,28 @@
 import { GameplayLevel } from '../../business/GameplayModels';
+import { GameplayAnswerBlock } from '../../business/GameplayRules';
 import { QUEST_BGM_SIZE } from '../../business/QuestBgmDock';
 import { AppLifecycle } from '../../platform/window/AppLifecycle';
 import { playAnswerHaptics } from '../../platform/window/AnswerHaptics';
 import { STARWARD_ANSWER_BAR_HEIGHT, STARWARD_ANSWER_BAR_VERTICAL_PADDING } from './ui/StarwardAnswerDock';
 import { StarwardKeyboard } from '../../ui/core/StarwardKeyboard';
 import { JOURNEY_LAUNCHER_SIZE } from '../../ui/primitives/StarwardJourneyLauncher';
+import { STARWARD_SESSION_TITLE_HEIGHT } from '../../ui/primitives/StarwardGlassHeader';
 import { starwardImmersiveTabsAvailable } from '../../ui/primitives/StarwardTabs';
 import { ExternalLinkHandoffOutcome } from '../ExternalLinkHandoff';
 import { GameplayComposerAction, GameplayComposerView } from '../GameplayAnswerComposer';
 import { GAMEPLAY_COMPOSER_MIN_HEIGHT } from '../GameplayChrome';
 import { GameplayViewModel } from '../GameplayViewModel';
 import { JourneyNotificationsViewModel } from '../JourneyNotificationsViewModel';
+import { GameplayAnswerToastMessage } from './GameplayAnswerToastState';
 import { GameplayClueFlow } from './GameplayClueFlow';
 import { GameplayDialogBuilders, GameplayDialogHost } from './GameplayDialogHost';
 import { GameplayMediaController } from './GameplayMediaController';
 import { GameplayOverlayGate } from './GameplayOverlayGate';
 import { GameplayPageInputs, GameplayPageSources, GameplaySheet } from './GameplayPageInputs';
-import { answerFeedbackDanger, buildGameplayComposerView, hasAnswerFeedback, readableQuestionId } from
+import { buildGameplayComposerView, GameplayQuestionSeal, questionBlockNotice, questionSeal, readableQuestionId } from
   './GameplayQuestionProjection';
-import { bgmLayoutBottomInset, composerClearance, dockBottomMargin, GameplayFeedbackState, GameplayFloatingClearance,
-  GameplayScrollCoordinator, readingTopInset, scrollBottomClearance } from './GameplayScrollCoordinator';
+import { bgmLayoutBottomInset, composerClearance, dockBottomMargin, foregroundTopInset, GameplayFloatingClearance,
+  GameplayScrollCoordinator, readingTopInset, scrollBottomClearance, titleTopInset } from './GameplayScrollCoordinator';
 import { GameplayAnswerBurst, GameplayAnswerJudgment } from './GameplayTypes';
 
 /** 装配页面的控制器，按原生页面生命周期协调释放顺序。 */
@@ -70,7 +73,6 @@ export class GameplayPageCoordinator {
     this.media.mount();
     // 只在新的作答回执后演出。
     this.dialogs.seenCompletionRevision = this.play.completionRevision;
-    this.scroll.startFeedback(this.play.feedbackVersion);
     this.handledJudgment = this.play.answerJudgment;
     this.recoveryChanged();
     this.clues.loadNarrativeAttention();
@@ -89,6 +91,7 @@ export class GameplayPageCoordinator {
     this.play.minigame.reset();
     this.sources.atmosphere().setMinigamePaused(this.inputs.atmosphereOwner, false);
     this.inputs.foreground = false;
+    this.play.answerToast.clear();
     this.gate.incorrectAnswer = null;
     this.dialogs.closeGameplaySheet(true);
     releaseBackHandler();
@@ -110,6 +113,7 @@ export class GameplayPageCoordinator {
     this.inputs.foreground = foreground;
     if (!foreground) {
       this.play.minigame.reset();
+      this.play.answerToast.clear();
       this.gate.incorrectAnswer = null;
       this.play.setPollingActive(false);
       this.dialogs.closeGameplaySheet(true);
@@ -119,7 +123,7 @@ export class GameplayPageCoordinator {
     const handoff: ExternalLinkHandoffOutcome = this.clues.updateHandoff(foreground);
     if (!foreground) {
       if (handoff.keepReading) {
-        if (this.play.finaleStage === 'idle') { this.play.cancelRankUpPresentation(); }
+        this.play.suspendClueReading();
       } else {
         this.play.cancelAutomaticClues(handoff.keepHandoff);
       }
@@ -201,6 +205,7 @@ export class GameplayPageCoordinator {
   questionCoversChanged(): void {
     if (this.inputs.accountCovered || this.inputs.narrativeCovered || this.gate.recoveryVisible) {
       this.gate.incorrectAnswer = null;
+      this.play.answerToast.clear();
       this.dialogs.closeGameplaySheet(true);
       this.play.discardAnswerBurst();
     }
@@ -311,23 +316,50 @@ export class GameplayPageCoordinator {
     this.scheduleQuestionPosition();
   }
 
-  private feedbackState(): GameplayFeedbackState {
-    return {
-      levelId: readableQuestionId(this.play), revision: this.play.feedbackVersion, owner: this.positionKey(),
-      danger: answerFeedbackDanger(this.play), visible: hasAnswerFeedback(this.play),
-      canScroll: !this.inputs.keyboardVisible && !this.play.submitting && this.inputs.foreground &&
-        !this.inputs.narrativeCovered && !this.inputs.accountCovered && this.dialogs.sheet === null && this.showComposer(),
-      viewportTop: this.inputs.viewportTop + this.readingTopInset(),
-      viewportBottom: this.inputs.viewportTop + this.inputs.viewportHeight - this.composerClearance(),
-      reducedMotion: this.inputs.reducedMotion
-    };
+  private topFeedbackReady(): boolean {
+    return this.inputs.foreground && this.inputs.viewportWidth > 40 &&
+      this.gate.gameplayOwnerCurrent() && this.gate.questionInteractionReady(true);
   }
 
-  measureNewFeedback(levelId: string, revision: number, area: Area): void {
-    this.scroll.measureNewFeedback(levelId, revision, area, this.feedbackState());
+  visibleAnswerToast(): GameplayAnswerToastMessage | null {
+    return this.topFeedbackReady() ? this.play.answerToast.current : null;
   }
 
-  revealNewFeedback(): void { this.scroll.revealNewFeedback(this.feedbackState()); }
+  visibleFloatingPenalty(): GameplayAnswerBlock | null {
+    const notice: GameplayAnswerBlock | null = questionBlockNotice(this.play);
+    const kind: GameplayQuestionSeal | null = questionSeal(notice);
+    return kind !== null && this.topFeedbackReady() && this.scroll.penaltyFloating(this.positionKey(), kind) ? notice : null;
+  }
+
+  private penaltyViewportTop(): number {
+    const safeTop: number = foregroundTopInset(this.inputs);
+    const titleTop: number = !this.scroll.titleHidden && (this.play.snapshot?.detail.title.length ?? 0) > 0 ?
+      titleTopInset(this.inputs) + STARWARD_SESSION_TITLE_HEIGHT : safeTop;
+    return this.inputs.viewportTop + Math.max(safeTop, titleTop);
+  }
+
+  topFeedbackInset(): number {
+    return this.penaltyViewportTop() - this.inputs.viewportTop + 12;
+  }
+
+  measurePenalty(owner: string, kind: GameplayQuestionSeal, area: Area): void {
+    this.scroll.measurePenalty(owner, kind, area, this.penaltyViewportTop());
+  }
+
+  syncPenaltyVisibility(): void { this.scroll.syncPenaltyVisibility(this.penaltyViewportTop()); }
+
+  readingScrolled(): void {
+    this.scroll.syncTitle(this.answerFocused, this.inputs.keyboardVisible);
+    this.syncPenaltyVisibility();
+  }
+
+  returnToPenalty(): void {
+    const kind: GameplayQuestionSeal | null = questionSeal(this.visibleFloatingPenalty());
+    if (kind !== null) {
+      this.scroll.returnToQuestionTop(this.positionKey(), kind, this.inputs.viewportTop + this.readingTopInset(),
+        this.inputs.reducedMotion);
+    }
+  }
 
   selectQuestion(index: number): void {
     if (!this.gate.questionInteractionReady(true) || !this.play.canMoveTo(index) || index === this.play.activeIndex) {
@@ -354,6 +386,7 @@ export class GameplayPageCoordinator {
       this.recoveryDismissed = false;
     } else if (!this.recoveryDismissed && !this.play.submitting && !this.play.loading &&
       !this.media.viewer.visible && !this.media.viewer.closing) {
+      this.dismissEditingKeyboard();
       this.gate.recoveryVisible = true;
     }
   }
@@ -382,7 +415,7 @@ export class GameplayPageCoordinator {
     if (action === 'launch' || action === 'replay') {
       void this.play.startMinigame(action === 'launch' ? 'play' : 'replay', this.autoNextDelay());
     } else if (action === 'submit') {
-      this.submit();
+      void this.play.submitAnswer(this.autoNextDelay());
     } else if (action === 'retry') {
       this.showRecovery();
     } else if (action === 'next') {
@@ -391,9 +424,8 @@ export class GameplayPageCoordinator {
     }
   }
 
-  private submit(): void {
-    StarwardKeyboard.dismiss(this.sources.uiContext());
-    this.play.submitAnswer(this.autoNextDelay());
+  private dismissEditingKeyboard(): void {
+    if (this.inputs.keyboardVisible || this.answerFocused) { StarwardKeyboard.dismiss(this.sources.uiContext()); }
   }
 
   retryAnswer(): void {
@@ -408,6 +440,7 @@ export class GameplayPageCoordinator {
     this.gate.incorrectAnswer = null;
     if (judgment === null || !this.inputs.foreground || this.inputs.accountCovered || this.inputs.narrativeCovered ||
       !this.gate.isAnswerJudgmentCurrent(judgment)) { return; }
+    this.dismissEditingKeyboard();
     if (hapticsEnabled()) {
       void playAnswerHaptics(judgment.correct, () => hapticsEnabled() && this.inputs.foreground &&
         !this.inputs.accountCovered && !this.inputs.narrativeCovered && this.gate.isAnswerJudgmentCurrent(judgment));

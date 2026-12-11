@@ -7,6 +7,7 @@ import { GameFailure, isPlayerSessionFailure, Player } from '../../business/Mode
 import { GameplayMinigameLaunch } from '../GameplayMinigameLaunch';
 import { MinigameSettlement } from '../GameplayMinigameSession';
 import { widgetResourceUnavailable } from '../WidgetSync';
+import { GameplayAnswerToastState } from './GameplayAnswerToastState';
 import { GameplayDraftStore } from './GameplayDraftStore';
 import { GameplayPoller } from './GameplayPoller';
 import { GameplayPresentationCoordinator } from './GameplayPresentationCoordinator';
@@ -27,11 +28,10 @@ export interface GameplaySubmissionState {
   refreshError: string;
   submitting: boolean;
   retryAnswer: boolean;
-  answerError: string;
+  readonly answerToast: GameplayAnswerToastState;
   feedback: string;
   feedbackDanger: boolean;
   feedbackVersion: number;
-  feedbackTransient: boolean;
   answerJudgment: GameplayAnswerJudgment | null;
   currentLevel(): GameplayLevel | null;
   answerAllowed(): boolean;
@@ -134,8 +134,7 @@ export class GameplaySubmissionCoordinator {
     }
     const validation: string = validateGameplayAnswer(this.state.draftAnswer);
     if (validation.length > 0) {
-      this.state.answerError = validation;
-      this.announceFeedback(true);
+      this.state.answerToast.show(validation, 'validation');
       return;
     }
     const intent = this.answerIntent(level.id, this.state.draftAnswer, this.actions.requestIdentity());
@@ -225,11 +224,6 @@ export class GameplaySubmissionCoordinator {
     return new AnswerIntent(scope.assignmentId, levelId, answer, requestId, order, this.presentation.rankToken());
   }
 
-  private announceFeedback(transient: boolean): void {
-    this.state.feedbackTransient = transient;
-    this.state.feedbackVersion++;
-  }
-
   async retrySubmission(autoNextDelay: number = 0): Promise<void> {
     const scope: GameplaySubmissionScope = this.actions.scope();
     if (!this.state.retryAnswer || this.state.submitting || this.state.loading || this.state.refreshing ||
@@ -292,7 +286,7 @@ export class GameplaySubmissionCoordinator {
     }
     if (this.state.feedback.length > 0) {
       if (settlement.judgment !== null) { this.state.answerJudgment = settlement.judgment; }
-      this.announceFeedback(false);
+      this.state.feedbackVersion++;
     }
   }
 
@@ -305,7 +299,7 @@ export class GameplaySubmissionCoordinator {
     this.presentation.cancelAutoAdvance();
     this.state.submitting = true;
     this.state.retryAnswer = true;
-    this.state.answerError = '';
+    this.state.answerToast.clear();
     this.state.feedback = '';
     this.state.answerJudgment = null;
     try {
@@ -324,17 +318,20 @@ export class GameplaySubmissionCoordinator {
         const failure: Object = error as Object;
         const retry: boolean = isRetryableGameplayError(failure);
         this.state.retryAnswer = retry;
-        this.state.answerError = error instanceof Error ? error.message : '提交失败，请稍后重试。';
         if (!retry) {
-          this.announceFeedback(false);
           this.drafts.discardAnswer(intent);
           if (isPlayerSessionFailure(failure)) {
             this.actions.fail(failure);
           } else if (error instanceof GameFailure && (error.status === 403 || error.status === 404 || error.status === 410)) {
             this.state.snapshot = null;
             this.actions.fail(failure);
-          } else if (error instanceof GameFailure && error.status === 409) {
-            await this.recoverRejection(scope);
+          } else {
+            if (error instanceof GameFailure && error.status === 409) { await this.recoverRejection(scope); }
+            if (scope.current() && this.state.currentLevel()?.id === intent.sessionLevelId && this.state.error.length === 0) {
+              const message: string = error instanceof Error && error.message.length > 0 ?
+                error.message : '提交失败，请稍后重试。';
+              this.state.answerToast.show(message, 'rejection');
+            }
           }
         }
       }

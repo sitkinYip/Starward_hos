@@ -4,37 +4,49 @@ import { AssignmentDetail, GameFailure, isPlayerSessionFailure, isTransientReadF
 
 export function gameplayBlockedReason(snapshot: GameplaySnapshot | null, level: GameplayLevel | null,
   activeIndex: number, now: number): string {
+  return gameplayAnswerBlock(snapshot, level, activeIndex, now)?.message ?? '';
+}
+
+export type GameplayAnswerBlockKind = 'info' | 'cooldown' | 'locked';
+
+export interface GameplayAnswerBlock {
+  kind: GameplayAnswerBlockKind;
+  message: string;
+}
+
+export function gameplayAnswerBlock(snapshot: GameplaySnapshot | null, level: GameplayLevel | null,
+  activeIndex: number, now: number): GameplayAnswerBlock | null {
   if (snapshot === null || level === null || level.question === null) {
-    return '题目尚未解锁。';
+    return { kind: 'info', message: '题目尚未解锁。' };
   }
   if (snapshot.detail.status === 'cancelled') {
-    return '本场冒险已取消。';
+    return { kind: 'info', message: '本场冒险已取消。' };
   }
   if (level.completedAt.length > 0) {
-    return '当前题目已完成。';
+    return { kind: 'info', message: '当前题目已完成。' };
   }
   if (snapshot.detail.endsAt.length > 0 && Date.parse(snapshot.detail.endsAt) <= now) {
-    return '本次冒险已经结束。';
+    return { kind: 'info', message: '本次冒险已经结束。' };
   }
   if (snapshot.detail.startsAt.length > 0 && Date.parse(snapshot.detail.startsAt) > now) {
-    return '冒险尚未开始，请耐心等待。';
+    return { kind: 'info', message: '冒险尚未开始，请耐心等待。' };
   }
   if (snapshot.detail.status !== 'active') {
-    return '当前场次不能提交答案。';
+    return { kind: 'info', message: '当前场次不能提交答案。' };
   }
   if (activeIndex !== snapshot.detail.currentIndex) {
-    return '请先完成前面的题目。';
+    return { kind: 'info', message: '请先完成前面的题目。' };
   }
   if (level.locked) {
-    return '此题已永久锁定';
+    return { kind: 'locked', message: '此题已永久锁定' };
   }
   const remaining: number = cooldownSeconds(level, now);
   if (Number.isFinite(remaining) && remaining > 0) {
     const minutes: string = Math.floor(remaining / 60).toString().padStart(2, '0');
     const seconds: string = (remaining % 60).toString().padStart(2, '0');
-    return `距离再次尝试还有 ${minutes}:${seconds}`;
+    return { kind: 'cooldown', message: `距离再次尝试还有 ${minutes}:${seconds}` };
   }
-  return '';
+  return null;
 }
 
 function cooldownSeconds(level: GameplayLevel, now: number): number {

@@ -108,7 +108,8 @@ export class GameplayOverlayGate {
 
   visibleAnswerBurst(): GameplayAnswerBurst | null {
     const burst: GameplayAnswerBurst | null = this.play.answerBurst;
-    if (burst === null || !this.inputs.foreground || this.inputs.accountCovered || this.inputs.narrativeCovered ||
+    if (burst === null || this.play.automaticClue !== null || !this.inputs.foreground ||
+      this.inputs.accountCovered || this.inputs.narrativeCovered ||
       this.inputs.keyboardVisible || this.recoveryVisible || this.dialogs.sheet !== null || !this.interactionReady() ||
       this.dialogs.textClue !== null || this.mediaCoverVisible() || this.dialogs.completionNotice !== null ||
       this.dialogs.rankNotice !== null || !this.gameplayOwnerCurrent() || !this.play.answerBurstCurrent(burst)) {

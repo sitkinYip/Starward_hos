@@ -2,6 +2,8 @@ import { curves, UIUtils } from '@kit.ArkUI';
 import { PrimaryAction } from '../../../ui/primitives/PrimaryAction';
 import { StarwardAnswerResultOverlay } from './StarwardAnswerResultOverlay';
 import { starwardCountUp } from '../../../ui/core/StarwardMotion';
+import { STARWARD_RADIUS_ROUND } from '../../../ui/core/StarwardRadii';
+import { GameplayAnswerBurst } from '../GameplayTypes';
 
 // Motion Prompt #003 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#003
 // Motion Prompt #007 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#007
@@ -90,36 +92,47 @@ struct StarwardBurstStage {
 /** Presentational feedback. The owner decides when it appears, closes or advances. */
 @ComponentV2
 export struct StarwardStarBurstOverlay {
-  @Require @Param title: string;
-  @Require @Param xpDelta: number;
-  @Require @Param actionLabel: string;
-  @Require @Param autoAdvance: boolean;
+  @Require @Param burst: GameplayAnswerBurst;
   @Param reducedMotion: boolean = true;
   @Event proceed: () => void = () => {};
   @Event dismiss: () => void = () => {};
   @Local private displayedXp: number = 0;
   @Local private xpScale: number = 1;
+  @Local private countdownScale: number = 1;
   private active: boolean = false;
 
   aboutToAppear(): void {
-    this.displayedXp = this.reducedMotion ? this.xpDelta : 0;
+    this.displayedXp = this.reducedMotion ? this.burst.xpDelta : 0;
   }
 
   aboutToDisappear(): void { this.active = false; }
 
   @Monitor('reducedMotion')
-  private settleWithoutMotion(): void {
+  private motionChanged(): void {
     if (this.reducedMotion) {
-      this.displayedXp = this.xpDelta;
+      this.displayedXp = this.burst.xpDelta;
       this.xpScale = 1;
+    }
+    if (this.active) { this.animateCountdown(); }
+  }
+
+  private animateCountdown(): void {
+    if (this.burst.continuation === 'manual') { return; }
+    const remaining: number = Math.max(0, Math.min(this.burst.durationMs, this.burst.expiresAt - Date.now()));
+    const context: UIContext = this.getUIContext();
+    context.animateTo({ duration: 0 }, () => UIUtils.applySync(() => {
+      this.countdownScale = this.reducedMotion ? 1 : remaining / this.burst.durationMs;
+    }));
+    if (!this.reducedMotion && remaining > 0) {
+      context.animateTo({ duration: remaining, curve: Curve.Linear },
+        () => UIUtils.applySync(() => { this.countdownScale = 0; }));
     }
   }
 
   private countUp(): void {
-    this.active = true;
-    if (this.reducedMotion || this.xpDelta <= 0) { return; }
+    if (this.reducedMotion || this.burst.xpDelta <= 0) { return; }
     const context = this.getUIContext();
-    starwardCountUp(context, this.xpDelta, XP_DURATION_MS, () => this.active && !this.reducedMotion,
+    starwardCountUp(context, this.burst.xpDelta, XP_DURATION_MS, () => this.active && !this.reducedMotion,
       (value: number, settled: boolean): void => {
         this.displayedXp = value;
         if (!settled) { return; }
@@ -132,36 +145,54 @@ export struct StarwardStarBurstOverlay {
   }
 
   @Builder
+  private countdown() {
+    Column({ space: 6 }) {
+      Stack({ alignContent: Alignment.Start }) {
+        Column().width(104).height(3).borderRadius(STARWARD_RADIUS_ROUND).backgroundColor($r('app.color.accent'))
+          .scale({ x: this.countdownScale, y: 1, centerX: 0 })
+      }.width(104).height(3).borderRadius(STARWARD_RADIUS_ROUND).backgroundColor($r('app.color.accent_soft'))
+        .clip(true).accessibilityLevel('no-hide-descendants')
+      Text(this.burst.autoAdvance ? '正在跳转下一题' : '即将播放线索')
+        .id(this.burst.autoAdvance ? 'gameplay-burst-auto-next' : 'gameplay-burst-auto-clue')
+        .fontSize(12).lineHeight('18fp').fontColor($r('app.color.muted')).textAlign(TextAlign.Center)
+    }.alignItems(HorizontalAlign.Center)
+  }
+
+  @Builder
   private resultContent() {
     Column({ space: 18 }) {
       StarwardBurstStage({ reducedMotion: this.reducedMotion })
       Column({ space: 8 }) {
-        Text(this.title).id('gameplay-burst-title').fontSize(28).fontWeight(FontWeight.Bold)
+        Text(this.burst.completed ? '全部完成' : '回答正确').id('gameplay-burst-title').fontSize(28).fontWeight(FontWeight.Bold)
           .fontColor($r('app.color.strong')).textAlign(TextAlign.Center)
-        if (this.xpDelta > 0) {
+        if (this.burst.xpDelta > 0) {
           Text('+' + this.displayedXp.toString() + ' EXP').id('gameplay-burst-xp')
             .fontSize(16).fontWeight(600).fontColor($r('app.color.accent_text')).fontFeature("'tnum' 1")
-            .accessibilityText('获得 ' + this.xpDelta.toString() + ' 经验值')
+            .accessibilityText('获得 ' + this.burst.xpDelta.toString() + ' 经验值')
             .scale({ x: this.reducedMotion ? 1 : this.xpScale, y: this.reducedMotion ? 1 : this.xpScale })
         }
       }.padding({ top: 12, bottom: 12, left: 28, right: 28 })
         .radialGradient({ center: ['50%', '50%'], radius: '58%',
           colors: [[$r('app.color.burst_glow_card'), 0], [$r('app.color.burst_glow_card_clear'), 1]] })
-      if (this.autoAdvance) {
-        Text('正在跳转下一题').id('gameplay-burst-auto-next').constraintSize({ minHeight: 48 })
-          .fontSize(16).fontWeight(600).fontColor($r('app.color.accent_text')).textAlign(TextAlign.Center)
-      } else {
-        PrimaryAction({ label: this.actionLabel, nodeId: 'gameplay-burst-action', fullWidth: false, minHeight: 48,
-          minWidth: 132, horizontalInset: 20, reducedMotion: this.reducedMotion, initialFocus: true,
-          action: () => this.proceed() })
-      }
+      Column({ space: 12 }) {
+        if (!this.burst.autoAdvance) {
+          PrimaryAction({ label: this.burst.nextIndex >= 0 ? '下一题' : '继续', nodeId: 'gameplay-burst-action',
+            fullWidth: false, minHeight: 48, minWidth: 132, horizontalInset: 20, reducedMotion: this.reducedMotion,
+            initialFocus: true, action: () => this.proceed() })
+        }
+        if (this.burst.continuation !== 'manual') { this.countdown(); }
+      }.alignItems(HorizontalAlign.Center)
     }.padding({ left: 22, right: 22 }).width('100%').constraintSize({ maxWidth: 384 })
   }
 
   build() {
     StarwardAnswerResultOverlay({ nodeId: 'gameplay-star-burst', backdropId: 'gameplay-burst-backdrop',
-      reducedMotion: this.reducedMotion, dismissible: !this.autoAdvance, dismiss: () => this.dismiss(),
+      reducedMotion: this.reducedMotion, dismiss: () => this.dismiss(),
       content: () => { this.resultContent() } })
-      .onAppear(() => this.countUp())
+      .onAppear(() => {
+        this.active = true;
+        this.animateCountdown();
+        this.countUp();
+      })
   }
 }

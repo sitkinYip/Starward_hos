@@ -3,6 +3,8 @@ import { GameplayAnswerResult, GameplayClue, GameplayCompletionTarget, GameplayE
   GameplaySnapshot } from '../main/ets/business/GameplayModels';
 import { GameplayAnswerSettlement, currentGameplayFinaleTarget, deriveGameplaySettlement,
   detectGameplayRankUp } from '../main/ets/business/GameplaySettlement';
+import { decodeGameplay } from '../main/ets/data/GameplayDecoder';
+import { GAMEPLAY_CHOICE_JSON, GAMEPLAY_STARTED_JSON } from './fixtures/GameplayFixture';
 
 function receipt(result: string, status: string): GameplayAnswerResult {
   const value: GameplayAnswerResult = new GameplayAnswerResult();
@@ -96,6 +98,25 @@ export default function gameplaySettlementTests(): void {
       const previous: GameplaySnapshot = new GameplaySnapshot();
       previous.detail.status = 'completed';
       expect(deriveGameplaySettlement(answer, 'step1', previous, 2).presentation?.kind).assertEqual('regular');
+    });
+
+    it('projectsAutoNextOnlyFromAForwardReadableLevelInTheSettledReceipt', 0, () => {
+      const previous: GameplaySnapshot = decodeGameplay(GAMEPLAY_STARTED_JSON);
+      const answer: GameplayAnswerResult = receipt('correct', 'active');
+      answer.assignment = decodeGameplay(GAMEPLAY_CHOICE_JSON);
+      const answered: GameplayLevel = answer.assignment.levels[0];
+      expect(previous.levels[0].autoNext).assertFalse();
+      answered.autoNext = true;
+      expect(deriveGameplaySettlement(answer, answered.id, previous, 2).presentation?.autoNextIndex).assertEqual(1);
+      previous.levels[0].autoNext = true;
+      answered.autoNext = false;
+      expect(deriveGameplaySettlement(answer, answered.id, previous, 2).presentation?.autoNextIndex).assertEqual(-1);
+      answered.autoNext = true;
+      answer.assignment.detail.currentIndex = 0;
+      expect(deriveGameplaySettlement(answer, answered.id, previous, 2).presentation?.autoNextIndex).assertEqual(-1);
+      answer.assignment.detail.currentIndex = 1;
+      answer.assignment.levels[1].question = null;
+      expect(deriveGameplaySettlement(answer, answered.id, previous, 2).presentation?.autoNextIndex).assertEqual(-1);
     });
 
     it('doesNotDeriveJudgmentOrEffectsFromWithdrawnOrAlreadyCompletedReceipts', 0, () => {

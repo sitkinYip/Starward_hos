@@ -26,6 +26,10 @@ async function afterScheduledPosition(): Promise<void> {
   await new Promise<void>((resolve: () => void) => { setTimeout(resolve, 0); });
 }
 
+function readingArea(y: number, height: number): Area {
+  return { width: 320, height, position: { x: 0, y }, globalPosition: { x: 0, y } };
+}
+
 export default function gameplayScrollCoordinatorTests(): void {
   describe('GameplayScrollCoordinator', () => {
     it('usesTheOriginalTitleOffsetAndMomentumThresholds', 0, () => {
@@ -110,6 +114,56 @@ export default function gameplayScrollCoordinatorTests(): void {
       scroll.resetForDisappear();
       await afterScheduledPosition();
       expect(f.scrolls.length).assertEqual(0);
+    });
+
+    it('showsPenaltyOnlyWhenItsBottomScrollsAboveTheReadingViewport', 0, async () => {
+      const f = new ScrollFixture();
+      const scroll: GameplayScrollCoordinator = f.coordinator;
+      const owner: string = 'account:assignment:question';
+      scroll.trackQuestionPosition(owner);
+      scroll.scheduleQuestionPosition(() => true, () => owner);
+      await afterScheduledPosition();
+      scroll.measureQuestionCard(owner, readingArea(108, 1750));
+      scroll.measurePenalty(owner, 'cooldown', readingArea(156, 46), 36);
+      expect(scroll.penaltyFloating(owner, 'cooldown')).assertFalse();
+      f.offset = 165;
+      scroll.syncPenaltyVisibility(36);
+      expect(scroll.penaltyFloating(owner, 'cooldown')).assertFalse();
+      f.offset = 166;
+      scroll.syncPenaltyVisibility(36);
+      expect(scroll.penaltyFloating(owner, 'cooldown')).assertTrue();
+      scroll.returnToQuestionTop(owner, 'cooldown', 92, false);
+      expect(f.scrolls.join(',')).assertEqual('16:true');
+      scroll.syncPenaltyVisibility(88);
+      expect(scroll.penaltyFloating(owner, 'cooldown')).assertFalse();
+    });
+
+    it('ignoresStalePenaltyMeasurementsAndActionsWhenOwnerOrStateChanges', 0, async () => {
+      const f = new ScrollFixture();
+      const scroll: GameplayScrollCoordinator = f.coordinator;
+      const previous: string = 'old:assignment:question';
+      const owner: string = 'new:assignment:question';
+      scroll.trackQuestionPosition(previous);
+      scroll.trackQuestionPosition(owner);
+      scroll.scheduleQuestionPosition(() => true, () => owner);
+      await afterScheduledPosition();
+      f.offset = 600;
+      scroll.measurePenalty(previous, 'cooldown', readingArea(-200, 46), 36);
+      expect(scroll.penaltyFloating(previous, 'cooldown')).assertFalse();
+      scroll.measureQuestionCard(owner, readingArea(-200, 1750));
+      scroll.measurePenalty(owner, 'cooldown', readingArea(-140, 46), 36);
+      expect(scroll.penaltyFloating(owner, 'cooldown')).assertTrue();
+      scroll.resetPenaltyKind(owner, 'locked');
+      expect(scroll.penaltyFloating(owner, 'cooldown')).assertFalse();
+      expect(scroll.penaltyFloating(owner, 'locked')).assertFalse();
+      scroll.returnToQuestionTop(owner, 'cooldown', 92, false);
+      expect(f.scrolls.length).assertEqual(0);
+      scroll.measurePenalty(owner, 'locked', readingArea(-130, 46), 36);
+      expect(scroll.penaltyFloating(owner, 'locked')).assertTrue();
+      scroll.returnToQuestionTop(owner, 'locked', 92, true);
+      expect(f.scrolls.join(',')).assertEqual('308:false');
+      scroll.resetForDisappear();
+      expect(scroll.penaltyFloating(owner, 'locked')).assertFalse();
     });
 
     it('keepsSafeAreasAndFloatingControlsInTheOriginalCoordinateSpace', 0, () => {

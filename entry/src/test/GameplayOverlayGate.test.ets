@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameNotification } from '../main/ets/business/GameNotification';
+import { GameplayAnswerResult, GameplayClue, GameplaySnapshot } from '../main/ets/business/GameplayModels';
 import { decodeGameplay } from '../main/ets/data/GameplayDecoder';
 import { UnavailableGameRepository } from '../main/ets/data/UnavailableGameRepository';
 import { GameplayViewModel } from '../main/ets/features/GameplayViewModel';
@@ -11,7 +12,7 @@ import { GameplayAnswerBurst, GameplayAnswerJudgment } from '../main/ets/feature
 import { QuestionImageCache } from '../main/ets/platform/media/QuestionImageCache';
 import { StarwardImageViewerState } from '../main/ets/ui/media/StarwardImageViewerState';
 import { StarwardVideoViewerState } from '../main/ets/ui/media/StarwardVideoViewer';
-import { GAMEPLAY_CHOICE_JSON } from './fixtures/GameplayFixture';
+import { GAMEPLAY_CHOICE_JSON, GAMEPLAY_STARTED_JSON } from './fixtures/GameplayFixture';
 
 class DialogExposure implements GameplayDialogExposure {
   sheet: GameplaySheet | null = null;
@@ -32,8 +33,20 @@ class MediaExposure implements GameplayMediaExposure {
   readonly inlineVideo: StarwardVideoViewerState = new StarwardVideoViewerState(true);
 }
 
+class GateRepository extends UnavailableGameRepository {
+  receipt: GameplayAnswerResult | null = null;
+
+  constructor() { super('测试不发送请求'); }
+
+  async gameplay(id: string): Promise<GameplaySnapshot> { return decodeGameplay(GAMEPLAY_STARTED_JSON); }
+
+  async answerAssignment(id: string, levelId: string, answer: string, requestId: string): Promise<GameplayAnswerResult> {
+    return this.receipt ?? super.answerAssignment(id, levelId, answer, requestId);
+  }
+}
+
 class GateFixture {
-  readonly repository: UnavailableGameRepository = new UnavailableGameRepository('测试不发送请求');
+  readonly repository: GateRepository = new GateRepository();
   readonly inputs: GameplayPageInputs = new GameplayPageInputs();
   readonly play: GameplayViewModel = new GameplayViewModel(this.repository);
   readonly journey: JourneyNotificationsViewModel = new JourneyNotificationsViewModel(this.repository, () => {});
@@ -68,7 +81,7 @@ export default function gameplayOverlayGateTests(): void {
       const f = new GateFixture();
       const calls: string[] = [];
       const levelId: string = f.play.currentLevel()?.id ?? '';
-      const burst = new GameplayAnswerBurst(1, f.play.imageOwnerKey(), levelId, false, 50, 1, false);
+      const burst = new GameplayAnswerBurst(1, f.play.imageOwnerKey(), levelId, false, 50, 1, 'manual', 3000);
       const judgment: GameplayAnswerJudgment = { levelId, correct: false, message: '再想一想' };
       f.play.answerBurst = burst;
       f.gate.incorrectAnswer = judgment;
@@ -115,6 +128,44 @@ export default function gameplayOverlayGateTests(): void {
       expect(calls.join(',')).assertEqual('小游戏,启动,媒体,抽屉,答对,来信');
       journeyAcceptsBack = false;
       expect(f.gate.handleBack(actions)).assertFalse();
+    });
+
+    it('backReleasesTheClueGateAndPreservesAdvanceAfterTheVideoEnds', 0, async () => {
+      const f = new GateFixture();
+      const result = new GameplayAnswerResult();
+      result.result = 'correct';
+      result.assignment = decodeGameplay(GAMEPLAY_CHOICE_JSON);
+      result.player.id = result.assignment.detail.player;
+      const answered = result.assignment.levels[0];
+      answered.autoNext = true;
+      const video = new GameplayClue();
+      video.id = 'answer-video';
+      video.kind = 'video';
+      video.sessionLevel = answered.id;
+      video.autoPlay = true;
+      video.content.url = 'https://media.example/clue.mp4';
+      result.assignment.clues = [video];
+      f.repository.receipt = result;
+
+      await f.play.open(result.assignment.detail.id);
+      f.play.editAnswer('星辰大海');
+      await f.play.submitAnswer();
+      expect(f.gate.visibleAnswerBurst()?.continuation).assertEqual('clues');
+      expect(f.play.automaticClue).assertNull();
+      expect(f.gate.questionInteractionReady()).assertFalse();
+      expect(f.gate.handleBack({
+        requestMinigameExit: () => false, resetMinigame: () => {}, closeClueMedia: () => false,
+        closeGameplaySheet: () => {}, finishAnswerBurst: (burst, advance) => f.play.finishAnswerBurst(burst, advance),
+        journeyBack: () => false
+      })).assertTrue();
+      expect(f.gate.visibleAnswerBurst()).assertNull();
+      expect(f.play.automaticClue === video).assertTrue();
+      expect(f.gate.questionInteractionReady()).assertTrue();
+      expect(f.play.activeIndex).assertEqual(0);
+      f.play.finishAutomaticClue(video, true);
+      expect(f.play.activeIndex).assertEqual(1);
+      expect(f.play.automaticClue).assertNull();
+      f.play.leave();
     });
 
     it('waitsForAccountNarrativeAndTheDisplayedJourneyNote', 0, async () => {

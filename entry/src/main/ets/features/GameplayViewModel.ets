@@ -2,7 +2,7 @@ import { GameRepository } from '../business/GameRepository';
 import { isNarrativeClue } from '../business/GameplayClues';
 import { GameplayClue, GameplayCompletionTarget, GameplayLevel, GameplayMinigameMode, GameplayMinigameSubmitInput,
   GameplaySnapshot } from '../business/GameplayModels';
-import { gameplayBlockedReason, isGameplayMinigameAllowed, isRetryableGameplayError,
+import { GameplayAnswerBlock, gameplayAnswerBlock, isGameplayMinigameAllowed, isRetryableGameplayError,
   isTransientGameplayRefreshFailure, projectGameplayMinigameDock } from '../business/GameplayRules';
 import { GameFailure, isPlayerSessionFailure, Player } from '../business/Models';
 import { ReadCancellation } from '../business/ReadCancellation';
@@ -11,6 +11,7 @@ import { AccountScoped } from './session/AccountScoped';
 import { widgetResourceUnavailable } from './WidgetSync';
 import { GameplayMinigameLaunch } from './GameplayMinigameLaunch';
 import { MinigameSettlement } from './GameplayMinigameSession';
+import { GameplayAnswerToastState } from './gameplay/GameplayAnswerToastState';
 import { GameplaySubmissionCoordinator, GameplaySubmissionScope, GameplaySubmissionState } from './gameplay/GameplaySubmissionCoordinator';
 import { GameplayDraftStore, GameplayRestoredForm } from './gameplay/GameplayDraftStore';
 import { GameplayPoller } from './gameplay/GameplayPoller';
@@ -40,11 +41,10 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
   @Trace draftAnswer: string = '';
   @Trace submitting: boolean = false;
   @Trace retryAnswer: boolean = false;
-  @Trace answerError: string = '';
+  readonly answerToast: GameplayAnswerToastState = new GameplayAnswerToastState();
   @Trace feedback: string = '';
   @Trace feedbackDanger: boolean = false;
   @Trace feedbackVersion: number = 0;
-  @Trace feedbackTransient: boolean = false;
   @Trace completionRevision: number = 0;
   @Trace finaleStage: FinaleStage = 'idle';
   @Trace completionClues: GameplayClue[] = [];
@@ -184,7 +184,6 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
 
   private clearQuestionFacts(): void {
     this.cancelAutomaticClues();
-    this.cancelAutoAdvance();
     this.contentGeneration++;
     this.snapshot = null;
     this.activeIndex = 0;
@@ -194,7 +193,7 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
     this.refreshError = '';
     this.assignmentSyncFailed = false;
     this.setPlayerSyncFailed(false);
-    this.answerError = '';
+    this.answerToast.clear();
     this.feedback = '';
     this.feedbackDanger = false;
     this.answerJudgment = null;
@@ -205,6 +204,7 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
     if (snapshot.detail.id !== this.assignmentId || snapshot.detail.player !== this.owner) {
       throw new GameFailure('CONTRACT_ERROR', '服务返回的场次身份不一致。');
     }
+    if (this.currentLevel()?.id !== snapshot.levels[this.activeIndex]?.id) { this.answerToast.clear(); }
     this.snapshot = snapshot;
     this.visible = snapshot.detail.startedAt.length > 0;
     this.error = '';
@@ -225,6 +225,8 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
   cancelAutomaticClues(keepDestination: boolean = false): void {
     this.presentation.cancelAutomaticClues(keepDestination);
   }
+
+  suspendClueReading(): void { this.presentation.suspendClueReading(); }
 
   cancelRankUpPresentation(): void { this.presentation.cancelRankUpPresentation(); }
 
@@ -285,12 +287,17 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
   private restoreForm(index: number): void {
     if (this.snapshot === null) { return; }
     const form: GameplayRestoredForm = this.drafts.restoreForm(this.snapshot, index);
+    if (this.activeIndex !== form.activeIndex) { this.answerToast.clear(); }
     this.activeIndex = form.activeIndex;
     this.retryAnswer = form.retryAnswer;
     this.draftAnswer = form.answer;
   }
 
-  blockedReason(): string { return gameplayBlockedReason(this.snapshot, this.currentLevel(), this.activeIndex, this.now); }
+  get answerBlock(): GameplayAnswerBlock | null {
+    return gameplayAnswerBlock(this.snapshot, this.currentLevel(), this.activeIndex, this.now);
+  }
+
+  blockedReason(): string { return this.answerBlock?.message ?? ''; }
 
   answerEditable(): boolean {
     return !this.presentation.presentingEntryClues() && this.owner.length > 0 && !this.loading && !this.starting && !this.submitting &&
@@ -309,7 +316,6 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
     }
     this.draftAnswer = value;
     this.drafts.edit(this.assignmentId, level, value);
-    this.answerError = '';
     this.feedback = '';
   }
 
@@ -332,7 +338,7 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
   private selectQuestion(index: number): void {
     this.minigame.reset();
     this.restoreForm(index);
-    this.answerError = '';
+    this.answerToast.clear();
     this.feedback = '';
     this.answerJudgment = null;
   }
@@ -349,6 +355,7 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
   }
 
   private beginEntry(id: string): GameplaySubmissionScope {
+    this.answerToast.clear();
     this.revision++;
     this.assignmentId = id;
     return this.submissionScope();
@@ -378,7 +385,6 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
     const revision: number = ++this.revision;
     const index: number = keepPosition ? this.activeIndex : -1;
     this.cancelAutomaticClues();
-    this.cancelAutoAdvance();
     this.assignmentId = id;
     this.visible = true;
     this.loading = true;
@@ -387,7 +393,7 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
     this.errorCode = '';
     this.refreshError = '';
     this.setAssignmentSyncFailed(false);
-    this.answerError = '';
+    this.answerToast.clear();
     this.feedback = '';
     this.answerJudgment = null;
     this.presentation.clearCompletion();
@@ -422,6 +428,7 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
       this.error.length === 0 && this.snapshot.detail.status !== 'cancelled' &&
       !this.loading && !this.starting && !this.submitting && !this.retryEntry && !this.retryAnswer &&
       !this.advancing && !this.refreshing && this.rankUp === null &&
+      this.answerBurst?.continuation !== 'clues' &&
       (this.automaticClue === null || (handoffClue?.kind === 'text' && this.automaticClue === handoffClue));
   }
 

@@ -1,6 +1,7 @@
 import { ordinaryClues } from '../../business/GameplayClues';
 import { GameplayClue, GameplayCompletionTarget, GameplayContentBlock, GameplayLevel,
   GameplayOption, GameplaySnapshot } from '../../business/GameplayModels';
+import { GameplayAnswerBlock } from '../../business/GameplayRules';
 import { externalClueLinkHref } from '../../platform/network/ExternalClueLink';
 import { GameplayComposerAction, GameplayComposerView } from '../GameplayAnswerComposer';
 import { GameplayProgressItem } from '../GameplayChrome';
@@ -138,13 +139,16 @@ export function hasHints(snapshot: GameplaySnapshot | null, id: string): boolean
   return contentBlocks(snapshot, id).some((block: GameplayContentBlock) => block.hint.trim().length > 0);
 }
 
-export function hasAnswerFeedback(play: GameplayViewModel): boolean {
-  return !play.retryAnswer && (play.answerError.length > 0 ||
-    (play.feedback.length > 0 && play.answerJudgment?.correct !== false));
+export type GameplayQuestionSeal = 'cooldown' | 'locked';
+
+export function questionBlockNotice(play: GameplayViewModel): GameplayAnswerBlock | null {
+  const level: GameplayLevel | null = play.currentLevel();
+  return !level?.question || currentCompleted(level) ? null : play.answerBlock;
 }
 
-export function answerFeedbackDanger(play: GameplayViewModel): boolean {
-  return play.answerError.length > 0 || play.feedbackDanger;
+export function questionSeal(notice: GameplayAnswerBlock | null): GameplayQuestionSeal | null {
+  const kind = notice?.kind;
+  return kind === 'cooldown' || kind === 'locked' ? kind : null;
 }
 
 export function resolveFinalDestination(stage: FinaleStage, visible: boolean, error: string,

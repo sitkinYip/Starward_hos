@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameplayLevel, GameplayMinigameConfig, GameplayQuestion, GameplaySnapshot } from '../main/ets/business/GameplayModels';
-import { GameplayMinigameAccess, GameplayMinigameDockState, gameplayBlockedReason, isGameplayMinigameAllowed,
+import { GameplayMinigameAccess, GameplayMinigameDockState, gameplayAnswerBlock, gameplayBlockedReason, isGameplayMinigameAllowed,
   isRetryableGameplayError, isTransientGameplayRefreshFailure, projectGameplayMinigameDock,
   validateGameplayAnswer } from '../main/ets/business/GameplayRules';
 import { GameFailure } from '../main/ets/business/Models';
@@ -32,10 +32,13 @@ export default function gameplayRulesTests(): void {
       const snapshot: GameplaySnapshot = activeMinigame();
       const level: GameplayLevel = snapshot.levels[0];
       level.cooldownUntil = '2026-12-08T00:01:03.001Z';
+      expect(gameplayAnswerBlock(snapshot, level, 0, NOW)?.kind).assertEqual('cooldown');
       expect(gameplayBlockedReason(snapshot, level, 0, NOW)).assertEqual('距离再次尝试还有 01:04');
       expect(gameplayBlockedReason(snapshot, level, 0, NOW + 64000)).assertEqual('');
+      expect(gameplayAnswerBlock(snapshot, level, 0, NOW + 64000)).assertNull();
       expect(level.cooldownUntil).assertEqual('2026-12-08T00:01:03.001Z');
       level.locked = true;
+      expect(gameplayAnswerBlock(snapshot, level, 0, NOW)?.kind).assertEqual('locked');
       expect(gameplayBlockedReason(snapshot, level, 0, NOW)).assertEqual('此题已永久锁定');
       snapshot.detail.status = 'cancelled';
       expect(gameplayBlockedReason(snapshot, level, 0, NOW)).assertEqual('本场冒险已取消。');
@@ -49,6 +52,7 @@ export default function gameplayRulesTests(): void {
       expect(gameplayBlockedReason(snapshot, level, 0, Date.parse(snapshot.detail.startsAt))).assertEqual('');
       expect(gameplayBlockedReason(snapshot, level, 0, Date.parse(snapshot.detail.endsAt)))
         .assertEqual('本次冒险已经结束。');
+      expect(gameplayAnswerBlock(snapshot, level, 0, Date.parse(snapshot.detail.endsAt))?.kind).assertEqual('info');
       expect(gameplayBlockedReason(snapshot, level, 1, NOW)).assertEqual('请先完成前面的题目。');
       expect(validateGameplayAnswer('  ')).assertEqual('请先输入或选择答案。');
       expect(validateGameplayAnswer(' ' + '星'.repeat(4000) + ' ')).assertEqual('');

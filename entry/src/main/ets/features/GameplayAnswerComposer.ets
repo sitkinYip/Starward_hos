@@ -142,7 +142,7 @@ export struct GameplayAnswerComposer {
           this.choices()
         } else {
           StarwardAnswerInput({ value: this.view.answer, placeholder: this.view.placeholder,
-            editable: this.view.editable, nativeDock: this.nativeDock, reducedMotion: this.reducedMotion,
+            editable: this.view.editable, submitting: this.view.submitting, nativeDock: this.nativeDock, reducedMotion: this.reducedMotion,
             focusChanged: (focused: boolean) => this.focusChanged(focused),
             editingChanged: (editing: boolean) => this.editingChanged(editing),
             changed: (value: string) => this.changeAnswer(value) }).layoutWeight(1)

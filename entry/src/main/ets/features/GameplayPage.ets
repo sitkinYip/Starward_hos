@@ -1,13 +1,16 @@
 import { Binding } from '@kit.ArkUI';
 import { GameNotification } from '../business/GameNotification';
+import { GameplayAnswerBlock } from '../business/GameplayRules';
 import { StarwardAnswerDock, StarwardAnswerDockLayout } from './gameplay/ui/StarwardAnswerDock';
 import { StarwardAnswerRecovery } from './gameplay/ui/StarwardAnswerRecovery';
+import { StarwardAnswerToast } from './gameplay/ui/StarwardAnswerToast';
 import { StarwardAssignmentRequest } from '../ui/primitives/StarwardAssignmentRequest';
 import { StarwardGlassDialog } from '../ui/primitives/StarwardGlassDialog';
 import { StarwardModalBackdropState } from '../ui/primitives/StarwardGlassBackdrop';
 import { StarwardImageViewerCover } from '../ui/media/StarwardImageViewer';
 import { StarwardIncorrectAnswer } from './gameplay/ui/StarwardIncorrectAnswer';
 import { StarwardJourneyNotificationDialog } from '../ui/primitives/StarwardJourneyNotificationDialog';
+import { StarwardPenaltyPill } from './gameplay/ui/StarwardPenaltyPill';
 import { StarwardRefresh } from '../ui/primitives/StarwardRefresh';
 import { StarwardStarBurstOverlay } from './gameplay/ui/StarwardStarBurstOverlay';
 import { AssignmentAtmosphereState } from './AssignmentAtmosphereState';
@@ -17,6 +20,7 @@ import { GameplayMinigameSession } from './GameplayMinigameSession';
 import { GameplayViewModel } from './GameplayViewModel';
 import { JourneyNotificationsViewModel } from './JourneyNotificationsViewModel';
 import { MiniGameHostOverlay } from './MiniGameHostOverlay';
+import { GameplayAnswerToastMessage } from './gameplay/GameplayAnswerToastState';
 import { GameplayClueDialogContent, GameplayCompletionNoticeContent, GameplayRankNoticeContent } from
   './gameplay/GameplayDialogContent';
 import { ClueDialogRequest, CompletionNoticeRequest, RankDialogRequest } from './gameplay/GameplayDialogHost';
@@ -24,7 +28,7 @@ import { GameplayFloatingLayer } from './gameplay/GameplayFloatingLayer';
 import { GameplayPageCoordinator } from './gameplay/GameplayPageCoordinator';
 import { GameplayPageInputs } from './gameplay/GameplayPageInputs';
 import { GameplayQuestionCard } from './gameplay/GameplayQuestionCard';
-import { choicePopupStatus } from './gameplay/GameplayQuestionProjection';
+import { choicePopupStatus, GameplayQuestionSeal, questionBlockNotice, questionSeal } from './gameplay/GameplayQuestionProjection';
 import { clueDialogHeight, foregroundTopInset, safeBottom } from './gameplay/GameplayScrollCoordinator';
 import { GameplayChoiceOptionsContent, GameplayHintSheetContent, gameplaySheetMediaCovers, gameplayVideoViewer } from
   './gameplay/GameplaySheetContent';
@@ -115,7 +119,10 @@ export struct GameplayPage {
     this.inputs.bottomClearance = this.bottomClearance;
     this.inputs.leftInset = this.leftInset;
     this.inputs.rightInset = this.rightInset;
-    if (this.appeared && wasNarrativeCovered !== this.inputs.narrativeCovered) { this.scene.narrativeCoverChanged(); }
+    if (this.appeared) {
+      if (wasNarrativeCovered !== this.inputs.narrativeCovered) { this.scene.narrativeCoverChanged(); }
+      this.scene.syncPenaltyVisibility();
+    }
   }
 
   @Computed private get scenePlayerId(): string { return this.inputs.playerId; }
@@ -147,10 +154,9 @@ export struct GameplayPage {
     return this.inputs.accountCovered || this.inputs.narrativeCovered || this.scene.gate.recoveryVisible;
   }
 
-  @Computed
-  private get feedbackScrollBlocked(): boolean {
-    return this.inputs.keyboardVisible || this.play.submitting || this.scene.dialogs.sheet !== null;
-  }
+  @Computed private get answerToast(): GameplayAnswerToastMessage | null { return this.scene.visibleAnswerToast(); }
+  @Computed private get floatingPenalty(): GameplayAnswerBlock | null { return this.scene.visibleFloatingPenalty(); }
+  @Computed private get penaltyKind(): GameplayQuestionSeal | null { return questionSeal(questionBlockNotice(this.play)); }
 
   @Computed
   private get recoveryReady(): boolean {
@@ -164,7 +170,9 @@ export struct GameplayPage {
   }
 
   @Monitor('titleHidden', 'titleCovered')
-  private publishTitleVisibility(): void { this.titleVisibilityChanged(this.titleHidden, this.titleCovered); }
+  private publishTitleVisibility(): void {
+    this.titleVisibilityChanged(this.titleHidden, this.titleCovered);
+  }
 
   @Monitor('readingNeedsTitle')
   private revealTitleForInput(): void { if (this.readingNeedsTitle) { this.scene.scroll.revealTitle(); } }
@@ -178,8 +186,8 @@ export struct GameplayPage {
   @Monitor('positionReady')
   private scheduleQuestionPosition(): void { this.scene.scheduleQuestionPosition(); }
 
-  @Monitor('feedbackScrollBlocked')
-  private revealNewFeedback(): void { this.scene.revealNewFeedback(); }
+  @Monitor('penaltyKind')
+  private resetPenaltyMeasurement(): void { this.scene.scroll.resetPenaltyKind(this.positionKey(), this.penaltyKind); }
 
   @Monitor('questionCovered', 'play.answerBurst')
   private questionCoversChanged(): void { this.scene.questionCoversChanged(); }
@@ -196,7 +204,7 @@ export struct GameplayPage {
   @Monitor('inlineVideoObscured')
   private inlineVideoOverlayChanged(): void { if (this.inlineVideoObscured) { this.scene.media.stopInlineVideo(); } }
 
-  @Monitor('automaticClueReady', 'play.automaticClue', 'journeyCandidate')
+  @Monitor('automaticClueReady', 'play.automaticClue', 'play.answerBurst', 'journeyCandidate')
   private automaticClueChanged(): void { this.scene.clues.automaticClueChanged(); }
 
   @Monitor('completionReady', 'play.completionRevision')
@@ -267,16 +275,16 @@ export struct GameplayPage {
         selectQuestion: (index: number) => this.scene.selectQuestion(index),
         selectSwipedQuestion: (id: string) => this.scene.selectSwipedQuestion(id),
         questionSwiperSettled: (id: string) => this.scene.questionSwiperSettled(id),
-        measureNewFeedback: (levelId: string, revision: number, area: Area) =>
-          this.scene.measureNewFeedback(levelId, revision, area),
+        measurePenalty: (owner: string, kind: GameplayQuestionSeal, area: Area) =>
+          this.scene.measurePenalty(owner, kind, area),
         leave: () => this.leave() })
     }.id('gameplay-page').width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
       .clipContent(ContentClipMode.BOUNDARY)
-      .onDidScroll(() => this.scene.scroll.syncTitle(this.scene.answerFocused, this.inputs.keyboardVisible))
+      .onDidScroll(() => this.scene.readingScrolled())
       .onAreaChange((_previous: Area, current: Area) => {
         this.inputs.measureViewport(current);
         this.scene.scheduleQuestionPosition();
-        this.scene.revealNewFeedback();
+        this.scene.syncPenaltyVisibility();
       })
       .bindContentCover(this.scene.dialogs.textClue === null && this.scene.dialogs.sheet === null &&
         this.scene.media.videoViewer.visible, gameplayVideoViewer(this.scene.media, this.inputs),
@@ -402,6 +410,29 @@ export struct GameplayPage {
         this.scene.dialogs.gameplaySheetOptions())
   }
 
+  private feedbackMaxWidth(): number {
+    const available: number = this.inputs.viewportWidth - this.leftInset - this.rightInset;
+    return Math.min(460, Math.max(40, available - 32));
+  }
+
+  @Builder
+  private topFeedback() {
+    if (this.answerToast !== null || this.floatingPenalty !== null) {
+      Column({ space: 8 }) {
+        ForEach(this.answerToast === null ? [] : [this.answerToast], (toast: GameplayAnswerToastMessage) => {
+          StarwardAnswerToast({ toast: toast, maxWidth: this.feedbackMaxWidth(), reducedMotion: this.reducedMotion,
+            dismiss: (id: number) => this.play.answerToast.dismiss(id) })
+        }, (toast: GameplayAnswerToastMessage) => toast.id.toString())
+        if (this.floatingPenalty !== null) {
+          StarwardPenaltyPill({ notice: this.floatingPenalty, maxWidth: this.feedbackMaxWidth(),
+            reducedMotion: this.reducedMotion, returnToQuestion: () => this.scene.returnToPenalty() })
+        }
+      }.width('100%').alignItems(HorizontalAlign.Center).position({ left: 0, top: 0 })
+        .padding({ top: this.scene.topFeedbackInset(), left: this.leftInset, right: this.rightInset })
+        .hitTestBehavior(HitTestMode.Transparent)
+    }
+  }
+
   build() {
     Stack({ alignContent: Alignment.Top }) {
       if (this.play.loading && this.play.snapshot === null && this.play.error.length === 0) {
@@ -412,6 +443,7 @@ export struct GameplayPage {
       } else {
         this.gameplayForeground()
       }
+      this.topFeedback()
       StarwardGlassDialog({ visible: this.scene.gate.recoveryVisible && clueDialogHeight(this.inputs) > 0 &&
         this.inputs.viewportWidth > 40,
         panelWidth: Math.min(460, this.inputs.viewportWidth - 40), reducedMotion: this.reducedMotion,
@@ -433,9 +465,7 @@ export struct GameplayPage {
       if (this.scene.gate.visibleAnswerBurst() !== null) {
         Stack() {
           ForEach(this.visibleAnswerBursts(), (burst: GameplayAnswerBurst) => {
-            StarwardStarBurstOverlay({ title: burst.completed ? '全部完成' : '回答正确', xpDelta: burst.xpDelta,
-              actionLabel: burst.nextIndex >= 0 ? '下一题' : '继续', autoAdvance: burst.autoAdvance,
-              reducedMotion: this.reducedMotion,
+            StarwardStarBurstOverlay({ burst: burst, reducedMotion: this.reducedMotion,
               proceed: () => this.scene.finishAnswerBurst(burst, true),
               dismiss: () => this.scene.finishAnswerBurst(burst, false) })
           }, (burst: GameplayAnswerBurst) => burst.id.toString())
@@ -444,6 +474,6 @@ export struct GameplayPage {
       Column() {}.width(0).height(0)
         .bindContentCover(this.play.minigame.session !== null && this.minigameReady,
           this.minigameHostCover(), this.minigameHostCoverOptions())
-    }.width('100%').height('100%')
+    }.width('100%').height('100%').ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
   }
 }

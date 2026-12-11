@@ -2,9 +2,11 @@ import { entryAutomaticClues } from '../../business/GameplayClues';
 import { GameplayAnswerResult, GameplayClue, GameplayCompletionTarget, GameplayLevel,
   GameplaySnapshot } from '../../business/GameplayModels';
 import { currentGameplayFinaleTarget, GameplaySuccessPresentation } from '../../business/GameplaySettlement';
-import { FinaleStage, GameplayAnswerBurst, GameplayRankUp } from './GameplayTypes';
+import { FinaleStage, GameplayAnswerBurst, GameplayBurstContinuation, GameplayRankUp } from './GameplayTypes';
 
 const MANUAL_BURST_IDLE_MS: number = 3000;
+const CLUE_BURST_DELAY_MS: number = 1800;
+const AUTO_NEXT_DELAY_MS: number = 1500;
 
 export interface GameplayPresentationState {
   completionRevision: number;
@@ -18,7 +20,6 @@ export interface GameplayPresentationState {
   readonly activeIndex: number;
   readonly refreshing: boolean;
   canMoveTo(index: number): boolean;
-  moveTo(index: number): void;
   answerBurstCurrent(burst: GameplayAnswerBurst): boolean;
   imageOwnerKey(): string;
   currentLevel(): GameplayLevel | null;
@@ -27,8 +28,7 @@ export interface GameplayPresentationState {
 export class GameplayPresentationCoordinator {
   private readonly state: GameplayPresentationState;
   private readonly selectQuestion: (index: number) => void;
-  private advanceTimer: number = -1;
-  private burstDismissTimer: number = -1;
+  private burstTimer: number = -1;
   private automaticClueQueue: GameplayClue[] = [];
   private finaleTarget: GameplayCompletionTarget | null = null;
   private entryClueSequence: boolean = false;
@@ -64,31 +64,25 @@ export class GameplayPresentationCoordinator {
 
   presentAnswer(plan: GameplaySuccessPresentation, result: GameplayAnswerResult, submittedIndex: number,
     clueGeneration: number, autoNextDelay: number, isCurrent: () => boolean): void {
-    if (plan.rankUp !== null) { this.pendingRankUp = plan.rankUp; }
     if (clueGeneration !== this.clueGeneration) { return; }
+    if (plan.rankUp !== null) { this.pendingRankUp = plan.rankUp; }
     if (plan.kind === 'finale') {
       this.presentFinale(plan.automaticClues, plan.completionClues ?? [], plan.finaleTarget);
-    } else if (plan.kind === 'automatic') {
-      this.automaticClueQueue = plan.automaticClues;
-      this.pendingCompletionClues = plan.completionClues;
-      this.clueAdvanceIndex = plan.clueAdvanceIndex;
-      this.state.automaticClue = this.automaticClueQueue.shift() ?? null;
     } else if (plan.kind === 'completion') {
       this.presentCompletion(plan.completionClues ?? []);
     } else {
-      this.presentRegularSuccess(result, plan.level, submittedIndex, autoNextDelay, isCurrent);
+      this.presentSuccessBurst(plan, result, submittedIndex, autoNextDelay, isCurrent);
     }
   }
 
   moveToQuestion(index: number): void {
     if (this.state.answerBurst !== null && this.state.answerBurstCurrent(this.state.answerBurst)) {
-      this.clearAnswerBurst();
-      this.cancelAutoAdvance();
-      this.advanceSettledAnswer(index);
+      this.clearQueuedClues();
+      this.selectQuestion(index);
+      this.presentPendingRankUp();
       return;
     }
     this.cancelAutomaticClues(this.state.finaleStage === 'destination');
-    this.cancelAutoAdvance();
     this.selectQuestion(index);
   }
 
@@ -97,30 +91,34 @@ export class GameplayPresentationCoordinator {
   }
 
   cancelAutoAdvance(): void {
-    if (this.advanceTimer !== -1) {
-      clearTimeout(this.advanceTimer);
-      this.advanceTimer = -1;
-      if (this.state.answerBurst?.autoAdvance === true) { this.clearAnswerBurst(); }
+    if (this.state.answerBurst?.autoAdvance === true) {
+      this.clearAnswerBurst();
       this.presentPendingRankUp();
     }
     this.clueAdvanceIndex = -1;
-    this.state.advancing = false;
   }
 
   cancelAutomaticClues(keepDestination: boolean = false): void {
-    const hadBurst: boolean = this.state.answerBurst !== null;
-    this.clearAnswerBurst();
-    this.clueGeneration++;
-    this.automaticClueQueue = [];
+    this.clearQueuedClues();
     this.entryClueSequence = false;
-    this.pendingCompletionClues = null;
-    this.clueAdvanceIndex = -1;
     this.state.automaticClue = null;
     if (!keepDestination || this.state.finaleStage !== 'destination') {
       this.clearFinale();
       this.cancelRankUpPresentation();
     }
-    if (hadBurst) { this.cancelAutoAdvance(); }
+  }
+
+  suspendClueReading(): void {
+    this.clearQueuedClues();
+    if (this.state.finaleStage === 'idle') { this.cancelRankUpPresentation(); }
+  }
+
+  private clearQueuedClues(): void {
+    this.clearAnswerBurst();
+    this.clueGeneration++;
+    this.automaticClueQueue = [];
+    this.pendingCompletionClues = null;
+    this.clueAdvanceIndex = -1;
   }
 
   private clearFinale(): void {
@@ -148,29 +146,33 @@ export class GameplayPresentationCoordinator {
 
   finishAnswerBurst(burst: GameplayAnswerBurst, advance: boolean): void {
     if (!this.state.answerBurstCurrent(burst) || (advance && burst.autoAdvance)) { return; }
-    const nextIndex: number = this.state.activeIndex + 1;
-    if (advance && burst.nextIndex >= 0 && !this.state.refreshing && this.state.canMoveTo(nextIndex)) {
-      this.state.moveTo(nextIndex);
+    this.continueAfterBurst(burst, advance);
+  }
+
+  private continueAfterBurst(burst: GameplayAnswerBurst, advance: boolean): void {
+    this.clearAnswerBurst();
+    if (burst.continuation === 'clues') {
+      this.state.automaticClue = this.automaticClueQueue.shift() ?? null;
       return;
     }
-    this.clearAnswerBurst();
-    this.cancelAutoAdvance();
+    if (advance && burst.nextIndex > this.state.activeIndex && !this.state.refreshing &&
+      this.state.canMoveTo(burst.nextIndex) && (!burst.autoAdvance || this.state.snapshot?.detail.currentIndex === burst.nextIndex)) {
+      this.selectQuestion(burst.nextIndex);
+    }
     this.presentPendingRankUp();
   }
 
   discardAnswerBurst(): void {
-    if (this.state.answerBurst === null) { return; }
-    this.clearAnswerBurst();
-    this.cancelRankUpPresentation();
-    this.cancelAutoAdvance();
+    if (this.state.answerBurst !== null) { this.cancelAutomaticClues(); }
   }
 
   private clearAnswerBurst(): void {
-    if (this.burstDismissTimer !== -1) {
-      clearTimeout(this.burstDismissTimer);
-      this.burstDismissTimer = -1;
+    if (this.burstTimer !== -1) {
+      clearTimeout(this.burstTimer);
+      this.burstTimer = -1;
     }
     this.state.answerBurst = null;
+    this.state.advancing = false;
   }
 
   finishCompletionPresentation(revision: number): void {
@@ -246,62 +248,51 @@ export class GameplayPresentationCoordinator {
     this.finishCompletionPresentation(revision);
   }
 
-  private presentRegularSuccess(result: GameplayAnswerResult, level: GameplayLevel | undefined,
+  private presentSuccessBurst(plan: GameplaySuccessPresentation, result: GameplayAnswerResult,
     submittedIndex: number, autoNextDelay: number, isCurrent: () => boolean): void {
     const snapshot: GameplaySnapshot = result.assignment;
     const completed: boolean = snapshot.detail.status === 'completed';
+    const level: GameplayLevel | undefined = plan.level;
     if (level === undefined || level.id !== this.state.currentLevel()?.id || level.completedAt.length === 0 ||
       (!completed && snapshot.detail.status !== 'active')) {
       this.presentPendingRankUp();
       return;
     }
-    const autoIndex: number = snapshot.detail.currentIndex;
-    const autoAdvance: boolean = level.autoNext && !completed && autoIndex > submittedIndex &&
-      !!snapshot.levels[autoIndex]?.question;
-    const delay: number = Number.isFinite(autoNextDelay) ? Math.max(0, Math.min(1500, autoNextDelay)) : 0;
-    if (autoAdvance && delay === 0) {
-      this.advanceSettledAnswer(autoIndex);
+    if (plan.kind === 'automatic') {
+      this.automaticClueQueue = plan.automaticClues;
+      this.pendingCompletionClues = plan.completionClues;
+      this.clueAdvanceIndex = plan.autoNextIndex;
+      this.showBurst(level.id, completed, result.xpDelta, -1, 'clues', CLUE_BURST_DELAY_MS, isCurrent);
       return;
     }
-    const nextIndex: number = autoAdvance ? autoIndex :
-      !completed && snapshot.levels[submittedIndex + 1]?.question ? submittedIndex + 1 : -1;
-    const burst: GameplayAnswerBurst = new GameplayAnswerBurst(++this.answerBurstSequence, this.state.imageOwnerKey(),
-      level.id, completed, result.xpDelta, nextIndex, autoAdvance);
-    this.state.answerBurst = burst;
-    if (!autoAdvance) {
-      this.scheduleManualBurstDismissal(burst);
-      return;
-    }
-    this.state.advancing = true;
-    const timer: number = setTimeout(() => {
-      if (this.advanceTimer !== timer) { return; }
-      this.advanceTimer = -1;
-      this.state.advancing = false;
-      if (!isCurrent() || this.state.answerBurst !== burst) { return; }
-      if (!this.state.answerBurstCurrent(burst)) {
-        this.discardAnswerBurst();
-      } else if (this.state.activeIndex === submittedIndex && this.state.snapshot?.detail.currentIndex === autoIndex &&
-        this.state.canMoveTo(autoIndex)) {
-        this.advanceSettledAnswer(autoIndex);
+    if (plan.autoNextIndex >= 0) {
+      const delay: number = Number.isFinite(autoNextDelay) ? Math.max(0, Math.min(AUTO_NEXT_DELAY_MS, autoNextDelay)) : 0;
+      if (delay === 0) {
+        this.selectQuestion(plan.autoNextIndex);
+        this.presentPendingRankUp();
       } else {
-        this.finishAnswerBurst(burst, false);
+        this.showBurst(level.id, completed, result.xpDelta, plan.autoNextIndex, 'next', delay, isCurrent);
       }
-    }, delay);
-    this.advanceTimer = timer;
+      return;
+    }
+    const nextIndex: number = !completed && snapshot.levels[submittedIndex + 1]?.question ? submittedIndex + 1 : -1;
+    this.showBurst(level.id, completed, result.xpDelta, nextIndex, 'manual', MANUAL_BURST_IDLE_MS, isCurrent);
   }
 
-  private scheduleManualBurstDismissal(burst: GameplayAnswerBurst): void {
-    const timer: number = setTimeout(() => {
-      if (this.burstDismissTimer !== timer) { return; }
-      this.burstDismissTimer = -1;
-      if (this.state.answerBurstCurrent(burst)) { this.finishAnswerBurst(burst, false); }
-    }, MANUAL_BURST_IDLE_MS);
-    this.burstDismissTimer = timer;
-  }
-
-  private advanceSettledAnswer(index: number): void {
+  private showBurst(levelId: string, completed: boolean, xpDelta: number, nextIndex: number,
+    continuation: GameplayBurstContinuation, durationMs: number, isCurrent: () => boolean): void {
     this.clearAnswerBurst();
-    this.selectQuestion(index);
-    this.presentPendingRankUp();
+    const burst = new GameplayAnswerBurst(++this.answerBurstSequence, this.state.imageOwnerKey(),
+      levelId, completed, xpDelta, nextIndex, continuation, durationMs);
+    this.state.answerBurst = burst;
+    this.state.advancing = burst.autoAdvance;
+    this.burstTimer = setTimeout(() => {
+      if (this.state.answerBurst !== burst) { return; }
+      if (!this.state.answerBurstCurrent(burst) || (burst.continuation !== 'manual' && !isCurrent())) {
+        this.discardAnswerBurst();
+        return;
+      }
+      this.continueAfterBurst(burst, burst.autoAdvance);
+    }, durationMs);
   }
 }

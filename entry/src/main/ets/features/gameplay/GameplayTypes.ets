@@ -41,6 +41,8 @@ export class AnswerDraft {
   }
 }
 
+export type GameplayBurstContinuation = 'manual' | 'clues' | 'next';
+
 export class GameplayAnswerBurst {
   readonly id: number;
   readonly owner: string;
@@ -48,18 +50,24 @@ export class GameplayAnswerBurst {
   readonly completed: boolean;
   readonly xpDelta: number;
   readonly nextIndex: number;
-  readonly autoAdvance: boolean;
+  readonly continuation: GameplayBurstContinuation;
+  readonly durationMs: number;
+  readonly expiresAt: number;
 
   constructor(id: number, owner: string, levelId: string, completed: boolean, xpDelta: number, nextIndex: number,
-    autoAdvance: boolean) {
+    continuation: GameplayBurstContinuation, durationMs: number) {
     this.id = id;
     this.owner = owner;
     this.levelId = levelId;
     this.completed = completed;
     this.xpDelta = xpDelta;
     this.nextIndex = nextIndex;
-    this.autoAdvance = autoAdvance;
+    this.continuation = continuation;
+    this.durationMs = durationMs;
+    this.expiresAt = Date.now() + durationMs;
   }
+
+  get autoAdvance(): boolean { return this.continuation === 'next'; }
 }
 
 export { GameplayRankUp, GameplayAnswerJudgment } from '../../business/GameplaySettlement';

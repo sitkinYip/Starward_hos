@@ -132,10 +132,13 @@ export struct AssignmentDestination {
   @Builder
   private gameplayTitle() {
     Column() {
-      StarwardSessionTitle({ title: this.gameplayTitleText(), backId: 'gameplay-title-back',
-        titleId: 'gameplay-session-title', inNavigationTitle: true, reducedMotion: this.reducedMotion, back: () => {
-          if (!this.navigation.assignment.handleJourneyBack(this.vm.play.visible)) { this.navigation.leaveGameplay(); }
-        } }).constraintSize({ maxWidth: GAMEPLAY_MAX_CONTENT_WIDTH })
+      Row() {
+        StarwardSessionTitle({ title: this.gameplayTitleText(), backId: 'gameplay-title-back',
+          titleId: 'gameplay-session-title', inNavigationTitle: true, reducedMotion: this.reducedMotion,
+          back: () => {
+            if (!this.navigation.assignment.handleJourneyBack(this.vm.play.visible)) { this.navigation.leaveGameplay(); }
+          } })
+      }.width('100%').constraintSize({ maxWidth: GAMEPLAY_MAX_CONTENT_WIDTH }).hitTestBehavior(HitTestMode.Transparent)
     }.id('gameplay-floating-title').width('100%').alignItems(HorizontalAlign.Center)
       .padding({ top: this.gameplayTitleTop(), left: Math.max(GAMEPLAY_TITLE_SIDE_GUTTER, this.leftInset),
         right: Math.max(GAMEPLAY_TITLE_SIDE_GUTTER, this.rightInset) })

@@ -136,6 +136,13 @@
       "name": "success_border",
       "value": "#571F8A70"
     },
+    { "name": "feedback_success_start", "value": "#1A1F8A70" },
+    { "name": "feedback_success_end", "value": "#051F8A70" },
+    { "name": "feedback_danger_start", "value": "#1AC94A54" },
+    { "name": "feedback_danger_end", "value": "#05C94A54" },
+    { "name": "feedback_accent_start", "value": "#1A2F6BDB" },
+    { "name": "feedback_accent_end", "value": "#052F6BDB" },
+    { "name": "feedback_clear", "value": "#00FFFFFF" },
     {
       "name": "answer_recovery_mask",
       "value": "#520E1830"
@@ -372,6 +379,7 @@
       "name": "modal_mask",
       "value": "#380E1830"
     },
+    { "name": "answer_result_mask", "value": "#D6EBF1FC" },
     {
       "name": "shadow",
       "value": "#17183470"
@@ -419,6 +427,8 @@
       "name": "glow_accent",
       "value": "#702F6BDB"
     },
+    { "name": "glow_success", "value": "#471F8A70" },
+    { "name": "glow_danger", "value": "#47C94A54" },
     {
       "name": "glow_accent_strong",
       "value": "#9E2F6BDB"
@@ -463,6 +473,19 @@
       "name": "glass_card_active_bottom",
       "value": "#F0EBF3FF"
     },
+    { "name": "toast_aurora_bg", "value": "#E0FFFFFF" },
+    { "name": "frost_border", "value": "#572F6BDB" },
+    { "name": "glow_frost", "value": "#292F6BDB" },
+    { "name": "frost_veil", "value": "#52C4DEFF" },
+    { "name": "frost_sheen", "value": "#B8FFFFFF" },
+    { "name": "frost_clear", "value": "#00C4DEFF" },
+    { "name": "frost_sheen_clear", "value": "#00FFFFFF" },
+    { "name": "seal_rose", "value": "#24C94A54" },
+    { "name": "seal_rose_clear", "value": "#00C94A54" },
+    { "name": "seal_aurora", "value": "#212F6BDB" },
+    { "name": "seal_aurora_clear", "value": "#002F6BDB" },
+    { "name": "seal_border", "value": "#5CC94A54" },
+    { "name": "glow_seal", "value": "#24C94A54" },
     { "name": "home_letter_stage", "value": "#E8EFFB" },
     { "name": "home_letter_paper", "value": "#FCFBF8" },
     { "name": "home_letter_paper_shade", "value": "#F7F5F0" },

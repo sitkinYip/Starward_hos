@@ -61,6 +61,7 @@ export struct StarwardAnswerInput {
   @Require @Param value: string;
   @Require @Param placeholder: string;
   @Require @Param editable: boolean;
+  @Param submitting: boolean = false;
   @Param nativeDock: boolean = false;
   @Param reducedMotion: boolean = true;
   @Event changed: (value: string) => void = () => {};
@@ -123,7 +124,8 @@ export struct StarwardAnswerInput {
         .border({ width: this.nativeDock && !this.showsFocus() ? 0 : 1, radius: 999, color: this.answerLineColor() })
         .outline({ width: this.showsFocus() ? 3 : 0, radius: 999, color: $r('app.color.accent_soft') })
         .animation({ duration: this.reducedMotion ? 0 : 320, curve: curves.cubicBezierCurve(0.22, 0.78, 0.18, 1) })
-        .enabled(this.editable)
+        .enabled(this.editable || (this.submitting && this.focused))
+        .onWillChange(() => this.editable)
         .onFocus(() => this.updateFocus(true))
         .onBlur(() => {
           this.updateEditing(false);
@@ -163,6 +165,7 @@ export struct StarwardAnswerSubmit {
     }.id('gameplay-submit').width(50).height(50).padding(0).flexShrink(0)
       .backgroundColor(Color.Transparent)
       .enabled(this.actionEnabled && !this.submitting)
+      .focusOnTouch(false)
       .clickEffect(starwardPress(this.reducedMotion, this.actionEnabled && !this.submitting))
       .accessibilityText(this.submitting ? '正在提交答案' : '提交答案')
       .onClick(() => this.action())

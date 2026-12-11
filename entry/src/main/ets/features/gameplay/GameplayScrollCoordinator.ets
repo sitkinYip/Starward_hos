@@ -1,5 +1,6 @@
 import { GAMEPLAY_TITLE_CLEARANCE, GAMEPLAY_TITLE_MIN_TOP } from '../GameplayChrome';
 import { GameplayPageInputs } from './GameplayPageInputs';
+import { GameplayQuestionSeal } from './GameplayQuestionProjection';
 
 export function safeBottom(inputs: GameplayPageInputs): number {
   return inputs.keyboardVisible ? 0 : Math.max(0, inputs.bottomClearance - 24);
@@ -81,23 +82,10 @@ export interface GameplayScrollPort {
   scrollTo: (offset: number, animated: boolean) => void;
 }
 
-interface GameplayFeedbackPosition {
-  revision: number;
+interface GameplayPenaltyPosition {
   owner: string;
-  contentTop: number;
-  height: number;
-}
-
-export interface GameplayFeedbackState {
-  levelId: string;
-  revision: number;
-  owner: string;
-  danger: boolean;
-  visible: boolean;
-  canScroll: boolean;
-  viewportTop: number;
-  viewportBottom: number;
-  reducedMotion: boolean;
+  kind: GameplayQuestionSeal;
+  contentBottom: number;
 }
 
 @ObservedV2
@@ -107,12 +95,13 @@ export class GameplayScrollCoordinator {
   @Trace composerRevealOwner: string = '';
   @Trace private swiperSettledOwner: string = '';
   @Trace private positionPending: boolean = false;
+  @Trace private floatingPenaltyOwner: string = '';
   private positionOwner: string = '';
   private positionTimer: number = -1;
   private lastScrollOffset: number = 0;
   private scrollMomentum: number = 0;
-  private consumedFeedbackRevision: number = 0;
-  private feedbackPosition: GameplayFeedbackPosition | null = null;
+  private penaltyPosition: GameplayPenaltyPosition | null = null;
+  private questionCardTop: number = Number.NaN;
   private nativeScroller: Scroller | undefined = undefined;
   private readonly port: GameplayScrollPort;
 
@@ -164,6 +153,9 @@ export class GameplayScrollCoordinator {
     this.positionOwner = owner;
     this.swiperSettledOwner = '';
     this.positionPending = owner.length > 0;
+    this.penaltyPosition = null;
+    this.floatingPenaltyOwner = '';
+    this.questionCardTop = Number.NaN;
     this.revealTitle();
     return true;
   }
@@ -188,35 +180,44 @@ export class GameplayScrollCoordinator {
     }, 0);
   }
 
-  startFeedback(revision: number): void { this.consumedFeedbackRevision = revision; }
+  measureQuestionCard(owner: string, area: Area): void {
+    if (owner !== this.positionOwner || owner.length === 0) { return; }
+    const top: number = Number(area.globalPosition.y);
+    if (Number.isFinite(top)) { this.questionCardTop = top + this.scrollOffset(); }
+  }
 
-  measureNewFeedback(levelId: string, revision: number, area: Area, state: GameplayFeedbackState): void {
-    if (levelId !== state.levelId || revision !== state.revision ||
-      revision <= this.consumedFeedbackRevision || !state.danger) { return; }
+  measurePenalty(owner: string, kind: GameplayQuestionSeal, area: Area, viewportTop: number): void {
+    if (owner !== this.positionOwner || owner.length === 0) { return; }
     const top: number = Number(area.globalPosition.y);
     const height: number = Number(area.height);
     if (!Number.isFinite(top) || !Number.isFinite(height) || height <= 0) { return; }
-    this.feedbackPosition = { revision, owner: state.owner, contentTop: top + this.scrollOffset(), height };
-    this.revealNewFeedback(state);
+    this.penaltyPosition = { owner, kind, contentBottom: top + height + this.scrollOffset() };
+    this.syncPenaltyVisibility(viewportTop);
   }
 
-  revealNewFeedback(state: GameplayFeedbackState): void {
-    const feedback: GameplayFeedbackPosition | null = this.feedbackPosition;
-    if (feedback === null) { return; }
-    if (feedback.owner.length === 0 || feedback.owner !== state.owner ||
-      feedback.revision !== state.revision || !state.visible || !state.danger) {
-      this.feedbackPosition = null;
-      return;
+  resetPenaltyKind(owner: string, kind: GameplayQuestionSeal | null): void {
+    if (owner === this.positionOwner && this.penaltyPosition?.kind !== kind) {
+      this.penaltyPosition = null;
+      this.floatingPenaltyOwner = '';
     }
-    if (!state.canScroll || state.viewportBottom <= state.viewportTop) { return; }
-    const top: number = feedback.contentTop - this.scrollOffset();
-    const bottom: number = top + feedback.height;
-    this.consumedFeedbackRevision = feedback.revision;
-    this.feedbackPosition = null;
-    if (top >= state.viewportTop && bottom <= state.viewportBottom) { return; }
-    const alignment: number = top < state.viewportTop || feedback.height > state.viewportBottom - state.viewportTop ?
-      state.viewportTop : state.viewportBottom - feedback.height;
-    this.port.scrollTo(Math.max(0, feedback.contentTop - alignment), !state.reducedMotion);
+  }
+
+  syncPenaltyVisibility(viewportTop: number): void {
+    const penalty: GameplayPenaltyPosition | null = this.penaltyPosition;
+    const offset: number = this.scrollOffset();
+    const owner: string = penalty !== null && penalty.owner === this.positionOwner && !this.positionPending &&
+      offset > 0 && penalty.contentBottom - offset <= viewportTop ? penalty.owner : '';
+    if (owner !== this.floatingPenaltyOwner) { this.floatingPenaltyOwner = owner; }
+  }
+
+  penaltyFloating(owner: string, kind: GameplayQuestionSeal): boolean {
+    return owner.length > 0 && this.floatingPenaltyOwner === owner && this.penaltyPosition?.kind === kind;
+  }
+
+  returnToQuestionTop(owner: string, kind: GameplayQuestionSeal, readingTop: number, reducedMotion: boolean): void {
+    if (this.penaltyFloating(owner, kind) && Number.isFinite(this.questionCardTop)) {
+      this.port.scrollTo(Math.max(0, this.questionCardTop - readingTop), !reducedMotion);
+    }
   }
 
   resetForDisappear(): void {
@@ -224,6 +225,9 @@ export class GameplayScrollCoordinator {
     this.positionTimer = -1;
     this.positionPending = false;
     this.swiperSettledOwner = '';
-    this.feedbackPosition = null;
+    this.positionOwner = '';
+    this.penaltyPosition = null;
+    this.floatingPenaltyOwner = '';
+    this.questionCardTop = Number.NaN;
   }
 }

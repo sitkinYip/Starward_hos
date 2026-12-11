@@ -1,106 +1,100 @@
-import { curves, LengthMetrics, UIUtils } from '@kit.ArkUI';
-import { STARWARD_RADIUS_CONTROL } from '../../../ui/core/StarwardRadii';
+import { curves, UIUtils } from '@kit.ArkUI';
+import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_ROUND } from '../../../ui/core/StarwardRadii';
+import { GameplayAnswerBlockKind } from '../../../business/GameplayRules';
 
-/** A single feedback event. Its lifetime affects this card only. */
+interface FeedbackPalette {
+  ink: Resource;
+  orb: Resource;
+  glow: Resource;
+  start: Resource;
+  end: Resource;
+}
+
+const SUCCESS_PALETTE: FeedbackPalette = {
+  ink: $r('app.color.success'), orb: $r('app.color.success_surface'), glow: $r('app.color.glow_success'),
+  start: $r('app.color.feedback_success_start'), end: $r('app.color.feedback_success_end')
+};
+const ACCENT_PALETTE: FeedbackPalette = {
+  ink: $r('app.color.accent'), orb: $r('app.color.accent_soft'), glow: $r('app.color.glow_accent'),
+  start: $r('app.color.feedback_accent_start'), end: $r('app.color.feedback_accent_end')
+};
+const FROST_PALETTE: FeedbackPalette = {
+  ink: $r('app.color.accent_text'), orb: $r('app.color.accent_soft'), glow: $r('app.color.glow_frost'),
+  start: $r('app.color.frost_veil'), end: $r('app.color.feedback_accent_end')
+};
+const SEAL_PALETTE: FeedbackPalette = {
+  ink: $r('app.color.danger'), orb: $r('app.color.danger_surface'), glow: $r('app.color.glow_seal'),
+  start: $r('app.color.seal_rose'), end: $r('app.color.seal_aurora')
+};
+
+export function questionBlockIcon(kind: GameplayAnswerBlockKind): Resource {
+  if (kind === 'locked') { return $r('app.media.icon_lock'); }
+  if (kind === 'cooldown') { return $r('app.media.icon_timer'); }
+  return $r('app.media.icon_info_bold');
+}
+
 @ComponentV2
 export struct StarwardQuestFeedback {
   @Require @Param message: string;
   @Require @Param messageId: string;
-  @Param danger: boolean = false;
-  @Param transient: boolean = false;
+  @Param nodeId: string = '';
+  @Param blockKind: GameplayAnswerBlockKind | null = null;
   @Param motionEnabled: boolean = false;
-  @Local private expired: boolean = false;
-  @Local private lifelineScale: number = 1;
-  @Local private lifelineOpacity: number = 1;
-  @Local private shown: boolean = true;
-  private timer: number = -1;
-  private started: boolean = false;
+  @Local private feedbackOpacity: number = 1;
+  @Local private offsetY: number = 0;
 
-  aboutToAppear(): void { this.shown = !this.motionEnabled; }
+  private get palette(): FeedbackPalette {
+    if (this.blockKind === 'cooldown') { return FROST_PALETTE; }
+    if (this.blockKind === 'locked') { return SEAL_PALETTE; }
+    return this.blockKind === null ? SUCCESS_PALETTE : ACCENT_PALETTE;
+  }
 
-  private updateVisual(update: () => void): void {
-    try { UIUtils.applySync(update); } catch { update(); }
+  aboutToAppear(): void {
+    if (this.motionEnabled && this.blockKind === null) {
+      this.feedbackOpacity = 0;
+      this.offsetY = 6;
+    }
   }
 
   private start(): void {
-    if (this.started) { return; }
-    this.started = true;
-    if (this.transient) {
-      this.timer = setTimeout(() => {
-        this.timer = -1;
-        this.expired = true;
-      }, 3000);
-    }
-    if (!this.motionEnabled) { return; }
-    const context = this.getUIContext();
-    const spring = curves.cubicBezierCurve(0.22, 0.90, 0.24, 1);
-    context.animateTo({ duration: this.danger ? 320 : 360, curve: spring }, () => this.updateVisual(() => {
-      this.shown = true;
-    }));
-    if (this.transient) {
-      context.animateTo({ duration: 3000, curve: Curve.Linear }, () => this.updateVisual(() => {
-        this.lifelineScale = 0;
-        this.lifelineOpacity = 0.3;
-      }));
-    }
+    if (!this.motionEnabled || this.blockKind !== null) { return; }
+    this.getUIContext().animateTo({ duration: 260, curve: curves.cubicBezierCurve(0.22, 0.9, 0.24, 1) }, () =>
+      UIUtils.applySync(() => { this.feedbackOpacity = 1; this.offsetY = 0; }));
   }
 
   @Monitor('motionEnabled')
-  motionPolicyChanged(): void {
+  private motionPolicyChanged(): void {
     if (this.motionEnabled) { return; }
-    this.getUIContext().animateTo({ duration: 0 }, () => this.updateVisual(() => {
-      this.shown = true;
-      this.lifelineScale = 1;
-      this.lifelineOpacity = 1;
+    this.getUIContext().animateTo({ duration: 0 }, () => UIUtils.applySync(() => {
+      this.feedbackOpacity = 1;
+      this.offsetY = 0;
     }));
   }
 
-  aboutToDisappear(): void {
-    if (this.timer !== -1) {
-      clearTimeout(this.timer);
-      this.timer = -1;
-    }
-  }
-
-  private toneColor(): ResourceColor {
-    return this.danger ? $r('app.color.danger_strong') : $r('app.color.success');
+  private spokenMessage(): string {
+    return this.blockKind === null ? `验证通过，${this.message}` : this.message;
   }
 
   build() {
-    if (!this.expired) {
-      Stack({ alignContent: Alignment.TopStart }) {
-        Row({ space: 10 }) {
-          Stack() {
-            Image(this.danger ? $r('app.media.icon_warning') : $r('app.media.icon_check_circle'))
-              .width(18).height(18).fillColor(this.toneColor())
-              .accessibilityLevel('no')
-          }.width(24).height(24).flexShrink(0).accessibilityLevel('no-hide-descendants')
-          Flex({
-            direction: FlexDirection.Row, wrap: FlexWrap.Wrap, alignItems: ItemAlign.Baseline,
-            space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(4) }
-          }) {
-            Text(this.danger ? '验证未通过' : '验证通过').id('gameplay-feedback-title')
-              .fontWeight(600).fontSize(12).lineHeight('15.6fp').fontColor(this.toneColor())
-            Text(this.message).id(this.messageId).constraintSize({ maxWidth: '100%' })
-              .fontSize(13).lineHeight('19.5fp').fontColor($r('app.color.text'))
-          }.height('auto').layoutWeight(1)
-        }.width('100%').constraintSize({ minHeight: 44 })
-          .padding({ top: 10, bottom: 10, left: 14, right: 14 })
-          .alignItems(VerticalAlign.Center)
-        if (this.transient) {
-          Rect().width('100%').height(2)
-            .fill(this.toneColor())
-            .position({ bottom: 0, left: 0 })
-            .scale({ x: this.lifelineScale, y: 1, centerX: 0 }).opacity(this.lifelineOpacity)
-            .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-        }
-      }.id('gameplay-feedback').width('100%')
-        .backgroundColor(this.danger ? $r('app.color.danger_surface') : $r('app.color.success_surface'))
-        .border({ width: 1, color: this.danger ? $r('app.color.danger_border') : $r('app.color.success_border'),
-          radius: STARWARD_RADIUS_CONTROL }).clip(true)
-        .opacity(this.shown ? 1 : 0).translate({ y: this.shown ? 0 : 12 })
-        .scale({ x: this.shown ? 1 : 0.985, y: this.shown ? 1 : 0.985 })
-        .onAppear(() => this.start())
-    }
+    Row({ space: 10 }) {
+      Column().width(3).height(22).borderRadius(2).flexShrink(0)
+        .backgroundColor(this.palette.ink).shadow({ radius: 12, color: this.palette.glow })
+        .accessibilityLevel('no')
+      Stack({ alignContent: Alignment.Center }) {
+        Image(this.blockKind === null ? $r('app.media.icon_check_bold') : questionBlockIcon(this.blockKind))
+          .width(this.blockKind === null ? 14 : 15).height(this.blockKind === null ? 14 : 15)
+          .fillColor(this.palette.ink)
+      }.width(26).height(26).borderRadius(STARWARD_RADIUS_ROUND).flexShrink(0)
+        .backgroundColor(this.palette.orb).accessibilityLevel('no-hide-descendants')
+      Text(this.message).id(this.messageId).layoutWeight(1).fontSize(14).lineHeight('21fp')
+        .fontWeight(FontWeight.Medium).fontColor($r('app.color.strong')).fontFeature("'tnum' 1")
+        .accessibilityText(this.spokenMessage())
+    }.id(this.nodeId).width('100%').constraintSize({ minHeight: 44 })
+      .padding({ top: 10, bottom: 10, left: 8, right: 14 }).alignItems(VerticalAlign.Center)
+      .margin({ top: 14 }).borderRadius(STARWARD_RADIUS_CONTROL).clip(true)
+      .linearGradient({ direction: GradientDirection.Right,
+        colors: [[this.palette.start, 0], [this.palette.end, 0.76], [$r('app.color.feedback_clear'), 1]] })
+      .opacity(this.feedbackOpacity).translate({ y: this.offsetY })
+      .onAppear(() => this.start())
   }
 }

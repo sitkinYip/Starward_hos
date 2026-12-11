@@ -3,15 +3,23 @@ import { STARWARD_RADIUS_PANEL } from '../core/StarwardRadii';
 
 export type StarwardGlassTone = 'default' | 'active' | 'reward' | 'locked' | 'danger';
 
+export interface StarwardGlassEdge {
+  border: ResourceColor;
+  highlight: ResourceColor;
+  glow: ResourceColor;
+}
+
 @ComponentV2
 export struct StarwardGlassCard {
   @Param tone: StarwardGlassTone = 'default';
   @Param radius: number = STARWARD_RADIUS_PANEL;
   @Param strongBorder: boolean = false;
   @Param clipContent: boolean = true;
+  @Param edge: StarwardGlassEdge | null = null;
   @BuilderParam content: () => void;
 
   private edgeColor(): ResourceColor {
+    if (this.edge !== null) { return this.edge.border; }
     switch (this.tone) {
       case 'active': return $r('app.color.accent_border');
       case 'reward': return $r('app.color.reward_border');
@@ -29,6 +37,9 @@ export struct StarwardGlassCard {
   }
 
   private outerGlow(): ShadowOptions | undefined {
+    if (this.edge !== null) {
+      return starwardShadow(this.getUIContext(), { radiusVp: 16, color: this.edge.glow });
+    }
     if (this.tone === 'active') {
       return starwardShadow(this.getUIContext(), { radiusVp: 18, color: $r('app.color.glow_accent_soft') });
     }
@@ -41,7 +52,8 @@ export struct StarwardGlassCard {
   @Builder
   private glassEdge() {
     StarwardTopEdgeHighlight({ radius: this.radius,
-      color: this.tone === 'reward' ? $r('app.color.reward_highlight') : $r('app.color.glass_highlight') })
+      color: this.edge?.highlight ??
+        (this.tone === 'reward' ? $r('app.color.reward_highlight') : $r('app.color.glass_highlight')) })
   }
 
   build() {
