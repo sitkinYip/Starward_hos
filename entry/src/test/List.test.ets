@@ -17,6 +17,7 @@ import gameplayAnswerViewModelTests from './GameplayAnswerViewModel.test';
 import minigameProtocolTests from './MinigameProtocol.test';
 import minigameJsapiTests from './MinigameJsapi.test';
 import minigameDataAndViewModelTests from './MinigameDataAndViewModel.test';
+import minigameRecordProjectionTests from './MinigameRecordProjection.test';
 import gameplayCluesTests from './GameplayClues.test';
 import gameplayBgmTests from './GameplayBgm.test';
 import questBgmBackgroundTests from './QuestBgmBackground.test';
@@ -89,6 +90,7 @@ export default function testsuite(): void {
   minigameProtocolTests();
   minigameJsapiTests();
   minigameDataAndViewModelTests();
+  minigameRecordProjectionTests();
   gameplayCluesTests();
   gameplayBgmTests();
   questBgmBackgroundTests();

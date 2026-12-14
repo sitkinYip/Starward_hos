@@ -5,12 +5,12 @@ import { SecondaryAction } from '../../ui/primitives/SecondaryAction';
 import { StarwardAssignmentRequest } from '../../ui/primitives/StarwardAssignmentRequest';
 import { StarwardGlassCard } from '../../ui/primitives/StarwardGlassCard';
 import { StarwardClueArchive } from './ui/StarwardClueArchive';
-import { StarwardMinigameRecord } from './ui/StarwardMinigameDock';
+import { StarwardMinigameRecord } from './ui/StarwardMinigameRecord';
 import { StarwardQuestFeedback } from './ui/StarwardQuestFeedback';
 import { StarwardQuestMessages } from '../../ui/core/StarwardQuestMessages';
 import { StarwardQuestionImages } from '../../ui/media/StarwardQuestionImages';
 import { StarwardQuestionSwiper } from './ui/StarwardQuestionSwiper';
-import { questionSealEdge, StarwardQuestionSealEdge } from './ui/StarwardQuestionSealEdge';
+import { questionGlassEdge, StarwardMinigameCompletionGlow, StarwardQuestionSealEdge } from './ui/StarwardQuestionSealEdge';
 import { STARWARD_RADIUS_CONTROL } from '../../ui/core/StarwardRadii';
 import { StarwardRichContent } from '../../ui/media/StarwardRichContent';
 import { StarwardVideoPoster } from '../../ui/media/StarwardVideoPoster';
@@ -22,8 +22,9 @@ import { GameplayMediaController } from './GameplayMediaController';
 import { GameplayOverlayGate } from './GameplayOverlayGate';
 import { GameplayPageInputs } from './GameplayPageInputs';
 import { blockImages, buildQuestionNavigationItems, buildQuestionPreviewClues, computeSwipeableQuestionIds,
-  contentBlocks, GameplayQuestionSeal, hasHints, legacyQuestionText, levelById, questionBlockNotice, questionLegacyNodeId,
-  questionSeal, readableQuestionId, showsQuestionImages, titleVisible } from './GameplayQuestionProjection';
+  contentBlocks, gameplayQuestionEdge, GameplayQuestionSeal, hasHints, isCompletedMinigame, legacyQuestionText, levelById,
+  questionBlockNotice, questionLegacyNodeId, questionSeal, readableQuestionId, showsQuestionImages,
+  titleVisible } from './GameplayQuestionProjection';
 import { GameplayScrollCoordinator, readingGutter, readingSidePadding } from './GameplayScrollCoordinator';
 
 @ComponentV2
@@ -142,6 +143,17 @@ export struct GameplayQuestionCard {
   }
 
   @Builder
+  private minigameNotice(levelId: string) {
+    if (this.levelById(levelId)?.question?.minigame === null ||
+      (levelId === this.activeQuestionId && this.play.minigame.error.length > 0)) {
+      Text(this.levelById(levelId)?.question?.minigame === null ? '当前挑战暂不可用。' : this.play.minigame.error)
+        .id(levelId === this.activeQuestionId ? 'gameplay-minigame-status' : '')
+        .width('100%').fontSize(14).fontColor($r('app.color.muted')).margin({ top: 12 })
+        .accessibilityDescription('小游戏启动状态')
+    }
+  }
+
+  @Builder
   private questionCardContent(levelId: string) {
     Column() {
       GameplayQuestionHeading({ questionNumber: this.levelById(levelId)?.position || 0,
@@ -152,6 +164,13 @@ export struct GameplayQuestionCard {
       GameplayQuestionTitle({
         title: titleVisible(this.play.snapshot, levelId) ? this.levelById(levelId)?.question?.title ?? '' : '',
         viewportWidth: this.inputs.viewportWidth, active: levelId === this.activeQuestionId })
+      if (isCompletedMinigame(this.levelById(levelId))) {
+        StarwardMinigameRecord({ meta: this.levelById(levelId)?.lastSubmissionMeta ?? null,
+          active: levelId === this.activeQuestionId, reducedMotion: this.inputs.reducedMotion,
+          motionEnabled: this.gate.minigameOwnerReady() && this.gate.questionInteractionReady(true) })
+          .margin({ top: 16 })
+        this.minigameNotice(levelId)
+      }
       Column({ space: this.inputs.viewportWidth <= 620 ? 14 : 16 }) {
         if (this.contentBlocks(levelId).some((block: GameplayContentBlock) => block.text.length > 0)) {
           Column({ space: this.inputs.viewportWidth <= 620 ? 14 : 16 }) {
@@ -206,18 +225,8 @@ export struct GameplayQuestionCard {
             nodeId: 'gameplay-feedback', motionEnabled: this.gate.answerMotionEnabled() })
         }, (version: number) => version.toString())
       }
-      if (this.levelById(levelId)?.question?.kind === 'minigame') {
-        if ((this.levelById(levelId)?.completedAt ?? '').length > 0) {
-          StarwardMinigameRecord({ meta: this.levelById(levelId)?.lastSubmissionMeta ?? null })
-            .margin({ top: 16 })
-        }
-        if (this.levelById(levelId)?.question?.minigame === null ||
-          (levelId === this.activeQuestionId && this.play.minigame.error.length > 0)) {
-          Text(this.levelById(levelId)?.question?.minigame === null ? '当前挑战暂不可用。' : this.play.minigame.error)
-            .id(levelId === this.activeQuestionId ? 'gameplay-minigame-status' : '')
-            .width('100%').fontSize(14).fontColor($r('app.color.muted')).margin({ top: 12 })
-            .accessibilityDescription('小游戏启动状态')
-        }
+      if (this.levelById(levelId)?.question?.kind === 'minigame' && !isCompletedMinigame(this.levelById(levelId))) {
+        this.minigameNotice(levelId)
       }
       if (this.questionPreviewClues.has(levelId)) {
         StarwardClueArchive({ clues: this.questionPreviewClues.get(levelId) ?? [],
@@ -237,8 +246,12 @@ export struct GameplayQuestionCard {
 
   @Builder
   private questionCard(levelId: string) {
-    StarwardGlassCard({ strongBorder: true, edge: questionSealEdge(this.cardSeal(levelId)) }) {
+    StarwardGlassCard({ strongBorder: true,
+      edge: questionGlassEdge(gameplayQuestionEdge(this.levelById(levelId), this.cardSeal(levelId))) }) {
       Stack({ alignContent: Alignment.Top }) {
+        if (gameplayQuestionEdge(this.levelById(levelId), this.cardSeal(levelId)) === 'minigame-completed') {
+          StarwardMinigameCompletionGlow()
+        }
         this.questionCardContent(levelId)
         if (this.cardSeal(levelId) !== null) {
           StarwardQuestionSealEdge({ kind: this.cardSeal(levelId) ?? 'cooldown' })

@@ -140,6 +140,16 @@ export function hasHints(snapshot: GameplaySnapshot | null, id: string): boolean
 }
 
 export type GameplayQuestionSeal = 'cooldown' | 'locked';
+export type GameplayQuestionEdge = GameplayQuestionSeal | 'minigame-completed';
+
+export function isCompletedMinigame(level: GameplayLevel | undefined): boolean {
+  return level?.question?.kind === 'minigame' && currentCompleted(level);
+}
+
+export function gameplayQuestionEdge(level: GameplayLevel | undefined,
+  seal: GameplayQuestionSeal | null): GameplayQuestionEdge | null {
+  return seal ?? (isCompletedMinigame(level) ? 'minigame-completed' : null);
+}
 
 export function questionBlockNotice(play: GameplayViewModel): GameplayAnswerBlock | null {
   const level: GameplayLevel | null = play.currentLevel();

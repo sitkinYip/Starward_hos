@@ -1,5 +1,5 @@
 import { StarwardGlassEdge } from '../../../ui/primitives/StarwardGlassCard';
-import { GameplayQuestionSeal } from '../GameplayQuestionProjection';
+import { GameplayQuestionEdge, GameplayQuestionSeal } from '../GameplayQuestionProjection';
 
 const FROST_EDGE: StarwardGlassEdge = {
   border: $r('app.color.frost_border'), highlight: $r('app.color.frost_sheen'), glow: $r('app.color.glow_frost')
@@ -7,12 +7,35 @@ const FROST_EDGE: StarwardGlassEdge = {
 const SEAL_EDGE: StarwardGlassEdge = {
   border: $r('app.color.seal_border'), highlight: $r('app.color.seal_aurora'), glow: $r('app.color.glow_seal')
 };
+const MINIGAME_EDGE: StarwardGlassEdge = {
+  border: $r('app.color.minigame_card_edge'), highlight: $r('app.color.reward_highlight'),
+  glow: $r('app.color.minigame_card_outer_glow')
+};
 const EDGE_HEIGHT: number = 18;
 const SEAL_STAR: string = 'M4.5 0 L5.65 3.35 L9 4.5 L5.65 5.65 L4.5 9 L3.35 5.65 L0 4.5 L3.35 3.35 Z';
 
-export function questionSealEdge(kind: GameplayQuestionSeal | null): StarwardGlassEdge | null {
+export function questionGlassEdge(kind: GameplayQuestionEdge | null): StarwardGlassEdge | null {
   if (kind === null) { return null; }
+  if (kind === 'minigame-completed') { return MINIGAME_EDGE; }
   return kind === 'cooldown' ? FROST_EDGE : SEAL_EDGE;
+}
+
+@ComponentV2
+export struct StarwardMinigameCompletionGlow {
+  @Local private cardWidth: number = 0;
+
+  build() {
+    Stack() {
+      if (this.cardWidth > 0) {
+        Column().width(44).height(44).position({ x: this.cardWidth * 0.24 - 22, y: -22 })
+          .radialGradient({ center: ['50%', '50%'], radius: 22,
+            colors: [[$r('app.color.minigame_card_top_glow'), 0], [Color.Transparent, 1]] })
+          .scale({ x: this.cardWidth * 0.6 / 22 })
+      }
+    }.width('100%').height(22).position({ left: 0, top: 0 }).clip(true)
+      .onSizeChange((_previous: SizeOptions, size: SizeOptions) => { this.cardWidth = Number(size.width); })
+      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+  }
 }
 
 /** 固定高度的两段边缘装饰，卡片内距给文字和图片留出完整阅读区。 */
