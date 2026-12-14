@@ -1,9 +1,10 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameplayPageInputs } from '../main/ets/features/gameplay/GameplayPageInputs';
-import { attentionInset, bgmLayoutBottomInset, clueDialogHeight, clueDialogWidth, composerClearance, composerInset,
-  destinationBottomInset, dockBottomMargin, foregroundTopInset, GameplayFloatingClearance, GameplayScrollCoordinator,
-  readingGutter, readingSidePadding, readingTopInset, safeBottom, scrollBottomClearance, titleTopInset } from
-  '../main/ets/features/gameplay/GameplayScrollCoordinator';
+import { celebrationMotionAllowed, celebrationMotionMode } from '../main/ets/ui/primitives/StarwardCelebrationLight';
+import { attentionInset, bgmLayoutBottomInset, celebrationNoticeWidth, clueDialogHeight, clueDialogWidth,
+  composerClearance, composerInset, destinationBottomInset, dockBottomMargin, foregroundTopInset,
+  GameplayFloatingClearance, GameplayScrollCoordinator, readingGutter, readingSidePadding,
+  readingTopInset, safeBottom, scrollBottomClearance, titleTopInset } from '../main/ets/features/gameplay/GameplayScrollCoordinator';
 
 class ScrollFixture {
   offset: number = 0;
@@ -32,6 +33,70 @@ function readingArea(y: number, height: number): Area {
 
 export default function gameplayScrollCoordinatorTests(): void {
   describe('GameplayScrollCoordinator', () => {
+    it('usesTheFullWindowForDialogsWhileTheKeyboardResizesTheViewport', 0, () => {
+      const inputs = new GameplayPageInputs();
+      inputs.windowHeight = 800;
+      inputs.viewportHeight = 490;
+      inputs.viewportTop = 4;
+      inputs.statusInset = 30;
+      inputs.bottomClearance = 48;
+      inputs.keyboardVisible = true;
+      expect(clueDialogHeight(inputs)).assertEqual(698);
+      inputs.keyboardVisible = false;
+      expect(clueDialogHeight(inputs)).assertEqual(698);
+      inputs.viewportHeight = 800;
+      expect(clueDialogHeight(inputs)).assertEqual(698);
+      inputs.windowHeight = 740;
+      expect(clueDialogHeight(inputs)).assertEqual(638);
+    });
+
+    it('fallsBackToTheMeasuredViewportBeforeTheWindowSizeIsAvailable', 0, () => {
+      const inputs = new GameplayPageInputs();
+      inputs.viewportHeight = 490;
+      inputs.viewportTop = 4;
+      inputs.statusInset = 30;
+      inputs.bottomClearance = 48;
+      expect(inputs.windowHeight).assertEqual(0);
+      expect(clueDialogHeight(inputs)).assertEqual(392);
+    });
+
+    it('usesTheFullSafeViewportWidthForCelebrations', 0, () => {
+      const inputs = new GameplayPageInputs();
+      expect(celebrationNoticeWidth(inputs)).assertEqual(0);
+      inputs.viewportWidth = 376;
+      expect(celebrationNoticeWidth(inputs)).assertEqual(376);
+      inputs.viewportWidth = 900;
+      inputs.leftInset = 30;
+      inputs.rightInset = 12;
+      expect(celebrationNoticeWidth(inputs)).assertEqual(858);
+    });
+
+    it('retainsCelebrationGeometryAcrossImeResizeAndAsymmetricSafeInsets', 0, () => {
+      const inputs = new GameplayPageInputs();
+      inputs.viewportWidth = 388;
+      inputs.leftInset = 18;
+      inputs.rightInset = 10;
+      inputs.viewportHeight = 490;
+      inputs.windowHeight = 810;
+      inputs.statusInset = 36;
+      inputs.bottomClearance = 40;
+      inputs.keyboardVisible = true;
+      expect(celebrationNoticeWidth(inputs)).assertEqual(360);
+      expect(clueDialogHeight(inputs)).assertEqual(710);
+      inputs.keyboardVisible = false;
+      inputs.viewportHeight = 798;
+      expect(celebrationNoticeWidth(inputs)).assertEqual(360);
+      expect(clueDialogHeight(inputs)).assertEqual(710);
+    });
+
+    it('mountsCelebrationMotionOnlyInForegroundAndWithinTheVisibleArea', 0, () => {
+      expect(celebrationMotionMode(celebrationMotionAllowed(true, false), true, true)).assertEqual(2);
+      expect(celebrationMotionMode(celebrationMotionAllowed(true, false), true, false)).assertEqual(1);
+      expect(celebrationMotionMode(celebrationMotionAllowed(true, false), false, true)).assertEqual(0);
+      expect(celebrationMotionMode(celebrationMotionAllowed(false, false), true, true)).assertEqual(0);
+      expect(celebrationMotionMode(celebrationMotionAllowed(true, true), true, false)).assertEqual(0);
+    });
+
     it('usesTheOriginalTitleOffsetAndMomentumThresholds', 0, () => {
       const f = new ScrollFixture();
       f.scroll(16);

@@ -53,6 +53,7 @@ import gameplaySettlementTests from './GameplaySettlement.test';
 import gameplayDraftStoreTests from './GameplayDraftStore.test';
 import gameplayOverlayGateTests from './GameplayOverlayGate.test';
 import gameplayScrollCoordinatorTests from './GameplayScrollCoordinator.test';
+import gameplayDialogHostTests from './GameplayDialogHost.test';
 import gameplayMediaControllerTests from './GameplayMediaController.test';
 import gameplayQuestionProjectionTests from './GameplayQuestionProjection.test';
 import widgetRouteResolverTests from './WidgetRouteResolver.test';
@@ -124,6 +125,7 @@ export default function testsuite(): void {
   gameplayDraftStoreTests();
   gameplayOverlayGateTests();
   gameplayScrollCoordinatorTests();
+  gameplayDialogHostTests();
   gameplayMediaControllerTests();
   gameplayQuestionProjectionTests();
   widgetRouteResolverTests();

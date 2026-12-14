@@ -7,7 +7,7 @@ import { GameplayClueFlow } from './GameplayClueFlow';
 import { ClueDialogRequest, CompletionNoticeRequest, GameplayDialogHost, RankDialogRequest } from './GameplayDialogHost';
 import { GameplayMediaController } from './GameplayMediaController';
 import { GameplayPageInputs } from './GameplayPageInputs';
-import { clueDialogHeight, clueDialogWidth } from './GameplayScrollCoordinator';
+import { celebrationNoticeWidth, clueDialogHeight, clueDialogWidth } from './GameplayScrollCoordinator';
 import { gameplayVideoViewer } from './GameplaySheetContent';
 
 @ComponentV2
@@ -62,15 +62,12 @@ export struct GameplayCompletionNoticeContent {
   @Require @Param inputs: GameplayPageInputs;
   @Require @Param request: CompletionNoticeRequest;
   @Require @Param dialogs: GameplayDialogHost;
-  @Require @Param panelWidth: number;
-  @Require @Param maxHeight: number;
 
   build() {
     if (this.dialogs.completionNotice === this.request) {
       StarwardCombinationNotice({ completedCount: this.request.count, hasResults: this.request.hasResults,
-        panelWidth: this.panelWidth, maxHeight: this.maxHeight, viewportWidth: this.inputs.viewportWidth,
-        displayFont: this.inputs.displayFont, finale: this.request.finale, reducedMotion: this.inputs.reducedMotion,
-        motionEnabled: this.inputs.foreground && !this.inputs.reducedMotion,
+        maxHeight: clueDialogHeight(this.inputs), viewportWidth: celebrationNoticeWidth(this.inputs),
+        finale: this.request.finale, reducedMotion: this.inputs.reducedMotion, motionEnabled: this.inputs.foreground,
         acknowledge: () => this.dialogs.acknowledgeCompletionNotice(this.request) })
     }
   }
@@ -81,14 +78,12 @@ export struct GameplayRankNoticeContent {
   @Require @Param inputs: GameplayPageInputs;
   @Require @Param request: RankDialogRequest;
   @Require @Param dialogs: GameplayDialogHost;
-  @Require @Param panelWidth: number;
-  @Require @Param maxHeight: number;
 
   build() {
     if (this.dialogs.rankNotice === this.request) {
       StarwardRankUpDialog({ rankOrder: this.request.rank.order, rankName: this.request.rank.name,
-        panelWidth: this.panelWidth, maxHeight: this.maxHeight, viewportWidth: this.inputs.viewportWidth,
-        displayFont: this.inputs.displayFont, motionEnabled: this.inputs.foreground && !this.inputs.reducedMotion,
+        maxHeight: clueDialogHeight(this.inputs), viewportWidth: celebrationNoticeWidth(this.inputs),
+        reducedMotion: this.inputs.reducedMotion, motionEnabled: this.inputs.foreground,
         acknowledge: () => this.dialogs.acknowledgeRankNotice(this.request) })
     }
   }

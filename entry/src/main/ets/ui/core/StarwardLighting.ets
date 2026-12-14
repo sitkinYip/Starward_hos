@@ -1,5 +1,9 @@
 import { STARWARD_RADIUS_PANEL } from './StarwardRadii';
 
+export const STARWARD_BURST_CORE_PATH =
+  'M60 6 C64 42 78 56 114 60 C78 64 64 78 60 114 C56 78 42 64 6 60 C42 56 56 42 60 6 Z';
+export const STARWARD_BURST_RAY_ANGLES: number[] = [0, 36, 72, 108, 144, 180, 216, 252, 288, 324];
+
 export interface StarwardTextShadowOptions {
   radiusVp: number;
   offsetXVp?: number;

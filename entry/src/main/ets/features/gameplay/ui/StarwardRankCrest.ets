@@ -1,5 +1,6 @@
 import { curves, PathShape, UIUtils } from '@kit.ArkUI';
-import { starwardShadow } from '../../../ui/core/StarwardLighting';
+import { animateCelebrationPulse, celebrationMotionMode, StarwardCelebrationArc, StarwardCelebrationDust,
+  StarwardCelebrationShockwave } from '../../../ui/primitives/StarwardCelebrationLight';
 
 const ART_SIZE: number = 280;
 const CREST_GOLD: string = 'M 140 58 Q 146 130 222 140 Q 146 150 140 222 Q 134 150 58 140 Q 134 130 140 58 Z';
@@ -30,50 +31,30 @@ const SPARK_POINTS: RankSparkPoint[] = [
 struct RankRestingSparks {
   @Require @Param stageSize: number;
   @Require @Param opening: boolean;
+  @Require @Param ambient: boolean;
   @Local private landed: boolean = false;
+  @Local private bright: boolean = false;
 
   private play(): void {
-    if (!this.opening) { return; }
-    this.getUIContext().animateTo({ delay: 820, duration: 280, curve: Curve.EaseOut },
-      () => UIUtils.applySync(() => { this.landed = true; }));
+    const context = this.getUIContext();
+    if (this.opening) {
+      context.animateTo({ delay: 820, duration: 280, curve: Curve.EaseOut },
+        () => UIUtils.applySync(() => { this.landed = true; }));
+    }
+    if (this.ambient) { animateCelebrationPulse(context, 2020, () => { this.bright = true; }); }
   }
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      ForEach(SPARK_POINTS, (spark: RankSparkPoint) => {
+      ForEach(SPARK_POINTS, (spark: RankSparkPoint, index: number) => {
         Circle().width(spark.size).height(spark.size)
           .fill(spark.gold ? $r('app.color.reward') : $r('app.color.accent_strong'))
-          .position({ x: this.stageSize / 2 + spark.x - spark.size / 2, y: this.stageSize / 2 + spark.y - spark.size / 2 })
+          .opacity(this.ambient ? ((index % 2 === 0) === this.bright ? 0.95 : 0.28) : 0.58)
+          .position({ x: this.stageSize / 2 + spark.x * this.stageSize / 228 - spark.size / 2,
+            y: this.stageSize / 2 + spark.y * this.stageSize / 228 - spark.size / 2 })
       }, (_spark: RankSparkPoint, index: number) => index.toString())
     }.width(this.stageSize).height(this.stageSize).clip(false)
-      .opacity(this.opening && !this.landed ? 0 : 0.52).onAppear(() => this.play())
-  }
-}
-
-@ComponentV2
-struct RankShockwave {
-  @Require @Param stageSize: number;
-  @Require @Param gold: boolean;
-  @Local private expansion: number = 0.28;
-  @Local private strength: number = 0.92;
-
-  private play(): void {
-    const curve = curves.cubicBezierCurve(0.16, 1, 0.3, 1);
-    const delay: number = this.gold ? 140 : 0;
-    const context: UIContext = this.getUIContext();
-    context.animateTo({ delay, duration: 960, curve }, () => UIUtils.applySync(() => { this.expansion = 1.42; }));
-    context.keyframeAnimateTo({ delay, iterations: 1 }, [
-      { duration: 624, curve, event: () => UIUtils.applySync(() => { this.strength = 0.42; }) },
-      { duration: 336, curve, event: () => UIUtils.applySync(() => { this.strength = 0; }) }
-    ]);
-  }
-
-  build() {
-    Circle().width(this.stageSize).height(this.stageSize).fill(Color.Transparent).strokeWidth(2)
-      .stroke(this.gold ? $r('app.color.reward') : $r('app.color.accent_strong'))
-      .shadow(starwardShadow(this.getUIContext(),
-        { radiusVp: 20, color: this.gold ? $r('app.color.reward_glow') : $r('app.color.glow_accent_soft') }))
-      .opacity(this.strength).scale({ x: this.expansion, y: this.expansion }).onAppear(() => this.play())
+      .opacity(this.opening && !this.landed ? 0 : 1).onAppear(() => this.play())
   }
 }
 
@@ -270,13 +251,16 @@ struct RankCrestArtwork {
         Column().width(this.stageSize).height(this.stageSize)
           .linearGradient({ angle: 135, colors: [[$r('app.color.glass_highlight'), 0],
             [$r('app.color.reward'), 0.55], [$r('app.color.reward_glow'), 1]] })
-          .clipShape(new PathShape({ commands: this.crestPath(CREST_GOLD) })).rotate({ angle: 45 }).opacity(0.88)
+          .clipShape(new PathShape({ commands: this.crestPath(CREST_GOLD) })).rotate({ angle: 45 })
+          .opacity(this.ambient ? (this.goldLifted ? 1 : 0.66) : 0.88)
+          .scale({ x: this.goldLifted ? 1.06 : 1, y: this.goldLifted ? 1.06 : 1 })
         Column().width(this.stageSize).height(this.stageSize)
           .radialGradient({ center: ['50%', '46%'], radius: '58%',
             colors: [[$r('app.color.star_core'), 0], [$r('app.color.star_mid'), 0.52], [$r('app.color.star_edge'), 1]] })
           .clipShape(new PathShape({ commands: this.crestPath(CREST_ICE) }))
       }.width(this.stageSize).height(this.stageSize).opacity(this.crownOpacity).rotate({ angle: this.crownAngle })
-        .scale({ x: this.crownScale, y: this.crownScale })
+        .scale({ x: this.crownScale * (this.auraLifted ? 1.05 : 1), y: this.crownScale * (this.auraLifted ? 1.05 : 1) })
+        .translate({ y: this.auraLifted ? -4 : 0 })
       this.slantedArc(false, true)
       this.slantedArc(true, true)
     }.id('gameplay-rank-up-orbits').width(this.stageSize).height(this.stageSize).onAppear(() => this.play())
@@ -288,10 +272,13 @@ struct RankLevelBadge {
   @Require @Param rankOrder: number;
   @Require @Param stageSize: number;
   @Require @Param opening: boolean;
+  @Require @Param ambient: boolean;
   @Local private badgeScale: number = 1;
+  @Local private glow: boolean = false;
 
   // Motion Prompt #007 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#007
   private play(): void {
+    if (this.ambient) { animateCelebrationPulse(this.getUIContext(), 2650, () => { this.glow = true; }); }
     if (!this.opening) { return; }
     const spring = curves.cubicBezierCurve(0.22, 0.9, 0.24, 1);
     this.getUIContext().keyframeAnimateTo({ delay: 280, iterations: 1 }, [
@@ -302,16 +289,24 @@ struct RankLevelBadge {
   }
 
   build() {
-    Row({ space: 2 }) {
-      Text('Lv.').fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('app.color.reward'))
-      Text(this.rankOrder.toString()).id('gameplay-rank-up-order')
-        .fontSize(this.stageSize <= 68 ? 24 : 28).fontWeight(FontWeight.Bolder)
-        .fontColor($r('app.color.strong')).fontFeature("'tnum' 1")
-    }.width(this.stageSize).height(this.stageSize).justifyContent(FlexAlign.Center)
-      .backgroundColor($r('app.color.raised')).border({ width: 1.5, color: $r('app.color.reward_border'), radius: 999 })
-      .radialGradient({ center: ['50%', '24%'], radius: '62%',
-        colors: [[$r('app.color.reward_soft'), 0], [$r('app.color.glow_accent_faint'), 0.58], [Color.Transparent, 1]] })
-      .shadow(starwardShadow(this.getUIContext(), { radiusVp: 24, color: $r('app.color.reward_glow') }))
+    Stack() {
+      Column().width(this.stageSize * 1.48).height(this.stageSize * 1.48)
+        .radialGradient({ center: ['50%', '50%'], radius: '52%',
+          colors: [[$r('app.color.reward_glow'), 0], [$r('app.color.reward_glow'), 0.54], [Color.Transparent, 1]] })
+        .opacity(this.ambient ? (this.glow ? 1 : 0.58) : 0.78)
+        .scale({ x: this.glow ? 1.13 : 0.95, y: this.glow ? 1.13 : 0.95 })
+      Row({ space: 2 }) {
+        Text('Lv.').fontSize(13).fontWeight(FontWeight.Bold).fontColor($r('app.color.celebration_gold_text'))
+        Text(this.rankOrder.toString()).id('gameplay-rank-up-order')
+          .fontSize(this.stageSize <= 68 ? 24 : 28).fontWeight(FontWeight.Bolder)
+          .fontColor($r('app.color.strong')).fontFeature("'tnum' 1")
+      }.width(this.stageSize).height(this.stageSize).justifyContent(FlexAlign.Center)
+        .radialGradient({ center: ['42%', '28%'], radius: '80%', colors: [[$r('app.color.burst_glow_card'), 0],
+          [$r('app.color.burst_glow_card'), 0.58], [$r('app.color.glow_accent_soft'), 1]] })
+        .border({ width: 1.5, color: $r('app.color.reward_border'), radius: 999 }).clip(true)
+      StarwardCelebrationArc({ diameter: this.stageSize * 1.12, gold: true, ambient: this.ambient, duration: 4100,
+        clockwise: false, beadSize: this.stageSize * 0.052 })
+    }.width(this.stageSize).height(this.stageSize)
       .scale({ x: this.badgeScale, y: this.badgeScale }).onAppear(() => this.play())
   }
 }
@@ -331,11 +326,6 @@ export struct StarwardRankCrest {
   @Monitor('motionEnabled')
   private motionChanged(): void {
     if (!this.motionEnabled) { this.opening = false; }
-  }
-
-  private mode(): number {
-    if (!this.motionEnabled || !this.inView) { return 0; }
-    return this.opening ? 2 : 1;
   }
 
   @Builder
@@ -370,20 +360,23 @@ export struct StarwardRankCrest {
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      ForEach([this.mode()], (mode: number) => {
+      ForEach([celebrationMotionMode(this.motionEnabled, this.inView, this.opening)], (mode: number) => {
         Stack({ alignContent: Alignment.Center }) {
           if (mode === 2) {
-            RankShockwave({ stageSize: this.stageSize * 0.94, gold: false })
-            RankShockwave({ stageSize: this.stageSize * 0.94, gold: true })
+            StarwardCelebrationShockwave({ diameter: this.stageSize * 0.94 })
+            StarwardCelebrationShockwave({ diameter: this.stageSize * 0.94, gold: true })
             this.sparks()
           }
           Stack() {
             RankRaySet({ stageSize: this.stageSize, gold: false, opening: mode === 2 })
             RankRaySet({ stageSize: this.stageSize, gold: true, opening: mode === 2 })
           }.id('gameplay-rank-up-rays').width(this.stageSize).height(this.stageSize)
-          RankRestingSparks({ stageSize: this.stageSize, opening: mode === 2 })
+          RankRestingSparks({ stageSize: this.stageSize, opening: mode === 2, ambient: mode > 0 })
           RankCrestArtwork({ stageSize: this.stageSize, ambient: mode > 0, opening: mode === 2 })
-          RankLevelBadge({ rankOrder: this.rankOrder, stageSize: this.badgeSize, opening: mode === 2 })
+          if (mode > 0) {
+            StarwardCelebrationDust({ dustWidth: this.stageSize * 1.32, dustHeight: this.stageSize, gold: true })
+          }
+          RankLevelBadge({ rankOrder: this.rankOrder, stageSize: this.badgeSize, opening: mode === 2, ambient: mode > 0 })
         }.width(this.stageSize).height(this.stageSize)
       }, (mode: number) => mode.toString())
     }.width(this.stageSize).height(this.stageSize).clip(false)

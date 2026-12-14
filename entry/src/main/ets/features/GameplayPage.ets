@@ -5,6 +5,7 @@ import { StarwardAnswerDock, StarwardAnswerDockLayout } from './gameplay/ui/Star
 import { StarwardAnswerRecovery } from './gameplay/ui/StarwardAnswerRecovery';
 import { StarwardAnswerToast } from './gameplay/ui/StarwardAnswerToast';
 import { StarwardAssignmentRequest } from '../ui/primitives/StarwardAssignmentRequest';
+import { StarwardCelebrationTone } from '../ui/primitives/StarwardCelebrationBackdrop';
 import { StarwardGlassDialog } from '../ui/primitives/StarwardGlassDialog';
 import { StarwardModalBackdropState } from '../ui/primitives/StarwardGlassBackdrop';
 import { StarwardImageViewerCover } from '../ui/media/StarwardImageViewer';
@@ -53,6 +54,7 @@ export struct GameplayPage {
   @Param statusInset: number = 0;
   @Param leftInset: number = 0;
   @Param rightInset: number = 0;
+  @Param windowHeight: number = 0;
   @Param keyboardVisible: boolean = false;
   @Param reducedMotion: boolean = true;
   @Param narrativeCovered: boolean = false;
@@ -64,7 +66,7 @@ export struct GameplayPage {
   @Event openNarrativeClue: (assignmentId: string, clueId: string, contentId: string) => boolean = () => false;
   @Event openJourneyLink: (href: string) => boolean = () => false;
   @Event openInbox: () => void = () => {};
-  @Event finaleBackdropChanged: (visible: boolean) => void = () => {};
+  @Event celebrationBackdropChanged: (tone: StarwardCelebrationTone) => void = () => {};
 
   @Local private scene: GameplayPageCoordinator = new GameplayPageCoordinator({
     play: () => this.play, journey: () => this.journey, atmosphere: () => this.atmosphere,
@@ -73,16 +75,12 @@ export struct GameplayPage {
     openNarrativeClue: (assignmentId: string, clueId: string, contentId: string) =>
       this.openNarrativeClue(assignmentId, clueId, contentId),
     openJourneyLink: (href: string) => this.openJourneyLink(href),
-    finaleBackdropChanged: (visible: boolean) => this.finaleBackdropChanged(visible),
+    celebrationBackdropChanged: (tone: StarwardCelebrationTone) => this.celebrationBackdropChanged(tone),
     profilePollingChanged: (active: boolean) => this.profilePollingChanged(active)
   }, {
     clue: (request: ClueDialogRequest) => { this.clueDialogContent(request); },
-    completion: (request: CompletionNoticeRequest, width: number, height: number) => {
-      this.completionNoticeContent(request, width, height);
-    },
-    rank: (request: RankDialogRequest, width: number, height: number) => {
-      this.rankNoticeContent(request, width, height);
-    }
+    completion: (request: CompletionNoticeRequest) => { this.completionNoticeContent(request); },
+    rank: (request: RankDialogRequest) => { this.rankNoticeContent(request); }
   }, () => this.autoNextDelay);
   private appeared: boolean = false;
 
@@ -103,7 +101,8 @@ export struct GameplayPage {
   }
 
   @Monitor('playerId', 'atmosphereOwner', 'keyboardVisible', 'accountCovered', 'narrativeCovered', 'reducedMotion',
-    'minigameAccess', 'journeyPollingAllowed', 'displayFont', 'statusInset', 'bottomClearance', 'leftInset', 'rightInset')
+    'minigameAccess', 'journeyPollingAllowed', 'displayFont', 'statusInset', 'bottomClearance', 'leftInset', 'rightInset',
+    'windowHeight')
   private syncInputs(): void {
     const wasNarrativeCovered: boolean = this.inputs.narrativeCovered;
     this.inputs.playerId = this.playerId;
@@ -119,6 +118,7 @@ export struct GameplayPage {
     this.inputs.bottomClearance = this.bottomClearance;
     this.inputs.leftInset = this.leftInset;
     this.inputs.rightInset = this.rightInset;
+    this.inputs.windowHeight = this.windowHeight;
     if (this.appeared) {
       if (wasNarrativeCovered !== this.inputs.narrativeCovered) { this.scene.narrativeCoverChanged(); }
       this.scene.syncPenaltyVisibility();
@@ -232,15 +232,13 @@ export struct GameplayPage {
   }
 
   @Builder
-  private completionNoticeContent(request: CompletionNoticeRequest, width: number, height: number) {
-    GameplayCompletionNoticeContent({ request: request, panelWidth: width, maxHeight: height,
-      inputs: this.inputs, dialogs: this.scene.dialogs })
+  private completionNoticeContent(request: CompletionNoticeRequest) {
+    GameplayCompletionNoticeContent({ request: request, inputs: this.inputs, dialogs: this.scene.dialogs })
   }
 
   @Builder
-  private rankNoticeContent(request: RankDialogRequest, width: number, height: number) {
-    GameplayRankNoticeContent({ request: request, panelWidth: width, maxHeight: height,
-      inputs: this.inputs, dialogs: this.scene.dialogs })
+  private rankNoticeContent(request: RankDialogRequest) {
+    GameplayRankNoticeContent({ request: request, inputs: this.inputs, dialogs: this.scene.dialogs })
   }
 
   @Builder

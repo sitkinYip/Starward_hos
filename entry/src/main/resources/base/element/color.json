@@ -260,44 +260,12 @@
       "value": "#5A6478"
     },
     {
-      "name": "completion_surface",
-      "value": "#FFFFFF"
+      "name": "celebration_gold_core",
+      "value": "#FFF3D3"
     },
     {
-      "name": "completion_frame_outer",
-      "value": "#5C2F6BDB"
-    },
-    {
-      "name": "completion_frame_inner",
-      "value": "#F0FFFFFF"
-    },
-    {
-      "name": "completion_sigil_border",
-      "value": "#5C2F6BDB"
-    },
-    {
-      "name": "finale_sigil_text",
-      "value": "#B5832A"
-    },
-    {
-      "name": "completion_sigil_text",
-      "value": "#1F56BE"
-    },
-    {
-      "name": "completion_sigil_center",
-      "value": "#1A2F6BDB"
-    },
-    {
-      "name": "completion_sigil_edge",
-      "value": "#E8EFFA"
-    },
-    {
-      "name": "rank_up_surface",
-      "value": "#F2FFFFFF"
-    },
-    {
-      "name": "rank_up_glow",
-      "value": "#2E2F6BDB"
+      "name": "celebration_gold_text",
+      "value": "#775216"
     },
     {
       "name": "reward_sweep",

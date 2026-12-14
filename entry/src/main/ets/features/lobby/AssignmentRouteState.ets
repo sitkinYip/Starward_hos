@@ -1,4 +1,5 @@
 import { AssignmentAtmosphereState } from '../AssignmentAtmosphereState';
+import { StarwardCelebrationTone } from '../../ui/primitives/StarwardCelebrationBackdrop';
 
 /** 应用导航持有场次代次，简介与答题共用同一个氛围和来信返回范围。 */
 @ObservedV2
@@ -8,7 +9,7 @@ export class AssignmentRouteState {
   @Trace gameplayDestinationShown: boolean = false;
   @Trace gameplayTitleHidden: boolean = false;
   @Trace gameplayTitleCovered: boolean = false;
-  @Trace showFinaleBackdrop: boolean = false;
+  @Trace celebrationTone: StarwardCelebrationTone = 'none';
   @Trace atmosphere: AssignmentAtmosphereState = new AssignmentAtmosphereState();
   @Trace briefViewportWidth: number = 0;
   @Trace briefViewportHeight: number = 0;

@@ -513,7 +513,7 @@ export class AppShellCoordinator {
     this.widgetRouteInFlight = null;
     this.homeLetterLinkOwner = '';
     this.navigation.assignment.atmosphere.release();
-    this.navigation.assignment.showFinaleBackdrop = false;
+    this.navigation.assignment.celebrationTone = 'none';
     this.navigation.paths.clear(false);
     this.auth.clearPasswords();
     this.auth.account = '';

@@ -5,6 +5,7 @@ import { assignmentBgmSource, gameplayBgmSource } from '../../business/GameplayB
 import { GameplayPresentation, GameplaySnapshot } from '../../business/GameplayModels';
 import { StarwardAssignmentRequest } from '../../ui/primitives/StarwardAssignmentRequest';
 import { StarwardCanvasBackdrop } from '../../ui/primitives/StarwardCanvasBackdrop';
+import { StarwardCelebrationTone } from '../../ui/primitives/StarwardCelebrationBackdrop';
 import { STARWARD_SESSION_TITLE_HEIGHT, StarwardSessionTitle } from '../../ui/primitives/StarwardGlassHeader';
 import { StarwardMaterial } from '../../ui/core/StarwardMaterial';
 import { StarwardQuestAtmosphere } from '../../ui/primitives/StarwardQuestAtmosphere';
@@ -98,6 +99,7 @@ export struct AssignmentDestination {
   @Param displayFont: string = 'sans-serif';
   @Param foreground: boolean = false;
   @Param privacyAllowed: boolean = false;
+  @Param windowHeight: number = 0;
   @Param keyboardVisible: boolean = false;
   @Param avatarCovered: boolean = false;
   @Param reducedMotion: boolean = true;
@@ -169,7 +171,7 @@ export struct AssignmentDestination {
             displayFont: this.displayFont, bottomClearance: 24 + this.bottomInset,
             statusInset: this.topInset,
             leftInset: this.leftInset, rightInset: this.rightInset,
-            keyboardVisible: this.keyboardVisible, reducedMotion: this.reducedMotion,
+            windowHeight: this.windowHeight, keyboardVisible: this.keyboardVisible, reducedMotion: this.reducedMotion,
             narrativeCovered: this.vm.narrative.route !== null, accountCovered: this.avatarCovered,
             minigameAccess: this.navigation.assignment.gameplayDestinationShown && this.privacyAllowed &&
               !this.vm.securityUnconfirmed,
@@ -190,7 +192,11 @@ export struct AssignmentDestination {
               this.navigation.openFinaleNarrative(assignmentId, contentId),
             openNarrativeClue: (assignmentId: string, clueId: string, contentId: string) =>
               this.navigation.openQuestClue(assignmentId, clueId, contentId),
-            finaleBackdropChanged: (visible: boolean) => { this.navigation.assignment.showFinaleBackdrop = visible; },
+            celebrationBackdropChanged: (tone: StarwardCelebrationTone) => {
+              if (this.revision === this.navigation.assignment.assignmentDestinationRevision) {
+                this.navigation.assignment.celebrationTone = tone;
+              }
+            },
             leave: () => this.navigation.leaveGameplay() })
         } else {
           AssignmentBriefPage({ vm: this.vm, navigation: this.navigation,

@@ -1,25 +1,31 @@
-import { curves, PromptAction, promptAction } from '@kit.ArkUI';
+import { curves, PromptAction, promptAction, uiMaterial } from '@kit.ArkUI';
 import { combinationClues } from '../../business/GameplayClues';
 import { GameplayClue, GameplaySnapshot } from '../../business/GameplayModels';
 import { StarwardKeyboard } from '../../ui/core/StarwardKeyboard';
 import { STARWARD_RADIUS_PANEL } from '../../ui/core/StarwardRadii';
+import { StarwardCelebrationTone } from '../../ui/primitives/StarwardCelebrationBackdrop';
 import { StarwardSheetStyle } from '../../ui/primitives/StarwardSheet';
 import { GameplayViewModel } from '../GameplayViewModel';
 import { GameplayMediaController } from './GameplayMediaController';
 import { GameplayDialogExposure, GameplayOverlayGate } from './GameplayOverlayGate';
 import { GameplayPageInputs, GameplayPageSources, GameplaySheet } from './GameplayPageInputs';
 import { hasHints, readableQuestionId, resolveFinalDestination } from './GameplayQuestionProjection';
-import { clueDialogHeight, clueDialogWidth } from './GameplayScrollCoordinator';
+import { celebrationNoticeWidth, clueDialogHeight, clueDialogWidth } from './GameplayScrollCoordinator';
 import { GameplayRankUp } from './GameplayTypes';
+
+export interface GameplayDialogAction {
+  openCustomDialog: (options: promptAction.CustomDialogOptions) => Promise<number>;
+  closeCustomDialog: (id: number) => void;
+}
 
 class GameplayDialogRequest {
   id: number = -1;
   closing: boolean = false;
   nativeDismissed: boolean = false;
-  readonly action: PromptAction;
+  readonly action: GameplayDialogAction;
   readonly owner: string;
 
-  constructor(action: PromptAction, owner: string) {
+  constructor(action: GameplayDialogAction, owner: string) {
     this.action = action;
     this.owner = owner;
   }
@@ -30,7 +36,7 @@ export class ClueDialogRequest extends GameplayDialogRequest {
   readonly sequence: boolean;
   readonly onClosed?: (dismissed: boolean) => void;
 
-  constructor(action: PromptAction, owner: string, combination: boolean, sequence: boolean,
+  constructor(action: GameplayDialogAction, owner: string, combination: boolean, sequence: boolean,
     onClosed?: (dismissed: boolean) => void) {
     super(action, owner);
     this.combination = combination;
@@ -46,7 +52,7 @@ export class CompletionNoticeRequest extends GameplayDialogRequest {
   readonly revision: number;
   readonly finale: boolean;
 
-  constructor(action: PromptAction, owner: string, count: number, hasResults: boolean, revision: number, finale: boolean) {
+  constructor(action: GameplayDialogAction, owner: string, count: number, hasResults: boolean, revision: number, finale: boolean) {
     super(action, owner);
     this.count = count;
     this.hasResults = hasResults;
@@ -58,7 +64,7 @@ export class CompletionNoticeRequest extends GameplayDialogRequest {
 export class RankDialogRequest extends GameplayDialogRequest {
   readonly rank: GameplayRankUp;
 
-  constructor(action: PromptAction, owner: string, rank: GameplayRankUp) {
+  constructor(action: GameplayDialogAction, owner: string, rank: GameplayRankUp) {
     super(action, owner);
     this.rank = rank;
   }
@@ -82,8 +88,8 @@ export function starwardMaskTransition(reducedMotion: boolean): TransitionEffect
 
 export interface GameplayDialogBuilders {
   clue: (request: ClueDialogRequest) => void;
-  completion: (request: CompletionNoticeRequest, width: number, height: number) => void;
-  rank: (request: RankDialogRequest, width: number, height: number) => void;
+  completion: (request: CompletionNoticeRequest) => void;
+  rank: (request: RankDialogRequest) => void;
 }
 
 export interface GameplayDialogBindings {
@@ -117,21 +123,31 @@ export class GameplayDialogHost implements GameplayDialogExposure {
   private readonly media: GameplayMediaController;
   private readonly builders: GameplayDialogBuilders;
   private readonly bindings: GameplayDialogBindings;
+  private readonly promptSource: () => GameplayDialogAction;
 
   constructor(inputs: GameplayPageInputs, sources: GameplayPageSources, gate: GameplayOverlayGate,
-    media: GameplayMediaController, builders: GameplayDialogBuilders, bindings: GameplayDialogBindings) {
+    media: GameplayMediaController, builders: GameplayDialogBuilders, bindings: GameplayDialogBindings,
+    promptSource: () => GameplayDialogAction = (): GameplayDialogAction => {
+      const action: PromptAction = sources.uiContext().getPromptAction();
+      const dialogAction: GameplayDialogAction = {
+        openCustomDialog: (options: promptAction.CustomDialogOptions) => action.openCustomDialog(options),
+        closeCustomDialog: (id: number) => action.closeCustomDialog(id)
+      };
+      return dialogAction;
+    }) {
     this.inputs = inputs;
     this.sources = sources;
     this.gate = gate;
     this.media = media;
     this.builders = builders;
     this.bindings = bindings;
+    this.promptSource = promptSource;
   }
 
   private get play(): GameplayViewModel { return this.sources.play(); }
 
-  private prompt(): PromptAction | null {
-    try { return this.sources.uiContext().getPromptAction(); } catch { return null; }
+  private prompt(): GameplayDialogAction | null {
+    try { return this.promptSource(); } catch { return null; }
   }
 
   private async openDialog(request: GameplayDialogRequest, options: promptAction.CustomDialogOptions,
@@ -286,7 +302,7 @@ export class GameplayDialogHost implements GameplayDialogExposure {
   async openClueDialog(clue: GameplayClue, owner: string, combination: boolean = false, sequence: boolean = false,
     onClosed?: (dismissed: boolean) => void): Promise<void> {
     const width: number = clueDialogWidth(this.inputs);
-    const action: PromptAction | null = width >= 160 && clueDialogHeight(this.inputs) >= 120 &&
+    const action: GameplayDialogAction | null = width >= 160 && clueDialogHeight(this.inputs) >= 120 &&
       this.clueDialog === null ? this.prompt() : null;
     if (action === null) {
       if (sequence) { this.interruptCombinationSequence(); }
@@ -302,6 +318,7 @@ export class GameplayDialogHost implements GameplayDialogExposure {
       builder: () => { this.builders.clue(request); },
       alignment: DialogAlignment.Center, width, cornerRadius: STARWARD_RADIUS_PANEL,
       isModal: true, autoCancel: !combination, showInSubWindow: false,
+      keyboardAvoidMode: KeyboardAvoidMode.NONE,
       backgroundColor: $r('app.color.raised'), backgroundBlurStyle: BlurStyle.NONE,
       maskColor: Color.Transparent, dialogTransition: starwardDialogTransition(this.inputs.reducedMotion),
       onWillDismiss: (action: DismissDialogAction) => {
@@ -354,10 +371,33 @@ export class GameplayDialogHost implements GameplayDialogExposure {
   }
 
   private isCompletionNoticeCurrent(request: CompletionNoticeRequest): boolean {
-    return this.completionNotice === request && this.inputs.foreground && this.play.visible && this.play.error.length === 0 &&
+    return this.completionNotice === request && this.inputs.foreground && !this.inputs.accountCovered &&
+      !this.inputs.narrativeCovered && this.gate.gameplayOwnerCurrent() &&
       this.play.snapshot?.detail.status === 'completed' && this.play.imageOwnerKey() === request.owner &&
       (request.finale ? this.play.finaleStage === 'notice' : !request.hasResults ||
         this.combinationQueue.some((clue: GameplayClue) => this.isCombinationCurrent(request.owner, clue)));
+  }
+
+  private syncCelebrationBackdrop(): void {
+    const tone: StarwardCelebrationTone = this.completionNotice !== null ?
+      (this.completionNotice.finale ? 'finale' : 'combination') : this.rankNotice !== null ? 'rank' : 'none';
+    this.sources.celebrationBackdropChanged(tone);
+  }
+
+  private celebrationFits(): boolean {
+    return celebrationNoticeWidth(this.inputs) >= 160 && clueDialogHeight(this.inputs) >= 120;
+  }
+
+  private celebrationOptions(builder: () => void, autoCancel: boolean, onDidDisappear: () => void,
+    onWillDismiss?: (action: DismissDialogAction) => void): promptAction.CustomDialogOptions {
+    return {
+      builder, alignment: DialogAlignment.Center, width: celebrationNoticeWidth(this.inputs), cornerRadius: 0,
+      isModal: true, showInSubWindow: false, keyboardAvoidMode: KeyboardAvoidMode.NONE,
+      systemMaterial: uiMaterial.Material.empty,
+      backgroundColor: Color.Transparent, backgroundBlurStyle: BlurStyle.NONE, maskColor: Color.Transparent,
+      dialogTransition: starwardDialogTransition(this.inputs.reducedMotion),
+      maskTransition: starwardMaskTransition(this.inputs.reducedMotion), autoCancel, onWillDismiss, onDidDisappear
+    };
   }
 
   acknowledgeCompletionNotice(request: CompletionNoticeRequest): void {
@@ -369,27 +409,22 @@ export class GameplayDialogHost implements GameplayDialogExposure {
 
   private async openCompletionNotice(owner: string, count: number, hasResults: boolean, revision: number,
     finale: boolean = false): Promise<void> {
-    const width: number = Math.min(680, this.inputs.viewportWidth - 48);
-    const height: number = clueDialogHeight(this.inputs);
-    const action: PromptAction | null = width >= 160 && height >= 120 ? this.prompt() : null;
+    const action: GameplayDialogAction | null = this.celebrationFits() ? this.prompt() : null;
     if (action === null) {
+      this.syncCelebrationBackdrop();
       this.interruptCombinationSequence();
       if (finale) { this.play.cancelAutomaticClues(); } else { this.play.cancelRankUpPresentation(); }
       return;
     }
     const request = new CompletionNoticeRequest(action, owner, count, hasResults, revision, finale);
     this.completionNotice = request;
-    if (finale) { this.sources.finaleBackdropChanged(true); }
-    await this.openDialog(request, {
-      builder: () => { this.builders.completion(request, width, height); },
-      alignment: DialogAlignment.Center, width, cornerRadius: 0, isModal: true, showInSubWindow: false,
-      backgroundColor: Color.Transparent, backgroundBlurStyle: BlurStyle.NONE,
-      maskColor: finale ? Color.Transparent : $r('app.color.modal_mask'),
-      dialogTransition: starwardDialogTransition(this.inputs.reducedMotion),
-      maskTransition: starwardMaskTransition(this.inputs.reducedMotion),
-      autoCancel: !hasResults && !finale, onWillDismiss: hasResults || finale ? () => {} : undefined,
-      onDidDisappear: () => this.releaseCompletionNotice(request, true)
-    }, () => this.isCompletionNoticeCurrent(request), () => this.releaseCompletionNotice(request));
+    this.syncCelebrationBackdrop();
+    const options = this.celebrationOptions(() => { this.builders.completion(request); }, !hasResults && !finale, () => {
+      request.nativeDismissed = true;
+      this.releaseCompletionNotice(request, true);
+    }, hasResults || finale ? () => {} : undefined);
+    await this.openDialog(request, options, () => this.isCompletionNoticeCurrent(request),
+      () => this.releaseCompletionNotice(request));
   }
 
 
@@ -406,8 +441,8 @@ export class GameplayDialogHost implements GameplayDialogExposure {
     if (this.completionNotice !== request) { return; }
     const completed: boolean = dismissed && this.isCompletionNoticeCurrent(request);
     this.completionNotice = null;
+    this.syncCelebrationBackdrop();
     if (request.finale) {
-      this.sources.finaleBackdropChanged(false);
       if (completed && request.acknowledged) { this.play.acknowledgeFinale(request.revision); }
       else { this.play.cancelAutomaticClues(); }
       return;
@@ -425,10 +460,12 @@ export class GameplayDialogHost implements GameplayDialogExposure {
   }
 
   completionReady(): boolean {
-    if (!this.inputs.foreground || !this.play.visible || this.play.snapshot?.detail.status !== 'completed' ||
+    const snapshot: GameplaySnapshot | null = this.play.snapshot;
+    if (!this.inputs.foreground || !this.play.visible || snapshot === null || snapshot.detail.status !== 'completed' ||
       this.sheet !== null) { return false; }
-    return this.play.finaleStage !== 'notice' ||
-      (this.gate.questionInteractionReady() && this.inputs.viewportWidth - 48 >= 160 && clueDialogHeight(this.inputs) >= 120);
+    const needsNotice: boolean = this.play.finaleStage === 'notice' ||
+      (snapshot.presentation.completionStyle !== 'finale' && snapshot.detail.totalLevels > 1);
+    return !needsNotice || (this.gate.questionInteractionReady() && this.celebrationFits());
   }
 
   validateSheetOwner(): void {
@@ -491,15 +528,11 @@ export class GameplayDialogHost implements GameplayDialogExposure {
     this.showNextCombination();
   }
 
-  private rankWidth(): number {
-    return Math.min(680, this.inputs.viewportWidth - (this.inputs.viewportWidth <= 620 ? 28 : 48));
-  }
-
   rankReady(): boolean {
     return this.play.rankUp !== null && this.inputs.foreground && !this.inputs.accountCovered &&
       this.play.visible && this.play.error.length === 0 && this.play.imageOwnerKey().length > 0 &&
       this.play.automaticClue === null && this.seenCompletionRevision === this.play.completionRevision &&
-      this.gate.questionInteractionReady() && this.rankWidth() >= 160 && clueDialogHeight(this.inputs) >= 120;
+      this.gate.questionInteractionReady() && this.celebrationFits();
   }
 
   activeRankCurrent(): boolean { return this.rankNotice !== null && this.isRankNoticeCurrent(this.rankNotice); }
@@ -511,7 +544,7 @@ export class GameplayDialogHost implements GameplayDialogExposure {
     }
     const rank: GameplayRankUp | null = this.play.rankUp;
     if (rank !== null && this.rankReady()) {
-      void this.openRankNotice(rank, this.rankWidth(), clueDialogHeight(this.inputs));
+      void this.openRankNotice(rank);
     }
   }
 
@@ -527,28 +560,24 @@ export class GameplayDialogHost implements GameplayDialogExposure {
     this.closeDialog(request, () => this.releaseRankNotice(request));
   }
 
-  private async openRankNotice(rank: GameplayRankUp, width: number, height: number): Promise<void> {
-    const action: PromptAction | null = this.prompt();
+  private async openRankNotice(rank: GameplayRankUp): Promise<void> {
+    const action: GameplayDialogAction | null = this.prompt();
     if (action === null) {
+      this.syncCelebrationBackdrop();
       this.play.dismissRankUp(rank);
       return;
     }
     const request = new RankDialogRequest(action, this.play.imageOwnerKey(), rank);
     this.rankNotice = request;
-    await this.openDialog(request, {
-      builder: () => { this.builders.rank(request, width, height); },
-      alignment: DialogAlignment.Center, width, cornerRadius: STARWARD_RADIUS_PANEL, isModal: true, showInSubWindow: false,
-      backgroundColor: Color.Transparent, backgroundBlurStyle: BlurStyle.NONE,
-      maskColor: $r('app.color.modal_mask'), dialogTransition: starwardDialogTransition(this.inputs.reducedMotion),
-      maskTransition: starwardMaskTransition(this.inputs.reducedMotion), autoCancel: false,
-      onWillDismiss: (action: DismissDialogAction) => {
+    this.syncCelebrationBackdrop();
+    const options = this.celebrationOptions(() => { this.builders.rank(request); }, false,
+      () => this.releaseRankNotice(request), (action: DismissDialogAction) => {
         if (action.reason === DismissReason.TOUCH_OUTSIDE) { return; }
         request.closing = true;
         request.nativeDismissed = true;
         action.dismiss();
-      },
-      onDidDisappear: () => this.releaseRankNotice(request)
-    }, () => this.isRankNoticeCurrent(request), () => this.releaseRankNotice(request));
+      });
+    await this.openDialog(request, options, () => this.isRankNoticeCurrent(request), () => this.releaseRankNotice(request));
   }
 
 
@@ -564,6 +593,7 @@ export class GameplayDialogHost implements GameplayDialogExposure {
   private releaseRankNotice(request: RankDialogRequest): void {
     if (this.rankNotice !== request) { return; }
     this.rankNotice = null;
+    this.syncCelebrationBackdrop();
     this.play.dismissRankUp(request.rank);
   }
 }

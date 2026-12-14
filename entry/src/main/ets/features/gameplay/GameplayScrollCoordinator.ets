@@ -74,7 +74,14 @@ export function clueDialogWidth(inputs: GameplayPageInputs): number {
 }
 
 export function clueDialogHeight(inputs: GameplayPageInputs): number {
-  return inputs.viewportHeight - foregroundTopInset(inputs) - Math.max(24, inputs.bottomClearance) - 24;
+  // 键盘收起期间，答题视口可能仍处于压缩状态。
+  const availableHeight: number = inputs.windowHeight > 0 ?
+    inputs.windowHeight - Math.max(0, inputs.statusInset) : inputs.viewportHeight - foregroundTopInset(inputs);
+  return availableHeight - Math.max(24, inputs.bottomClearance) - 24;
+}
+
+export function celebrationNoticeWidth(inputs: GameplayPageInputs): number {
+  return Math.max(0, inputs.viewportWidth - inputs.leftInset - inputs.rightInset);
 }
 
 export interface GameplayScrollPort {

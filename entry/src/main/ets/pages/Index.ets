@@ -24,7 +24,7 @@ import { safeBottomInset, safeLeftInset, safeRightInset, safeTopInset } from '..
 import { StarwardAccountSheet } from '../ui/primitives/StarwardAccountSheet';
 import { StarwardAvatarCrop } from '../features/passport/StarwardAvatarCrop';
 import { StarwardCanvasBackdrop } from '../ui/primitives/StarwardCanvasBackdrop';
-import { StarwardFinaleBackdrop } from '../ui/primitives/StarwardCombinationNotice';
+import { StarwardCelebrationBackdrop } from '../ui/primitives/StarwardCelebrationBackdrop';
 import { StarwardGlassBackdrop, StarwardModalBackdropState } from '../ui/primitives/StarwardGlassBackdrop';
 import { STARWARD_GLASS_DIALOG_FADE } from '../ui/primitives/StarwardGlassDialog';
 import { StarwardHomeLetterDialog } from '../ui/primitives/StarwardHomeLetterDialog';
@@ -253,6 +253,7 @@ struct Index {
     if (name === 'assignment') {
       AssignmentDestination({ vm: this.shell.vm, navigation: this.shell.navigation, revision: param,
         topInset: this.safeTop(), bottomInset: this.safeBottom(), leftInset: this.safeLeft(), rightInset: this.safeRight(),
+        windowHeight: this.windowSize.height,
         displayFont: this.displayFont, foreground: this.shell.foreground, privacyAllowed: this.shell.privacy.allowed,
         keyboardVisible: this.keyboardOccupiesViewport(), avatarCovered: this.shell.avatar.showAvatarCrop,
         reducedMotion: this.shell.motion.reduced, answerHapticsEnabled: this.shell.preferences.answerHapticsEnabled,
@@ -389,9 +390,6 @@ struct Index {
         .width('100%').position({ x: 0, y: this.safeTop() + 16 })
         .hitTestBehavior(HitTestMode.Transparent).zIndex(2)
     }
-    if (this.shell.navigation.assignment.showFinaleBackdrop && this.shell.foreground && this.shell.vm.gate === 'home') {
-      StarwardFinaleBackdrop({ reducedMotion: this.shell.motion.reduced }).zIndex(1)
-    }
   }
 
   @Builder
@@ -462,6 +460,12 @@ struct Index {
           .transition(TransitionEffect.OPACITY.animation({
             duration: this.shell.motion.reduced ? 0 : STARWARD_GLASS_DIALOG_FADE, curve: Curve.Ease
           }))
+      }
+      if (this.shell.navigation.assignment.celebrationTone !== 'none' &&
+        this.shell.navigation.assignment.gameplayDestinationShown &&
+        this.shell.foreground && this.shell.vm.gate === 'home') {
+        StarwardCelebrationBackdrop({ tone: this.shell.navigation.assignment.celebrationTone,
+          reducedMotion: this.shell.motion.reduced }).zIndex(1)
       }
     }.width('100%').height('100%').backgroundColor($r('app.color.canvas'))
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])

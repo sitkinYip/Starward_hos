@@ -1,5 +1,6 @@
 import { curves, UIUtils } from '@kit.ArkUI';
 import { PrimaryAction } from '../../../ui/primitives/PrimaryAction';
+import { STARWARD_BURST_CORE_PATH, STARWARD_BURST_RAY_ANGLES } from '../../../ui/core/StarwardLighting';
 import { StarwardAnswerResultOverlay } from './StarwardAnswerResultOverlay';
 import { starwardCountUp } from '../../../ui/core/StarwardMotion';
 import { STARWARD_RADIUS_ROUND } from '../../../ui/core/StarwardRadii';
@@ -7,8 +8,6 @@ import { GameplayAnswerBurst } from '../GameplayTypes';
 
 // Motion Prompt #003 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#003
 // Motion Prompt #007 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#007
-const CORE_PATH = 'M60 6 C64 42 78 56 114 60 C78 64 64 78 60 114 C56 78 42 64 6 60 C42 56 56 42 60 6 Z';
-const RAY_ANGLES: number[] = [0, 36, 72, 108, 144, 180, 216, 252, 288, 324];
 const XP_DURATION_MS: number = 680;
 
 @ComponentV2
@@ -60,7 +59,7 @@ struct StarwardBurstStage {
         .rotate({ angle: -14 }).opacity(0.78)
         .scale({ x: this.reducedMotion ? 1 : this.innerScale, y: this.reducedMotion ? 1 : this.innerScale })
       if (!this.reducedMotion) {
-        ForEach(RAY_ANGLES, (angle: number) => {
+        ForEach(STARWARD_BURST_RAY_ANGLES, (angle: number) => {
           Stack() {
             Column().width(24).height(3).borderRadius(2)
               .linearGradient({ direction: GradientDirection.Right,
@@ -80,7 +79,7 @@ struct StarwardBurstStage {
         }] }).width(220).height(180)
       }
       Shape() {
-        Path().commands(CORE_PATH).fill($r('app.color.star_mid'))
+        Path().commands(STARWARD_BURST_CORE_PATH).fill($r('app.color.star_mid'))
           .stroke($r('app.color.star_edge')).strokeWidth(1)
       }.width(112).height(112).viewPort({ x: 0, y: 0, width: '120px', height: '120px' })
         .scale({ x: this.reducedMotion ? 1 : this.coreScale, y: this.reducedMotion ? 1 : this.coreScale })

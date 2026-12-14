@@ -1,4 +1,5 @@
 import { UIContext } from '@kit.ArkUI';
+import { StarwardCelebrationTone } from '../../ui/primitives/StarwardCelebrationBackdrop';
 import { StarwardModalBackdropState } from '../../ui/primitives/StarwardGlassBackdrop';
 import { AssignmentAtmosphereState } from '../AssignmentAtmosphereState';
 import { GameplayViewModel } from '../GameplayViewModel';
@@ -23,6 +24,7 @@ export class GameplayPageInputs {
   @Trace statusInset: number = 0;
   @Trace leftInset: number = 0;
   @Trace rightInset: number = 0;
+  @Trace windowHeight: number = 0;
   @Trace viewportWidth: number = 0;
   @Trace viewportTop: number = 0;
   @Trace viewportHeight: number = 0;
@@ -47,6 +49,6 @@ export interface GameplayPageSources {
   openNarrative: (assignmentId: string, contentId: string) => void;
   openNarrativeClue: (assignmentId: string, clueId: string, contentId: string) => boolean;
   openJourneyLink: (href: string) => boolean;
-  finaleBackdropChanged: (visible: boolean) => void;
+  celebrationBackdropChanged: (tone: StarwardCelebrationTone) => void;
   profilePollingChanged: (active: boolean) => void;
 }

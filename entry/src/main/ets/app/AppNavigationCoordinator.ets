@@ -158,6 +158,7 @@ export class AppNavigationCoordinator {
 
   leaveGameplay(popPath: boolean = true): void {
     const gameplayVisible: boolean = this.vm.play.visible;
+    this.assignment.celebrationTone = 'none';
     this.assignment.atmosphere.release();
     this.vm.stopBriefingSync();
     this.vm.journey.setPolling(false);
@@ -266,6 +267,7 @@ export class AppNavigationCoordinator {
     this.assignment.gameplayDestinationShown = false;
     this.assignment.gameplayTitleHidden = false;
     this.assignment.gameplayTitleCovered = false;
+    this.assignment.celebrationTone = 'none';
     this.assignment.selectedId = id;
     this.vm.journey.setPolling(false);
     this.vm.journey.clearRouteArchive();
