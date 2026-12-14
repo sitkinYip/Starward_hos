@@ -1,5 +1,8 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameFailure } from '../main/ets/business/Models';
+import { decodeArchiveDate } from '../main/ets/data/ArchiveDateDecoder';
+import { decodeMailboxArchive } from '../main/ets/data/MailboxDecoder';
+import { formatArchiveDate, formatShortDateTime } from '../main/ets/ui/core/StarwardDateFormat';
 import { decodeApiFailure, decodeAssignment, decodeAssignments, decodeFileToken, decodeLogin, decodePassword,
   decodeNotifications, decodeNotificationReceipt, decodePlayer, decodeRewards } from '../main/ets/data/DtoDecoder';
 import { WEB_ASSIGNMENT_JSON, WEB_ASSIGNMENTS_JSON, WEB_PLAYER_JSON } from './fixtures/WebFixture';
@@ -23,6 +26,35 @@ function playerWithDisplay(display: string): string {
 
 export default function contractTests(): void {
   describe('Contract', () => {
+    it('showsTheCalendarDayWithoutChangingTheOriginalEventTime', 0, () => {
+      const instant: string = '2026-12-14T00:30:00Z';
+      const base: string = '"assignmentId":"a","sessionTitle":"探索","title":"回忆"';
+      const letter = decodeMailboxArchive('{"category":"star_letters","nextCursor":null,"items":[{' + base +
+        ',"id":"a:n","contentId":"n","description":"","origin":"finale","sentAt":"' + instant +
+        '","dateDisplay":{"mode":"custom","date":"2026-03-17"}}]}', 'star_letters').letters[0];
+      expect(letter.sentAt).assertEqual(instant);
+      expect(formatArchiveDate(letter.sentAt, letter.dateDisplay, true)).assertEqual('2026年3月17日');
+      const clue = decodeMailboxArchive('{"category":"session_clues","nextCursor":null,"items":[{' + base +
+        ',"id":"a:c","clueId":"c","unlockedAt":"' + instant + '","dateDisplay":{"mode":"hidden"}}]}',
+        'session_clues').clues[0];
+      expect(clue.unlockedAt).assertEqual(instant);
+      expect(formatArchiveDate(clue.unlockedAt, clue.dateDisplay, true)).assertEqual('');
+      expect(formatArchiveDate(instant, decodeArchiveDate(undefined), true)).assertEqual(formatShortDateTime(instant, true));
+      expect(formatArchiveDate(instant, decodeArchiveDate(JSON.parse('{"mode":"actual"}')), false))
+        .assertEqual(formatShortDateTime(instant, false));
+    });
+
+    it('validatesCalendarDaysAndRejectsUnknownOrAmbiguousOverrides', 0, () => {
+      const leap = decodeArchiveDate(JSON.parse('{"mode":"custom","date":"2024-02-29"}'));
+      expect(formatArchiveDate('', leap, false)).assertEqual('2024年2月29日');
+      const bad: string[] = ['null', '{"mode":"inherit"}', '{"mode":"custom"}', '{"mode":"custom","date":"2026-02-29"}',
+        '{"mode":"custom","date":"0000-01-01"}', '{"mode":"custom","date":"2026-03-17T00:00:00Z"}',
+        '{"mode":"hidden","date":"2026-03-17"}'];
+      bad.forEach((value: string) => {
+        expectContractFailure(() => { decodeArchiveDate(JSON.parse(value)); });
+      });
+    });
+
     it('validatesRewardOwnershipAndDropsSecretForNonAvailableGrants', 0, () => {
       const row: string = '{"id":"grant1","player":"owner","assignment":"","quantity":2,"status":"available",' +
         '"claimDetails":"synthetic private text","redeemedAt":"","created":"2026-11-17 03:00:00.000Z",' +
@@ -33,6 +65,12 @@ export default function contractTests(): void {
       const both = decodeRewards(`{"items":[${redeemed},${row}]}`, 'owner');
       expect(both[0].status).assertEqual('redeemed');
       expect(both[0].claimDetails).assertEqual('');
+      const edited = decodeRewards('{"items":[{"dateDisplay":{"mode":"custom","date":"2026-03-17"},' +
+        redeemed.slice(1) + ']}', 'owner')[0];
+      expect(edited.sameDetails(both[0])).assertFalse();
+      expect(edited.dateDisplay.date).assertEqual('2026-03-17');
+      expect(edited.redeemedAt).assertEqual(both[0].redeemedAt);
+      expect(edited.claimDetails).assertEqual('');
       expect(both[1].quantity).assertEqual(2);
       expectContractFailure(() => { decodeRewards(`{"items":[${row},${row}]}`, 'owner'); });
       expectContractFailure(() => { decodeRewards(`{"items":[${row.replace('available', 'pending')}]}`, 'owner'); });

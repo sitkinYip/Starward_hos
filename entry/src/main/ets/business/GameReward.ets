@@ -1,3 +1,5 @@
+import { ArchiveDatePolicy } from './ArchiveDatePolicy';
+
 export type RewardStatus = 'available' | 'redeemed' | 'voided';
 export type RewardClaimMethod = 'staff' | 'location' | 'locker';
 
@@ -18,12 +20,14 @@ export class GameReward {
   status: RewardStatus = 'available';
   claimDetails: string = '';
   redeemedAt: string = '';
+  dateDisplay: ArchiveDatePolicy = new ArchiveDatePolicy();
   created: string = '';
   snapshot: GameRewardSnapshot = new GameRewardSnapshot();
 
   sameDetails(other: GameReward): boolean {
     return this.id === other.id && this.player === other.player && this.status === other.status &&
       this.claimDetails === other.claimDetails && this.redeemedAt === other.redeemedAt &&
+      this.dateDisplay.key() === other.dateDisplay.key() &&
       this.snapshot.name === other.snapshot.name && this.snapshot.image === other.snapshot.image &&
       this.snapshot.description === other.snapshot.description &&
       this.snapshot.publicInstructions === other.snapshot.publicInstructions;

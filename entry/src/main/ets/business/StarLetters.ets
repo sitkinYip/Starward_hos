@@ -1,3 +1,4 @@
+import { ArchiveDatePolicy } from './ArchiveDatePolicy';
 import { GameplayClue } from './GameplayModels';
 import { LegacyRichSpan, legacyPreviewPlainText, legacyPreviewSpans } from './LegacyRichContent';
 
@@ -14,6 +15,7 @@ export class StarLetterEntry {
   description: string = '';
   sessionTitle: string = '';
   sentAt: string = '';
+  dateDisplay: ArchiveDatePolicy = new ArchiveDatePolicy();
   origin: StarLetterOrigin = 'grant';
 }
 
@@ -24,6 +26,7 @@ export class SessionClueEntry {
   sessionTitle: string = '';
   title: string = '';
   unlockedAt: string = '';
+  dateDisplay: ArchiveDatePolicy = new ArchiveDatePolicy();
 }
 
 export class MailboxArchivePage {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameNotification } from '../main/ets/business/GameNotification';
+import { ArchiveDatePolicy } from '../main/ets/business/ArchiveDatePolicy';
 import { AssignmentSummary } from '../main/ets/business/Models';
 import { SessionClueEntry, StarLetterEntry } from '../main/ets/business/StarLetters';
 import { assignmentCardKey, journeyNotificationKey, sessionClueKey, starLetterKey }
@@ -53,12 +54,15 @@ export default function mailboxKeysTests(): void {
         (entry: StarLetterEntry) => { entry.description = '信笺摘要'; },
         (entry: StarLetterEntry) => { entry.sessionTitle = '场次标题'; },
         (entry: StarLetterEntry) => { entry.sentAt = '发送时间'; },
+        (entry: StarLetterEntry) => { entry.dateDisplay = new ArchiveDatePolicy('hidden'); },
         (entry: StarLetterEntry) => { entry.origin = 'finale'; }
       ]);
     });
 
     it('updatesTheSessionClueKeyForDisplayAndOpeningFields', 0, () => {
       changesKey(new SessionClueEntry(), sessionClueKey, [
+        (entry: SessionClueEntry) => { entry.dateDisplay = new ArchiveDatePolicy('custom', '2026-03-17'); },
+        (entry: SessionClueEntry) => { entry.dateDisplay = new ArchiveDatePolicy('custom', '2026-03-18'); },
         (entry: SessionClueEntry) => { entry.id = 'archive'; },
         (entry: SessionClueEntry) => { entry.assignmentId = 'assignment'; },
         (entry: SessionClueEntry) => { entry.clueId = 'clue'; },

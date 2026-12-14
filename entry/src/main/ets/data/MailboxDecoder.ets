@@ -4,6 +4,7 @@ import { MAILBOX_ARCHIVE_LIMIT, MailboxArchiveCategory, MailboxArchivePage, Mail
   StarLetterEntry } from '../business/StarLetters';
 import { decodeGameplayClue } from './GameplayDecoder';
 import { JsonReader } from './JsonReader';
+import { decodeArchiveDate } from './ArchiveDateDecoder';
 
 function invalid(): GameFailure {
   return new GameFailure('CONTRACT_ERROR', '服务返回了不兼容的归档数据，请重试或联系管理员。');
@@ -31,6 +32,7 @@ function letter(row: Record<string, Object>): StarLetterEntry {
   item.description = reader.text(row['description']);
   item.sessionTitle = reader.text(row['sessionTitle']);
   item.sentAt = reader.date(row['sentAt']);
+  item.dateDisplay = decodeArchiveDate(row['dateDisplay']);
   return item;
 }
 
@@ -43,6 +45,7 @@ function sessionClue(row: Record<string, Object>): SessionClueEntry {
   item.sessionTitle = reader.text(row['sessionTitle']);
   item.title = reader.text(row['title']);
   item.unlockedAt = reader.date(row['unlockedAt']);
+  item.dateDisplay = decodeArchiveDate(row['dateDisplay']);
   return item;
 }
 

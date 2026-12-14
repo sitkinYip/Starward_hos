@@ -3,7 +3,7 @@ import { window } from '@kit.ArkUI';
 import { GameReward } from '../business/GameReward';
 import { isLegacyInternalLink, legacyRichBlocks, LegacyRichBlock } from '../business/LegacyRichContent';
 import { openExternalClueLink } from '../platform/network/ExternalClueLink';
-import { formatShortDateTime } from '../ui/core/StarwardDateFormat';
+import { formatArchiveDate } from '../ui/core/StarwardDateFormat';
 import { StarwardFeedback } from '../ui/core/StarwardFeedback';
 import { StarwardImageViewerCover } from '../ui/media/StarwardImageViewer';
 import { StarwardRichMediaHost } from '../ui/media/StarwardRichMediaHost';
@@ -148,8 +148,10 @@ export struct RewardDetails {
               .backgroundColor($r('app.color.reward_soft'))
               .border({ width: 1, radius: STARWARD_RADIUS_CONTROL, color: $r('app.color.reward_border') })
           }
-          if (this.reward.redeemedAt.length > 0) {
-            Text(`领取于 ${formatShortDateTime(this.reward.redeemedAt, false, '时间待确认')}`).id('rewards-redeemed-at')
+          if (this.reward.status === 'redeemed' && this.reward.redeemedAt.length > 0 &&
+            this.reward.dateDisplay.mode !== 'hidden') {
+            Text(`领取于 ${formatArchiveDate(this.reward.redeemedAt, this.reward.dateDisplay, false)}`)
+              .id('rewards-redeemed-at').fontFeature("'tnum' 1")
               .width('100%').fontSize(13).lineHeight('23.4fp').fontColor($r('app.color.muted')).margin({ top: 12 })
           }
         }.width('100%').alignItems(HorizontalAlign.Start)

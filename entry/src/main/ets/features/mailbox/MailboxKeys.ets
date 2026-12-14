@@ -17,11 +17,12 @@ export function journeyNotificationKey(note: GameNotification,
 
 export function starLetterKey(entry: StarLetterEntry): string {
   return keyFields([entry.id, entry.title, entry.description, entry.sessionTitle, entry.sentAt, entry.origin,
-    entry.assignmentId, entry.contentId]);
+    entry.assignmentId, entry.contentId, entry.dateDisplay.key()]);
 }
 
 export function sessionClueKey(entry: SessionClueEntry): string {
-  return keyFields([entry.id, entry.assignmentId, entry.clueId, entry.sessionTitle, entry.title, entry.unlockedAt]);
+  return keyFields([entry.id, entry.assignmentId, entry.clueId, entry.sessionTitle, entry.title, entry.unlockedAt,
+    entry.dateDisplay.key()]);
 }
 
 export function assignmentCardKey(item: AssignmentSummary, index: number): string {

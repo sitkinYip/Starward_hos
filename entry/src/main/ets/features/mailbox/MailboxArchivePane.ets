@@ -87,6 +87,7 @@ export struct StarLettersArchivePane {
           Column({ space: 12 }) {
             ForEach(this.feed.entries, (entry: StarLetterEntry, index: number) => {
               StarwardMailboxRow({ nodeId: `star-letter-${entry.id}`, sentAt: entry.sentAt,
+                dateDisplay: entry.dateDisplay,
                 title: this.isFinale(entry) ? entry.sessionTitle : entry.title,
                 source: this.isFinale(entry) ? entry.title : entry.sessionTitle,
                 summarySpans: starLetterSummarySpans(entry),
@@ -168,6 +169,7 @@ export struct SessionCluesArchivePane {
             ForEach(this.model.clues.entries, (entry: SessionClueEntry, index: number) => {
               Column({ space: 4 }) {
                 StarwardMailboxRow({ nodeId: `session-clue-${entry.assignmentId}`, sentAt: entry.unlockedAt,
+                  dateDisplay: entry.dateDisplay,
                   title: entry.sessionTitle, source: entry.title, icon: $r('app.media.icon_star_four'),
                   opening: this.interactive && !this.presenting && this.model.openingClueId === entry.id,
                   motionEnabled: this.interactive && !this.reducedMotion,

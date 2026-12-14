@@ -1,6 +1,7 @@
 import { LengthMetrics, UIUtils } from '@kit.ArkUI';
 import { LegacyRichSpan } from '../business/LegacyRichContent';
-import { formatShortDateTime } from '../ui/core/StarwardDateFormat';
+import { ArchiveDatePolicy } from '../business/ArchiveDatePolicy';
+import { formatArchiveDate } from '../ui/core/StarwardDateFormat';
 import { StarwardGlassCard } from '../ui/primitives/StarwardGlassCard';
 import { starwardListReveal } from '../ui/core/StarwardMotion';
 import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/core/StarwardRadii';
@@ -14,6 +15,7 @@ export struct StarwardMailboxRow {
   @Require @Param title: string;
   @Require @Param icon: Resource;
   @Require @Param sentAt: string;
+  @Param dateDisplay: ArchiveDatePolicy = new ArchiveDatePolicy();
   @Param summarySpans: LegacyRichSpan[] = [];
   @Param source: string = '';
   @Param unread: boolean = false;
@@ -41,8 +43,8 @@ export struct StarwardMailboxRow {
     }
   }
 
-  private dateLabel(): string {
-    return formatShortDateTime(this.sentAt, true, '时间待确认');
+  private hasSource(): boolean {
+    return this.source.length > 0 && this.source !== this.title;
   }
 
   @Builder
@@ -73,13 +75,17 @@ export struct StarwardMailboxRow {
                 .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).wordBreak(WordBreak.BREAK_WORD)
                 .width('100%')
             }
-            Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(10), cross: LengthMetrics.vp(3) } }) {
-              if (this.source.length > 0 && this.source !== this.title) {
-                Text(this.source).fontSize(11).lineHeight('16.5fp').fontColor($r('app.color.muted'))
-              }
-              Text(this.dateLabel()).fontSize(11).lineHeight('16.5fp').fontColor($r('app.color.muted'))
-                .fontFeature("'tnum' 1")
-            }.width('100%')
+            if (this.hasSource() || this.dateDisplay.mode !== 'hidden') {
+              Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(10), cross: LengthMetrics.vp(3) } }) {
+                if (this.hasSource()) {
+                  Text(this.source).fontSize(11).lineHeight('16.5fp').fontColor($r('app.color.muted'))
+                }
+                if (this.dateDisplay.mode !== 'hidden') {
+                  Text(formatArchiveDate(this.sentAt, this.dateDisplay, true)).fontSize(11).lineHeight('16.5fp')
+                    .fontColor($r('app.color.muted')).fontFeature("'tnum' 1")
+                }
+              }.width('100%')
+            }
           }.layoutWeight(1).constraintSize({ minWidth: 0 }).alignItems(HorizontalAlign.Start)
           if (this.unread) {
             Circle().width(8).height(8).fill($r('app.color.accent')).accessibilityText('未读')

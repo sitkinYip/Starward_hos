@@ -332,7 +332,7 @@ function permitted(method, pathname) {
     (method === 'GET' && /^\/api\/questions\/v1\/assignments\/[a-z0-9]{15}(?:\/narratives\/[a-z0-9]{15})?$/.test(pathname)) ||
     (method === 'GET' && /^\/api\/files\/game_players\/[a-z0-9]{15}\/[a-zA-Z0-9._%-]+$/.test(pathname)) ||
     (method === 'POST' && ['/api/collections/game_players/auth-with-password', '/api/questions/v1/me/change-password', '/api/files/token'].includes(pathname)) ||
-    (method === 'POST' && /^\/api\/questions\/v1\/assignments\/[a-z0-9]{15}\/(start|answers)$/.test(pathname)) ||
+    (method === 'POST' && /^\/api\/questions\/v1\/assignments\/[a-z0-9]{15}\/(start|answers|minigame\/start)$/.test(pathname)) ||
     (method === 'POST' && /^\/api\/questions\/v1\/notifications\/[a-z0-9]{15}\/read$/.test(pathname)) ||
     (method === 'POST' && /^\/api\/questions\/v1\/home-letters\/[a-z0-9]{15}\/ack$/.test(pathname)) ||
     (method === 'PATCH' && pathname === '/api/questions/v1/me/profile');

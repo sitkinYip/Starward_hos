@@ -1,3 +1,5 @@
+import { ArchiveDatePolicy } from '../../business/ArchiveDatePolicy';
+
 const SHORT_DATE = new Intl.DateTimeFormat('zh-CN', {
   year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
 });
@@ -32,4 +34,13 @@ export function formatShortDateTime(value: string, use24Hour: boolean = false, f
   const date: Date | null = localDate(value);
   if (date === null) { return fallback ?? value; }
   return (use24Hour ? SHORT_DATE_24_HOUR : SHORT_DATE).format(date);
+}
+
+export function formatArchiveDate(value: string, policy: ArchiveDatePolicy, use24Hour: boolean): string {
+  if (policy.mode === 'hidden') { return ''; }
+  if (policy.mode === 'custom' && policy.date !== undefined) {
+    const parts: string[] = policy.date.split('-');
+    return `${parts[0]}年${Number(parts[1])}月${Number(parts[2])}日`;
+  }
+  return formatShortDateTime(value, use24Hour, '时间待确认');
 }

@@ -5,6 +5,7 @@ import { LobbyFeed } from '../business/LobbyFeed';
 import { PROGRESS_EVENT_KINDS, ProgressAttempt, ProgressWatch, ProgressWatchDetail, ProgressWatchList } from '../business/ProgressWatch';
 import { JsonReader } from './JsonReader';
 import { decodeHomeLetters } from './HomeLetterDecoder';
+import { decodeArchiveDate } from './ArchiveDateDecoder';
 
 export class LoginResult {
   token: string = '';
@@ -187,6 +188,7 @@ function decodeRewardItems(items: Object, playerId: string): GameReward[] {
     const claimDetails: string = dtoReader.text(source['claimDetails']);
     reward.claimDetails = status === 'available' ? claimDetails : '';
     reward.redeemedAt = dtoReader.date(source['redeemedAt']);
+    reward.dateDisplay = decodeArchiveDate(source['dateDisplay']);
     reward.created = dtoReader.date(source['created'], true);
     const snapshot: Record<string, Object> = dtoReader.record(source['snapshot']);
     reward.snapshot.id = dtoReader.text(snapshot['id'], true);
