@@ -1,8 +1,10 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { LegacyRichBlock, legacyImageSources, legacyRichBlocks } from '../main/ets/business/LegacyRichContent';
+import { LegacyRichBlock, LegacyRichSpan, legacyImageSources, legacyPreviewPlainText, legacyPreviewSpans,
+  legacyRichBlocks } from '../main/ets/business/LegacyRichContent';
 import { JourneyNotificationBlock, journeyNotificationBlocks,
   journeyNotificationHasLink, journeyNotificationHasMedia,
-  journeyNotificationPreview } from '../main/ets/business/JourneyNotificationContent';
+  journeyNotificationPreview, journeyNotificationPreviewSpans } from '../main/ets/business/JourneyNotificationContent';
+import { StarLetterEntry, starLetterSummarySpans } from '../main/ets/business/StarLetters';
 
 export default function journeyNotificationContentTests(): void {
   describe('JourneyNotificationContent', () => {
@@ -57,6 +59,65 @@ export default function journeyNotificationContentTests(): void {
         '/first-poster.png')).assertFalse();
       expect(journeyNotificationHasLink(first, '/profile')).assertTrue();
       expect(journeyNotificationHasLink(revised, '/profile')).assertFalse();
+    });
+
+    it('preserves highlights and line breaks for star letter summaries while hiding media and duplicates', 0, () => {
+      const letter: StarLetterEntry = new StarLetterEntry();
+      letter.title = '神秘来信';
+      letter.sessionTitle = '鬼怪 孤单又灿烂的神';
+      letter.description = '{{/cover.png}}\n[[似乎很重要]]\r\n\r\n请到达((目的地||https://example.com))取出柜子的东西后再看<<https://video.example/a.mp4>>';
+      const spans: LegacyRichSpan[] = starLetterSummarySpans(letter);
+      expect(spans.length).assertEqual(2);
+      expect(spans[0].text).assertEqual('似乎很重要');
+      expect(spans[0].highlight).assertTrue();
+      expect(spans[1].text).assertEqual('\n请到达目的地取出柜子的东西后再看');
+      expect(spans[1].highlight).assertFalse();
+      expect(spans.every((span: LegacyRichSpan) => span.linkTarget.length === 0)).assertTrue();
+
+      // 与标题或场次名重复（含高亮包裹）或仅含媒体时隐藏摘要
+      const duplicated: StarLetterEntry = new StarLetterEntry();
+      duplicated.title = '神秘来信';
+      duplicated.sessionTitle = '场次甲';
+      duplicated.description = '[[神秘来信]]';
+      expect(starLetterSummarySpans(duplicated).length).assertEqual(0);
+
+      const mediaOnly: StarLetterEntry = new StarLetterEntry();
+      mediaOnly.title = '神秘来信';
+      mediaOnly.description = '{{/only.png}}';
+      expect(starLetterSummarySpans(mediaOnly).length).assertEqual(0);
+    });
+
+    it('splits multiline highlights, drops blank highlights, and truncates safely on surrogate boundaries', 0, () => {
+      const multiline: LegacyRichSpan[] = legacyPreviewSpans('[[第一行\n第二行]]\n前[[   ]]后{{/img.png}}尾', true);
+      expect(multiline.length).assertEqual(4);
+      expect(multiline[0].text).assertEqual('第一行');
+      expect(multiline[0].highlight).assertTrue();
+      expect(multiline[1].text).assertEqual('\n');
+      expect(multiline[1].highlight).assertFalse();
+      expect(multiline[2].text).assertEqual('第二行');
+      expect(multiline[2].highlight).assertTrue();
+      expect(multiline[3].text).assertEqual('\n前 后 尾');
+      expect(multiline[3].highlight).assertFalse();
+
+      const journeySpans: LegacyRichSpan[] = journeyNotificationPreviewSpans(
+        '信件\r\n[[关键]]((查看||/profile)){{/photo.png}} 后续');
+      expect(journeySpans.length).assertEqual(3);
+      expect(journeySpans[0].text).assertEqual('信件 ');
+      expect(journeySpans[1].text).assertEqual('关键');
+      expect(journeySpans[1].highlight).assertTrue();
+      expect(journeySpans[2].text).assertEqual('查看 后续');
+      expect(legacyPreviewPlainText(journeySpans)).assertEqual('信件 关键查看 后续');
+
+      const fallbackSpans: LegacyRichSpan[] = journeyNotificationPreviewSpans('{{/photo.png}}');
+      expect(fallbackSpans.length).assertEqual(1);
+      expect(fallbackSpans[0].text).assertEqual('打开查看来信内容');
+      expect(fallbackSpans[0].highlight).assertFalse();
+
+      // 代理对边界截断不产生半个字符，且裁剪尾部空白
+      const emojiCut: LegacyRichSpan[] = legacyPreviewSpans('甲[[🌟星光]]', false, 2);
+      expect(legacyPreviewPlainText(emojiCut)).assertEqual('甲');
+      const spaceTrim: LegacyRichSpan[] = legacyPreviewSpans('甲乙 [[🌟星光]]', false, 4);
+      expect(legacyPreviewPlainText(spaceTrim)).assertEqual('甲乙');
     });
   });
 }

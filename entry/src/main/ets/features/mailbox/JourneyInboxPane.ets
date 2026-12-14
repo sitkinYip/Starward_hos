@@ -1,5 +1,6 @@
 import { GameNotification } from '../../business/GameNotification';
-import { journeyNotificationPreview } from '../../business/JourneyNotificationContent';
+import { journeyNotificationPreviewSpans } from '../../business/JourneyNotificationContent';
+import { legacyPreviewKey, LegacyRichSpan } from '../../business/LegacyRichContent';
 import { ErrorNotice, ReadFailureCard } from '../../ui/core/ErrorMessages';
 import { StarwardEmptyState } from '../../ui/primitives/StarwardEmptyState';
 import { STARWARD_RADIUS_PANEL } from '../../ui/core/StarwardRadii';
@@ -11,7 +12,8 @@ import { journeyNotificationKey } from './MailboxKeys';
 
 interface JourneyInboxRow {
   note: GameNotification;
-  preview: string;
+  previewSpans: LegacyRichSpan[];
+  previewKey: string;
 }
 
 @ComponentV2
@@ -29,7 +31,8 @@ export struct JourneyInboxPane {
   @Computed
   get rows(): JourneyInboxRow[] {
     return this.journey.entries.map((note: GameNotification): JourneyInboxRow => {
-      return { note, preview: journeyNotificationPreview(note.content) };
+      const previewSpans: LegacyRichSpan[] = journeyNotificationPreviewSpans(note.content);
+      return { note, previewSpans, previewKey: legacyPreviewKey(previewSpans) };
     });
   }
 
@@ -69,7 +72,7 @@ export struct JourneyInboxPane {
       ForEach(this.rows, (row: JourneyInboxRow, index: number) => {
         ListItem() {
           StarwardMailboxRow({ nodeId: `journey-notification-${row.note.id}`, sentAt: row.note.sentAt,
-            title: row.note.title || row.note.popupTitle || '一封新来信', summary: row.preview,
+            title: row.note.title || row.note.popupTitle || '一封新来信', summarySpans: row.previewSpans,
             source: row.note.readAt.length === 0 ? '一封新来信' : '已收下',
             icon: row.note.readAt.length === 0 ? $r('app.media.icon_envelope') : $r('app.media.icon_envelope_open'),
             unread: row.note.readAt.length === 0, reading: !this.canRead,
@@ -88,7 +91,7 @@ export struct JourneyInboxPane {
             }.id(`journey-notification-error-${row.note.id}`).width('100%')
           }
         }
-      }, (row: JourneyInboxRow) => journeyNotificationKey(row.note, row.preview))
+      }, (row: JourneyInboxRow) => journeyNotificationKey(row.note, row.previewKey))
       if (this.journey.ready && this.journey.error.length === 0 && this.journey.entries.length === 0) {
         ListItem() {
           StarwardEmptyState({ nodeId: 'journey-notifications-empty', title: '此刻，信箱里只有星光。',

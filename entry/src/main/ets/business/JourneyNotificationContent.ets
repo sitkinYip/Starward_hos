@@ -1,5 +1,9 @@
-import { LegacyRichBlock, LegacyRichSpan, legacyRichBlocks } from './LegacyRichContent';
+import { LegacyRichBlock, LegacyRichSpan, legacyPreviewPlainText, legacyPreviewSpans, legacyRichBlocks }
+  from './LegacyRichContent';
 export { LegacyRichBlock as JourneyNotificationBlock } from './LegacyRichContent';
+
+const JOURNEY_PREVIEW_MAX_LENGTH: number = 160;
+const JOURNEY_MEDIA_FALLBACK: string = '打开查看来信内容';
 
 export function journeyNotificationBlocks(content: string): LegacyRichBlock[] {
   return legacyRichBlocks(content);
@@ -16,9 +20,12 @@ export function journeyNotificationHasLink(blocks: LegacyRichBlock[], href: stri
     block.spans.some((span: LegacyRichSpan) => span.linkTarget === href));
 }
 
+/** 生成旅途来信列表摘要片段（支持高亮样式，纯媒体内容回退提示语）。 */
+export function journeyNotificationPreviewSpans(content: string): LegacyRichSpan[] {
+  const spans: LegacyRichSpan[] = legacyPreviewSpans(content, false, JOURNEY_PREVIEW_MAX_LENGTH);
+  return spans.length > 0 ? spans : [new LegacyRichSpan(JOURNEY_MEDIA_FALLBACK)];
+}
+
 export function journeyNotificationPreview(content: string): string {
-  const summary: string = legacyRichBlocks(content).map((block: LegacyRichBlock) =>
-    block.kind === 'text' ? block.spans.map((span: LegacyRichSpan) => span.text).join('') : ' ')
-    .join('').replace(/\s+/g, ' ').trim().slice(0, 160);
-  return summary || '打开查看来信内容';
+  return legacyPreviewPlainText(journeyNotificationPreviewSpans(content));
 }

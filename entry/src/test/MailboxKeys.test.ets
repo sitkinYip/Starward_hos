@@ -37,8 +37,11 @@ export default function mailboxKeysTests(): void {
       const first: GameNotification = new GameNotification('same', 'a:b', summary + '甲', 'c', '', '', '', '');
       const sameSummary: GameNotification = new GameNotification('same', 'a:b', summary + '乙', 'c', '', '', '', '');
       const shifted: GameNotification = new GameNotification('same', 'a', first.content, 'b:c', '', '', '', '');
+      const plainHighlight: GameNotification = new GameNotification('same', 't', '重点', '', '', '', '', '');
+      const markedHighlight: GameNotification = new GameNotification('same', 't', '[[重点]]', '', '', '', '', '');
       expect(journeyNotificationKey(first)).assertEqual(journeyNotificationKey(sameSummary));
       expect(journeyNotificationKey(first) === journeyNotificationKey(shifted)).assertFalse();
+      expect(journeyNotificationKey(plainHighlight) === journeyNotificationKey(markedHighlight)).assertFalse();
     });
 
     it('updatesTheStarLetterKeyForDisplayAndOpeningFields', 0, () => {

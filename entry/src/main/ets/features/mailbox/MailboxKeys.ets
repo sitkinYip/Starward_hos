@@ -1,5 +1,6 @@
 import { GameNotification } from '../../business/GameNotification';
-import { journeyNotificationPreview } from '../../business/JourneyNotificationContent';
+import { journeyNotificationPreviewSpans } from '../../business/JourneyNotificationContent';
+import { legacyPreviewKey } from '../../business/LegacyRichContent';
 import { AssignmentSummary } from '../../business/Models';
 import { SessionClueEntry, StarLetterEntry } from '../../business/StarLetters';
 
@@ -9,8 +10,8 @@ function keyFields(fields: string[]): string {
 }
 
 export function journeyNotificationKey(note: GameNotification,
-  preview: string = journeyNotificationPreview(note.content)): string {
-  return keyFields([note.id, note.title, note.popupTitle, preview, note.buttonText, note.sentAt, note.readAt,
+  previewKey: string = legacyPreviewKey(journeyNotificationPreviewSpans(note.content))): string {
+  return keyFields([note.id, note.title, note.popupTitle, previewKey, note.buttonText, note.sentAt, note.readAt,
     note.assignmentId]);
 }
 

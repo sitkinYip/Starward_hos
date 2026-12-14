@@ -92,3 +92,144 @@ export function legacyImageSources(blocks: LegacyRichBlock[]): string[] {
   return blocks.filter((block: LegacyRichBlock) => block.kind === 'image')
     .map((block: LegacyRichBlock) => block.url);
 }
+
+function appendPreviewSpan(spans: LegacyRichSpan[], text: string, highlight: boolean): void {
+  if (text.length === 0) { return; }
+  const lastIndex: number = spans.length - 1;
+  if (lastIndex >= 0 && !highlight && !spans[lastIndex].highlight) {
+    spans[lastIndex] = new LegacyRichSpan(`${spans[lastIndex].text}${text}`, false);
+    return;
+  }
+  spans.push(new LegacyRichSpan(text, highlight));
+}
+
+function truncatePreviewSpans(spans: LegacyRichSpan[], maxLength: number): LegacyRichSpan[] {
+  if (maxLength <= 0) { return spans; }
+  const result: LegacyRichSpan[] = [];
+  let remaining: number = maxLength;
+
+  for (const span of spans) {
+    if (remaining <= 0) { break; }
+    if (span.text.length <= remaining) {
+      result.push(span);
+      remaining -= span.text.length;
+      continue;
+    }
+    let cut: number = remaining;
+    // 避免在 UTF-16 代理对中间截断表情符号等增补字符
+    if (cut > 0) {
+      const lastCode: number = span.text.charCodeAt(cut - 1);
+      if (lastCode >= 0xd800 && lastCode <= 0xdbff) { cut -= 1; }
+    }
+    if (cut > 0) {
+      result.push(new LegacyRichSpan(span.text.slice(0, cut), span.highlight));
+    }
+    remaining = 0;
+  }
+
+  while (result.length > 0) {
+    const lastIndex: number = result.length - 1;
+    const last: LegacyRichSpan = result[lastIndex];
+    const trimmed: string = last.text.replace(/\s+$/, '');
+    if (trimmed.length === 0) {
+      result.pop();
+      continue;
+    }
+    if (trimmed.length < last.text.length) {
+      result[lastIndex] = new LegacyRichSpan(trimmed, last.highlight);
+    }
+    break;
+  }
+  return result;
+}
+
+/** 将旧版富文本标记解析为列表摘要可用的内联片段（保留高亮、去链接交互、隐藏媒体）。 */
+export function legacyPreviewSpans(content: string, preserveLineBreaks: boolean = false,
+  maxLength: number = 0): LegacyRichSpan[] {
+  if (content.length === 0) { return []; }
+  const spans: LegacyRichSpan[] = [];
+  let pendingBreak: boolean = false;
+  let pendingSpace: boolean = false;
+
+  const markBreak = (): void => {
+    if (spans.length === 0) { return; }
+    if (preserveLineBreaks) {
+      pendingBreak = true;
+      pendingSpace = false;
+    } else {
+      pendingSpace = true;
+    }
+  };
+
+  const markSeparator = (): void => {
+    if (spans.length > 0 && !pendingBreak) { pendingSpace = true; }
+  };
+
+  const feedInlineLine = (line: string, highlight: boolean): void => {
+    const hasLeading: boolean = /^[ \t\f\v]/.test(line);
+    const hasTrailing: boolean = /[ \t\f\v]$/.test(line);
+    const body: string = line.replace(/[ \t\f\v]+/g, ' ').trim();
+    if (body.length === 0) {
+      markSeparator();
+      return;
+    }
+    if (spans.length > 0) {
+      if (pendingBreak) {
+        appendPreviewSpan(spans, '\n', false);
+        pendingBreak = false;
+        pendingSpace = false;
+      } else if (pendingSpace || hasLeading) {
+        appendPreviewSpan(spans, ' ', false);
+        pendingSpace = false;
+      }
+    }
+    appendPreviewSpan(spans, body, highlight);
+    if (hasTrailing) { pendingSpace = true; }
+  };
+
+  const feedText = (raw: string, highlight: boolean): void => {
+    if (!preserveLineBreaks) {
+      const hasLeading: boolean = /^\s/.test(raw);
+      const hasTrailing: boolean = /\s$/.test(raw);
+      const body: string = raw.replace(/\s+/g, ' ').trim();
+      if (body.length === 0) {
+        markSeparator();
+        return;
+      }
+      if (spans.length > 0 && (pendingSpace || hasLeading)) {
+        appendPreviewSpan(spans, ' ', false);
+        pendingSpace = false;
+      }
+      appendPreviewSpan(spans, body, highlight);
+      if (hasTrailing) { pendingSpace = true; }
+      return;
+    }
+
+    const lines: string[] = raw.replace(/\r\n/g, '\n').split('\n');
+    for (let index: number = 0; index < lines.length; index++) {
+      if (index > 0) { markBreak(); }
+      feedInlineLine(lines[index], highlight);
+    }
+  };
+
+  for (const block of legacyRichBlocks(content)) {
+    if (block.kind !== 'text') {
+      markSeparator();
+      continue;
+    }
+    for (const span of block.spans) {
+      feedText(span.text, span.highlight);
+    }
+  }
+
+  return truncatePreviewSpans(spans, maxLength);
+}
+
+export function legacyPreviewPlainText(spans: LegacyRichSpan[]): string {
+  return spans.map((span: LegacyRichSpan) => span.text).join('');
+}
+
+/** 序列化列表摘要的文本与高亮边界，供 ForEach 键值精确感知富文本变更。 */
+export function legacyPreviewKey(spans: LegacyRichSpan[]): string {
+  return spans.map((span: LegacyRichSpan) => `${span.highlight ? 'H' : 'P'}:${span.text.length}:${span.text}`).join('');
+}

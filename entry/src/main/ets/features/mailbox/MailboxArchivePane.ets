@@ -1,4 +1,4 @@
-import { SessionClueEntry, StarLetterEntry } from '../../business/StarLetters';
+import { SessionClueEntry, StarLetterEntry, starLetterSummarySpans } from '../../business/StarLetters';
 import { ErrorNotice, ReadFailureCard } from '../../ui/core/ErrorMessages';
 import { SecondaryAction } from '../../ui/primitives/SecondaryAction';
 import { StarwardEmptyState } from '../../ui/primitives/StarwardEmptyState';
@@ -71,11 +71,6 @@ export struct StarLettersArchivePane {
     return entry.origin === 'finale' && entry.sessionTitle.length > 0;
   }
 
-  private summary(entry: StarLetterEntry): string {
-    const summary: string = entry.description.trim();
-    return summary === entry.title.trim() || summary === entry.sessionTitle.trim() ? '' : summary;
-  }
-
   @Builder
   private content() {
     Scroll(this.scroller) {
@@ -93,7 +88,8 @@ export struct StarLettersArchivePane {
             ForEach(this.feed.entries, (entry: StarLetterEntry, index: number) => {
               StarwardMailboxRow({ nodeId: `star-letter-${entry.id}`, sentAt: entry.sentAt,
                 title: this.isFinale(entry) ? entry.sessionTitle : entry.title,
-                source: this.isFinale(entry) ? entry.title : entry.sessionTitle, summary: this.summary(entry),
+                source: this.isFinale(entry) ? entry.title : entry.sessionTitle,
+                summarySpans: starLetterSummarySpans(entry),
                 icon: $r('app.media.icon_sparkle'), motionEnabled: this.active && !this.reducedMotion,
                 revealDelay: Math.min(120, index * 70), open: () => this.openLetter(entry) })
             }, (entry: StarLetterEntry) => starLetterKey(entry))

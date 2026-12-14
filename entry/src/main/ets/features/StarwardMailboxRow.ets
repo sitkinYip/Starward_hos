@@ -1,4 +1,5 @@
 import { LengthMetrics, UIUtils } from '@kit.ArkUI';
+import { LegacyRichSpan } from '../business/LegacyRichContent';
 import { formatShortDateTime } from '../ui/core/StarwardDateFormat';
 import { StarwardGlassCard } from '../ui/primitives/StarwardGlassCard';
 import { starwardListReveal } from '../ui/core/StarwardMotion';
@@ -13,7 +14,7 @@ export struct StarwardMailboxRow {
   @Require @Param title: string;
   @Require @Param icon: Resource;
   @Require @Param sentAt: string;
-  @Param summary: string = '';
+  @Param summarySpans: LegacyRichSpan[] = [];
   @Param source: string = '';
   @Param unread: boolean = false;
   @Param reading: boolean = false;
@@ -58,9 +59,19 @@ export struct StarwardMailboxRow {
             Text(this.title).fontSize(17).fontWeight(FontWeight.Medium).lineHeight('23.8fp')
               .fontColor($r('app.color.strong')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
               .wordBreak(WordBreak.BREAK_WORD).width('100%')
-            if (this.summary.length > 0) {
-              Text(this.summary).fontSize(13).lineHeight('20.15fp').fontColor($r('app.color.muted'))
-                .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).wordBreak(WordBreak.BREAK_WORD).width('100%')
+            if (this.summarySpans.length > 0) {
+              Text() {
+                ForEach(this.summarySpans, (span: LegacyRichSpan) => {
+                  if (span.highlight) {
+                    Span(span.text).fontColor($r('app.color.highlight_text'))
+                      .textBackgroundStyle({ color: $r('app.color.highlight_surface'), radius: 4 })
+                  } else {
+                    Span(span.text)
+                  }
+                }, (span: LegacyRichSpan, index: number) => `${index}:${span.highlight}:${span.text}`)
+              }.fontSize(13).lineHeight('20.15fp').fontColor($r('app.color.muted'))
+                .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).wordBreak(WordBreak.BREAK_WORD)
+                .width('100%')
             }
             Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(10), cross: LengthMetrics.vp(3) } }) {
               if (this.source.length > 0 && this.source !== this.title) {
