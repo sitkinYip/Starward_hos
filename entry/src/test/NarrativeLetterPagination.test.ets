@@ -1,9 +1,25 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { LetterColumn, LetterSegment, letterPageForCursor, letterVerticalColumns,
+import { LetterColumn, LetterSegment, letterPageForCursor, letterRuleOffsets, letterVerticalColumns,
   paginateLetterRuns } from '../main/ets/features/narrative/NarrativeLetterPagination';
+import { letterColors } from '../main/ets/features/narrative/letter/NarrativeLetterPalette';
 
 export default function narrativeLetterPaginationTests(): void {
   describe('NarrativeLetterPagination', () => {
+    it('fitsCompletePostalRulesAndLeavesExactlyOneRuledLineBetweenParagraphs', 0, () => {
+      const design = letterColors('postmark').design;
+      const scale: number = 1.25;
+      const pitch: number = (design?.bodyLine ?? 0) * scale;
+      const gap: number = (design?.paragraphGap ?? 0) * scale;
+      expect(letterRuleOffsets(0, pitch)).assertDeepEquals([]);
+      expect(letterRuleOffsets(100, 0)).assertDeepEquals([]);
+      expect(letterRuleOffsets(116.25, pitch)).assertDeepEquals([38.75, 77.5, 116.25]);
+      expect(letterRuleOffsets(116, pitch)).assertDeepEquals([38.75, 77.5]);
+      expect(letterRuleOffsets(125, 31)).assertDeepEquals([31, 62, 93, 124]);
+      const pages: LetterSegment[][] = paginateLetterRuns([['首'], ['次'], ['末']], pitch * 3, gap,
+        (_segment: LetterSegment) => pitch);
+      expect(pages.map((page: LetterSegment[]) => page.length)).assertDeepEquals([2, 1]);
+    });
+
     it('preserves code points and empty paragraphs across exact page boundaries', 0, () => {
       const runs: string[][] = [['甲', '✨', '🪐', '乙'], [], ['尾', '句']];
       const pages: LetterSegment[][] = paginateLetterRuns(runs, 2, 1,

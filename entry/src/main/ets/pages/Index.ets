@@ -370,8 +370,10 @@ struct Index {
       allRead: () => this.shell.journeyReadCompleted() })
     StarwardHomeLetterDialog({ model: this.shell.vm.homeLetters,
       eligible: this.shell.homeLettersAvailable() && !this.modalBackdrop.priorityVisible && !this.keyboardOccupiesViewport(),
-      widthVp: Math.min(480, this.windowSize.width - this.safeLeft() - this.safeRight() - 40),
-      maxHeight: this.windowSize.height - safeTopInset(this.avoidArea, true) - this.safeBottom() - 36,
+      widthVp: this.shell.vm.homeLetters.current?.template === 'immersive' ? this.windowSize.width :
+        Math.min(480, this.windowSize.width - this.safeLeft() - this.safeRight() - 40),
+      maxHeight: this.shell.vm.homeLetters.current?.template === 'immersive' ? this.windowSize.height :
+        this.windowSize.height - safeTopInset(this.avoidArea, true) - this.safeBottom() - 36,
       appTheme: this.theme.mode, reducedMotion: this.shell.motion.reduced, narrativeFont: this.shell.narrativeFont,
       openLink: (href: string) => { void this.shell.openHomeLetterLink(href); } })
     this.assignmentSynchronization()

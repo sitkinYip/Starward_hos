@@ -1,5 +1,5 @@
-import { NarrativeBless, NarrativeBlessLine, NarrativeContent, NarrativeLetter, NarrativeLetterVariant, NarrativeParagraph,
-  NarrativeParagraphAlign } from '../business/NarrativeModels';
+import { NarrativeBless, NarrativeBlessLine, NarrativeContent, NarrativeLetter, NarrativeLetterCoverMeta,
+  NarrativeLetterVariant, NarrativeParagraph, NarrativeParagraphAlign } from '../business/NarrativeModels';
 import { GameFailure } from '../business/Models';
 import { JsonReader } from './JsonReader';
 
@@ -38,14 +38,39 @@ function paragraph(value: Object): NarrativeParagraph {
   return result;
 }
 
+function openingHint(value: Object, letter: NarrativeLetter): string {
+  const hint: string = text(value, 200, '');
+  if (hint.trim().length > 0) { return hint; }
+  switch (letter.variant) {
+    case 'celadon': return '轻展青笺';
+    case 'nocturne': return '夜灯展信';
+    case 'postmark': return '拆阅来邮';
+    default: return value === undefined ? letter.hintText : hint;
+  }
+}
+
+function readCoverMeta(value: Object | null | undefined, meta: NarrativeLetterCoverMeta): void {
+  if (value === undefined || value === null) { return; }
+  const source: Record<string, Object> = reader.record(value);
+  meta.badge = text(source['badge'], 16, '').trim();
+  meta.seal = text(source['seal'], 12, '').trim();
+  meta.footer = text(source['footer'], 24, '').trim();
+  meta.lead = text(source['lead'], 40, '').trim();
+  meta.route = text(source['route'], 32, '').trim();
+  meta.stampCenter = text(source['stampCenter'], 16, '').trim();
+  meta.stampBottom = text(source['stampBottom'], 12, '').trim();
+}
+
 function letter(payload: Record<string, Object>): NarrativeLetter {
-  const variant: string = reader.oneOf(payload['variant'], ['modern', 'classical', 'magic', 'aurora', 'editorial', 'celestial']);
+  const variant: string = reader.oneOf(payload['variant'], ['modern', 'classical', 'magic', 'aurora', 'editorial',
+    'celestial', 'celadon', 'nocturne', 'postmark']);
   const result: NarrativeLetter = new NarrativeLetter();
   result.variant = variant as NarrativeLetterVariant;
   result.from = text(payload['from'], 200, '');
   result.description = text(payload['description'], 2000, '');
-  result.hintText = text(payload['hintText'], 200, result.hintText);
+  result.hintText = openingHint(payload['hintText'], result);
   result.coverImageUrl = media(payload['coverImageUrl']);
+  readCoverMeta(payload['coverMeta'], result.coverMeta);
   result.paragraphs = reader.array(payload['paragraphs'], 100, 1).map(paragraph);
   result.backgroundImages = payload['backgroundImages'] === undefined ? [] :
     reader.array(payload['backgroundImages'], 30).map(media);

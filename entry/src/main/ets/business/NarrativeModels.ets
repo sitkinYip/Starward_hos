@@ -1,5 +1,6 @@
 export type NarrativeKind = 'letter' | 'bless';
-export type NarrativeLetterVariant = 'modern' | 'classical' | 'magic' | 'aurora' | 'editorial' | 'celestial';
+export type NarrativeLetterVariant = 'modern' | 'classical' | 'magic' | 'aurora' | 'editorial' | 'celestial' |
+  'celadon' | 'nocturne' | 'postmark';
 export type NarrativeParagraphAlign = 'left' | 'center' | 'right' | 'top' | 'bottom';
 
 export class NarrativeParagraph {
@@ -9,6 +10,16 @@ export class NarrativeParagraph {
   audioUrl: string = '';
 }
 
+export class NarrativeLetterCoverMeta {
+  badge: string = '';
+  seal: string = '';
+  footer: string = '';
+  lead: string = '';
+  route: string = '';
+  stampCenter: string = '';
+  stampBottom: string = '';
+}
+
 export class NarrativeLetter {
   variant: NarrativeLetterVariant = 'modern';
   from: string = '';
@@ -16,6 +27,7 @@ export class NarrativeLetter {
   hintText: string = '点击开启信件';
   paragraphs: NarrativeParagraph[] = [];
   coverImageUrl: string = '';
+  coverMeta: NarrativeLetterCoverMeta = new NarrativeLetterCoverMeta();
   backgroundImages: string[] = [];
   pageBackgroundUrl: string = '';
   mainAudioUrl: string = '';

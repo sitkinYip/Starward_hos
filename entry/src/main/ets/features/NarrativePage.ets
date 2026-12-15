@@ -3,6 +3,7 @@ import { ReadFailureCard } from '../ui/core/ErrorMessages';
 import { StarwardBlessExperience } from './narrative/StarwardBlessExperience';
 import { StarwardLoadingStage } from '../ui/primitives/StarwardLoadingStage';
 import { StarwardNarrativeLetter } from './narrative/StarwardNarrativeLetter';
+import { lightLetterCanvas } from './narrative/letter/NarrativeLetterPalette';
 import { NarrativeViewModel } from './NarrativeViewModel';
 
 @ComponentV2
@@ -25,7 +26,7 @@ export struct NarrativePage {
   @Monitor('model.content', 'foreground')
   applySystemBarContrast(): void {
     const tone: ImmersiveSurfaceTone | undefined = this.foreground && this.model.content !== null ?
-      (this.model.content.letter?.variant === 'editorial' ? 'light' : 'dark') : undefined;
+      (lightLetterCanvas(this.model.content.letter?.variant) ? 'light' : 'dark') : undefined;
     if (this.barTone === tone) { return; }
     this.releaseSystemBarContrast();
     if (tone !== undefined) {

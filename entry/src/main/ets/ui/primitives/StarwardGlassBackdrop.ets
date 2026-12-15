@@ -30,17 +30,19 @@ export struct StarwardGlassBackdrop {
   @Param nodeId: string = '';
   @Param dismissible: boolean = false;
   @Param tint: ResourceColor = $r('app.color.modal_mask');
+  @Param blurStrength: number = BLUR_RADIUS;
+  @Param opaqueFallback: ResourceColor | undefined = undefined;
   @Event dismiss: () => void = () => {};
   private blurRadius: number = 0;
 
   aboutToAppear(): void {
-    this.blurRadius = StarwardMaterial.backgroundBlurAllowed() ? BLUR_RADIUS : 0;
+    this.blurRadius = StarwardMaterial.backgroundBlurAllowed() ? this.blurStrength : 0;
   }
 
   build() {
     Column() {}.id(this.nodeId).width('100%').height('100%')
       .backdropBlur(this.blurRadius, undefined, { disableSystemAdaptation: false })
-      .backgroundColor(this.tint)
+      .backgroundColor(this.blurRadius > 0 ? this.tint : (this.opaqueFallback ?? this.tint))
       .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT],
         [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
       .hitTestBehavior(this.dismissible ? HitTestMode.Default : HitTestMode.None)

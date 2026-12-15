@@ -9,6 +9,7 @@ export struct StarwardClueParagraph {
   @Require @Param color: ResourceColor;
   @Param textSize: number = 16;
   @Param textWeight: number = 400;
+  @Param alignment: TextAlign = TextAlign.Start;
   @Param lineHeight: string = '30.4fp';
   @Param active: boolean = true;
   @Param allowInternal: boolean = false;
@@ -34,6 +35,6 @@ export struct StarwardClueParagraph {
         }
       }, (span: LegacyRichSpan, index: number) => `${index}:${span.text}:${span.highlight}:${span.linkTarget}`)
     }.id(this.paragraphId).width('100%').fontSize(this.textSize).fontWeight(this.textWeight).lineHeight(this.lineHeight)
-      .fontColor(this.color).wordBreak(WordBreak.BREAK_WORD)
+      .fontColor(this.color).textAlign(this.alignment).wordBreak(WordBreak.BREAK_WORD)
   }
 }

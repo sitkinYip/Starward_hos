@@ -527,6 +527,7 @@ async function serve() {
         const body = await requestBytes(req);
         const upstream = await fetch(backendBase + url.pathname + url.search, { method: req.method, headers: {
           Accept: req.headers.accept || 'application/json', ...(req.headers.authorization ? { Authorization: req.headers.authorization } : {}),
+          ...(req.headers['x-home-letter-templates'] ? { 'X-Home-Letter-Templates': req.headers['x-home-letter-templates'] } : {}),
           ...(req.headers['content-type'] ? { 'Content-Type': req.headers['content-type'] } : {}) },
         ...(req.method === 'GET' ? {} : { body }), redirect: 'manual', signal: AbortSignal.timeout(30000) });
         const bytes = Buffer.from(await upstream.arrayBuffer());

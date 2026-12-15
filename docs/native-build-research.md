@@ -2,6 +2,92 @@
 
 核验日期：2026-10-27。本文是工程创建前的工具与模板核验，不代表应用已经构建、签名或通过测试。实际执行结果以 `docs/toolchain-and-tools.md` 或首切片验收记录为准。
 
+## 2026-12-15 星海信笺封面文案
+
+在[三款新样式](#2026-12-15-星海信笺三款新样式)的私有预览工程复验，保留各自的隔离环境和预览签名。沿用下节的 `ROOT`、`WORK`、Studio 环境与 Hvigor 命令。仅将 `entry/src/main/ets/` 和 `entry/src/test/` 的 ArkTS 源文件同步到 `$WORK/debug`、`$WORK/release` 对应目录。两份工程各 387 个文件均与工作树的 SHA-256 清单一致。
+
+本轮证据目录为 `RUN="$WORK/covermeta7-Z5KTaH"`。复跑时新建 `RUN`，全量测试前移走上次生成的 `test_result.txt`，将下节验报、静态检查和引擎日志的输出分别改到 `$RUN/local-test-summary.json`、`$RUN/lint.json`、`$RUN/codelinter.json`、`$RUN/codelinter-engine.log`。两种构建均在各自预览工程运行，另用 SDK `hap-sign-tool.jar` 的 `verify-app` 和 `verify-profile` 逐包验签。
+
+| 分项 | 结果与证据（相对本轮证据目录） |
+| --- | --- |
+| 数据和文案 | `contract-check.json`、`source-manifest.json`：只读核对后端与 Web 工作树，七个键名、后端上限和 Web 默认文案一致。未进行网络联调。 |
+| Hypium | `test_result.txt`、`local-test-summary.json`：783 项通过，失败、错误、忽略均为 0。原 777 项全部保留，新增 6 项覆盖解码、非法输入、首码点、长签和邮戳回退。 |
+| codelinter | `arkPerfCheck.log` 记录 311 个主源码文件。CLI 与引擎两份报告均为 0 错误、0 警告，另有 1 条原有图片模糊优化建议。 |
+| 构建和签名 | `debug-build.log`、`release-build.log`、`packages.json`：两份 `com.sitkin.starward.preview` 均成功编译、打包、签名和验签。已核对调试标志、隔离配置、字节码与压缩包完整性。每种构建各有 29 处非本次改动文件的 ArkTS 编译告警，预览 Release 另有混淆配置提示。 |
+
+未操作设备、安装应用或启动后端。青瓷方印、来邮水印、长文案省略及启封按钮的实际效果仍按[逐状态验收表](feature-acceptance-matrix.md#2026-12-15-星海信笺封面文案)另验。
+
+## 2026-12-15 星海信笺三款新样式
+
+青瓷松烟、暮霭暗香、远方来邮沿用现有授权阅读会话。以当前工作树（含未提交的沉浸式首页信）准备两个私有预览工程，复用本机预览签名与隔离配置；不在仓库根目录执行会初始化签名配置的包装命令。两份工程的 `entry/src` 下 386 个 ArkTS 文件均与工作树逐一比对一致，模块清单未改。SDK 26.0.0.105，Studio 配套 Node 24.14.1。
+
+在仓库根目录设置环境，以下命令复用本轮已准备好的预览工程。重复执行静态检查时换用新的输出文件名。
+
+```sh
+export ROOT="$PWD" WORK="$PWD/artifacts/private/letter-literary-20261215-SmKvup"
+export STUDIO=/Applications/DevEco-Studio.app/Contents
+export NODE_HOME="$STUDIO/tools/node" JAVA_HOME="$STUDIO/jbr/Contents/Home"
+export DEVECO_SDK_HOME="$STUDIO/sdk" DEVECO_CLI_STUDIO_PATH=/Applications/DevEco-Studio.app
+export PATH="$NODE_HOME/bin:$JAVA_HOME/bin:$STUDIO/tools/ohpm/bin:$PATH"
+HVIGOR="$STUDIO/tools/hvigor/bin/hvigorw"
+(cd "$WORK/debug" && "$HVIGOR" test -p module=entry -p coverage=false --no-daemon &&
+  python3 "$ROOT/scripts/verify-test-result.py" entry/.test/default/intermediates/test/coverage_data/test_result.txt "$WORK/local-test-summary.json")
+(cd "$WORK/release" && devecocli check lint entry/src/main/ets --config-path code-linter.json5 \
+  --product default --format json --output-path "$WORK/lint-final.json")
+(cd "$WORK/release" && logPath="$WORK/codelinter-engine.log" "$NODE_HOME/bin/node" \
+  "$STUDIO/plugins/codelinter/run/index.js" -c code-linter.json5 -p default -f json \
+  -o "$WORK/codelinter.json" -e error,warn entry/src/main/ets)
+for mode in debug release; do
+  (cd "$WORK/$mode" && "$HVIGOR" --mode module -p product=default -p module=entry@default \
+    -p buildMode="$mode" assembleHap --no-daemon) || break
+done
+```
+
+- Hypium 实际报告：777 项通过，失败、错误、忽略均为 0。单独的隔离变异检查将非空文案判定反转，目标用例如期失败，验报脚本拒绝该报告。还原隔离副本后复跑正常源码全量通过。
+- `lint-final.json` 与 `codelinter.json` 按严重级别核对均为 0 错误、0 警告。原有图片氛围模糊调用有 1 条优化建议；不是警告。Debug 的 Hvigor 编译器另有既存告警，未定位到本轮信笺代码。
+- Debug、预览 Release 均完成 `CompileArkTS`、`PackageHap`、`SignHap`，结果见 `$WORK/debug-build.json`、`$WORK/release-build.json`。两份 `entry/build/default/outputs/default/entry-default-signed.hap` 均为 `com.sitkin.starward.preview`，核对了调试标志、模块方向、字节码、隔离配置与压缩包完整性。
+- 未安装、启动或操作手机，未运行后端、联调网络或验收真机画面。三端竖屏对照范围见 [逐状态验收表](feature-acceptance-matrix.md#2026-12-15-星海信笺--青瓷松烟暮霭暗香远方来邮)。
+
+## 2026-12-15 首页信排队与预加载
+
+本轮只构建默认方向的 `com.sitkin.starward.preview`。Release 编译也使用该包名，未安装 Release 产物。运行环境为 API 26、Studio 26.0.0.851、SDK 26.0.0.105、Node 24.14.1。以下命令在仓库根目录执行，依赖本机私有的预览工程、签名和隔离配置。
+
+```sh
+W="$PWD/artifacts/private/home-immersive-20261215/phase3b"
+STARWARD_VALIDATION_DIR="$W/final" scripts/hm.sh test
+STARWARD_VALIDATION_DIR="$W/final" scripts/hm.sh lint
+python3 "$W/preview.py" trial v2 stage build
+python3 "$W/preview.py" release release-final stage build
+python3 "$W/preview.py" fixed handoff stage build
+export V="${V:?请先将 V 设为本次真机原图目录 verify-phase3b 的绝对路径}"
+python3 "$W/evidence.py" packages
+python3 "$W/evidence.py" screenshots
+```
+
+| 验证项 | 结果与私有证据 |
+| --- | --- |
+| 全量 Hypium | `entry/.test/default/intermediates/test/coverage_data/test_result.txt` 逐项和尾部统计一致。770 项通过，失败、错误、忽略均为 0。首页信 30 项。`$W/final/local-test-summary.json`。 |
+| 失败检出 | 仅在私有副本中反转强制信跳过判断，运行 `scripts/hm.sh test 'HomeLetter#showsRingAt2500AndSkipsARequiredDownloadWithoutReceiptOrRetry'`。校验实际报告为 1 项失败，随后恢复副本并比对源码。`$W/mutant-report/local-test-summary.json`。 |
+| codelinter | 0 错误、0 警告、1 条既有建议，位于 `NarrativeLetterSubcomponents.ets:183`。`$W/final/lint.json`。 |
+| Hvigor 与验签 | 调试构建调用 `scripts/hm.sh build`。Release 使用 Studio 的 `hvigorw --mode module -p product=default -p module=entry@default -p buildMode=release assembleHap --no-daemon`。三份产物均完成 ArkTS 编译、签名，ArkTS 警告均为 0。SDK 分别验证 HAP、Profile，核对预览包名、默认方向、端点和 CA。三份工程的 384 个 ArkTS 文件与工作区一致，隔离与固定调试包的 `modules.abc` 相同。见 `$W/{v2,release-final,handoff}-build.json` 和 `$W/checked-builds.json`。 |
+| USB 安装与启动 | 仅在各自 HTTPS 映射就绪后分别执行 `python3 "$W/preview.py" trial v2 install`、`python3 "$W/preview.py" fixed handoff install`。脚本先校验产物，再调用 `scripts/hm.sh run --skip-build`。安装与启动均成功。见 `$W/{v2,handoff}-install.json` 和 `$W/handoff-state.json`。 |
+| 网络与交互 | 独立 Docker 临时库加载后端只读路由。通过 HTTPS、UiTest 布局、系统无障碍树、真机截图与实际频次记录交叉确认。计时、复用、断流和回执分别见 `$W/native-timing-*.json`、`single-run.json`、`streams.json`、`ack-summary.json`、`skip-summary.json`、`receipts.json`。临时服务已停止，固定预览 USB 和账号已恢复。 |
+| 视觉与范围 | `$W/verified-images.json` 对应 44 张竖屏真机原图和 21 张 Web 对照图，几何与无障碍抽样见 `$W/*-geometry.json` 和 `$W/*-semantics.json`。对照 Web `06e270f` 工作区和后端 `827c453` 工作区。未验证线上版本、生产签名、生产网络或其他方向。详见[逐状态验收](feature-acceptance-matrix.md#2026-12-15-首页信排队与预加载)。 |
+
+## 2026-12-15 首页信沉浸版
+
+本机私有证据根目录为 `artifacts/private/home-immersive-20261215`，以下用 `$P` 指代其绝对路径。API 26，使用项目脚本固定的 Studio 与 Node。对照 Web 和后端均为一期工作区内容，线上未核验。
+
+| 执行位置和命令 | 已核实的结果 |
+| --- | --- |
+| 工程根目录 `STARWARD_VALIDATION_DIR="$P/final" scripts/hm.sh test` | `entry/.test/default/intermediates/test/coverage_data/test_result.txt` 逐例和尾部统计一致。757 项全部通过，失败、错误、忽略均为 0。`HomeLetter` 17 项。汇总为 `$P/final/local-test-summary.json`。 |
+| 私有测试副本 `scripts/hm.sh test 'HomeLetter#hidesOnlyOptionalEmptyImmersiveActions'` | 反转按钮可关闭条件后 1 项运行、1 项失败。恢复副本且与源码逐字节比对，再运行上述全量测试。 |
+| 根目录 `STARWARD_VALIDATION_DIR="$P/final" scripts/hm.sh lint` | `$P/final/lint.json` 记录 0 错误、0 警告、1 条既有建议，位于 `NarrativeLetterSubcomponents.ets:183`。 |
+| 各私有预览工程 `scripts/hm.sh build` | 隔离包、横屏对照包和固定预览包均完成 ArkTS 编译与签名，ArkTS 警告为 0。安装前读取 HAP 的包名、调试模式及隔离端点，三个包均为 `com.sitkin.starward.preview`，`ets/modules.abc` 摘要一致。横屏仅在单独的预览副本声明启动方向。 |
+| 核对包名后在对应目录 `scripts/hm.sh run --skip-build` | USB 直板机。隔离 HTTPS 转发到独立 PocketBase，采用只读实际路由、临时数据库和测试媒体。通过 `devecocli ui layout --format json --mode full`、UiTest、系统无障碍树和 `devecocli ui screenshot --path` 分开核对渲染与交互。 |
+
+构建、安装的独立报告以 `v5`、`landscape`、`handoff` 为前缀，后接 `-build.json` 或 `-install.json`。同一私有目录中，`receipts.json` 为已核对的匿名回执，`geometry-and-fingerprints.json` 为原图尺寸、控件边界及摘要，`web-shots/` 为同数据 Web 对照。详见[逐状态验收](feature-acceptance-matrix.md#2026-12-15首页信沉浸版逐状态验收)。未执行正式构建和生产联调。
+
 ## 2026-12-04 浏览器 Deep Linking
 
 在 API 26 主工程依次执行下列命令。测试与 lint 使用 `STARWARD_VALIDATION_DIR=artifacts/private/nfc-invite-deep-link`，本机日志与报告保存在同一目录。

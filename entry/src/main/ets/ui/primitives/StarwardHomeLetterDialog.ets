@@ -1,10 +1,10 @@
 import { common } from '@kit.AbilityKit';
-import { HomeLetter, HomeLetterAction } from '../../business/HomeLetter';
+import { HomeLetter, HomeLetterAction, homeLetterAccessibleTitle } from '../../business/HomeLetter';
 import { JourneyNotificationBlock, journeyNotificationBlocks } from '../../business/JourneyNotificationContent';
 import { LegacyRichBlock } from '../../business/LegacyRichContent';
 import { HomeLettersViewModel } from '../../features/HomeLettersViewModel';
 import { StarwardHomeLetterPanel } from './StarwardHomeLetterPanel';
-import { StarwardGlassDialog } from './StarwardGlassDialog';
+import { STARWARD_GLASS_DIALOG_FADE, StarwardGlassDialog } from './StarwardGlassDialog';
 import { HomeLetterVideoPlayback } from '../media/StarwardHomeLetterVideo';
 import { StarwardImageViewerCover } from '../media/StarwardImageViewer';
 import { StarwardRichMediaHost } from '../media/StarwardRichMediaHost';
@@ -25,9 +25,12 @@ struct HomeLetterPresentation {
   @Local private media: StarwardRichMediaHost = new StarwardRichMediaHost(() => this.model.owner, true);
   @Local private playback: HomeLetterVideoPlayback = new HomeLetterVideoPlayback();
   @Local private viewerMuted: boolean = false;
+  @Local private anchorReady: boolean = false;
 
   @Computed
   get blocks(): JourneyNotificationBlock[] { return journeyNotificationBlocks(this.letter.content); }
+
+  aboutToAppear(): void { this.playback.muted = this.letter.template === 'immersive'; }
 
   aboutToDisappear(): void { this.releaseMedia(); }
 
@@ -51,6 +54,11 @@ struct HomeLetterPresentation {
       !this.media.video.closing;
   }
 
+  @Monitor('media.image.visible', 'media.image.closing', 'media.video.visible', 'media.video.closing')
+  private syncMediaCover(): void {
+    if (this.current()) { this.model.setMediaCovered(this.presentationId, !this.uncovered()); }
+  }
+
   private mode(): ThemeColorMode {
     const mode: string = this.letter.themeMode === 'auto' ? this.appTheme : this.letter.themeMode;
     return mode === 'dark' ? ThemeColorMode.DARK : ThemeColorMode.LIGHT;
@@ -63,7 +71,19 @@ struct HomeLetterPresentation {
   }
 
   private handleBack(): void {
-    if (!this.media.handleBack()) { this.accept('dismiss'); }
+    if (!this.media.handleBack() && this.letter.dismissible) { this.accept('dismiss'); }
+  }
+
+  private coverOptions(): ContentCoverOptions {
+    return {
+      backgroundColor: Color.Transparent, enableSafeArea: false,
+      transition: this.reducedMotion ? TransitionEffect.IDENTITY :
+        TransitionEffect.OPACITY.animation({ duration: STARWARD_GLASS_DIALOG_FADE, curve: Curve.Ease }),
+      onWillDismiss: () => this.handleBack(),
+      onDisappear: () => {
+        if (this.model.closing) { this.model.finishPresentation(this.presentationId); }
+      }
+    };
   }
 
   private cacheDir(): string {
@@ -102,10 +122,15 @@ struct HomeLetterPresentation {
     Stack() {
       WithTheme({ colorMode: this.mode() }) {
         StarwardHomeLetterPanel({ letter: this.letter, blocks: this.blocks, widthVp: this.widthVp, maxHeight: this.maxHeight,
-          owner: this.model.owner, queueIndex: this.model.queueIndex, queueTotal: this.model.queueTotal,
+          owner: this.model.owner, motion: this.model.motion,
+          accessibleTitle: homeLetterAccessibleTitle(this.letter.title, this.model.queueIndex, this.model.queueTotal),
           active: this.current(), heroActive: this.uncovered(), current: () => this.current(), imageCache: this.media.imageCache,
           playback: this.playback, narrativeFont: this.narrativeFont, reducedMotion: this.reducedMotion,
-          dismiss: () => this.accept('dismiss'), acknowledge: () => this.accept('cta'),
+          dismiss: () => { if (this.uncovered() && this.model.closeButton(this.presentationId)) { this.releaseMedia(); } },
+          acknowledge: () => { if (this.uncovered()) { this.accept('cta'); } },
+          previewHero: () => {
+            if (this.uncovered()) { this.media.image.open([this.letter.heroUrl], 0, () => this.current()); }
+          },
           fullscreen: () => this.viewVideo(new LegacyRichBlock('video', [], this.letter.heroUrl, this.letter.heroPosterUrl), true),
           openImage: (index: number) => this.viewImage(index), openVideo: (index: number) => {
             const block: JourneyNotificationBlock | undefined = this.blocks[index];
@@ -120,12 +145,18 @@ struct HomeLetterPresentation {
   }
 
   build() {
-    StarwardGlassDialog({ visible: this.current(), panelWidth: this.widthVp, lowerPriority: true,
-      dismissOnTapOutside: this.letter.dismissible, reducedMotion: this.reducedMotion,
-      content: () => { this.dialogContent() }, back: () => this.handleBack(),
-      failed: () => this.model.finishPresentation(this.presentationId), dismissed: () => {
-        if (this.model.closing) { this.model.finishPresentation(this.presentationId); }
-      } })
+    if (this.letter.template === 'immersive') {
+      // 冷启动续登时先挂载锚点，再打开全屏层，避免原生窗口先于内容树出现。
+      Column() {}.width(0).height(0).onAppear(() => { this.anchorReady = true; })
+        .bindContentCover(this.anchorReady && this.current(), this.dialogContent(), this.coverOptions())
+    } else {
+      StarwardGlassDialog({ visible: this.current(), panelWidth: this.widthVp, lowerPriority: true,
+        dismissOnTapOutside: this.letter.dismissible, reducedMotion: this.reducedMotion,
+        content: () => { this.dialogContent() }, back: () => this.handleBack(),
+        failed: () => this.model.finishPresentation(this.presentationId), dismissed: () => {
+          if (this.model.closing) { this.model.finishPresentation(this.presentationId); }
+        } })
+    }
   }
 }
 

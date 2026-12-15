@@ -114,6 +114,7 @@ export struct NarrativeLetterImage {
   @Param reducedMotion: boolean = true;
   @Param imageOpacity: number = 1;
   @Param atmosphere: boolean = false;
+  @Event failed: (source: string) => void = () => {};
   @Local private image: QuestionImageResult | undefined = undefined;
   private loadedSource: string = '';
   private loadedOwner: string = '';
@@ -171,7 +172,9 @@ export struct NarrativeLetterImage {
       this.imageCache.remember(source, image, cacheRevision);
       this.replace(image, owner, source);
     } catch {
-      // 氛围背景加载失败时继续展示信纸。
+      if (this.mounted && revision === this.revision && owner === this.ownerKey && source === this.source) {
+        this.failed(source);
+      }
     }
   }
 

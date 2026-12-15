@@ -4,7 +4,7 @@ import { QuestionImageCache } from '../../platform/media/QuestionImageCache';
 import { NarrativeLetterController, splitCodePoints } from './letter/NarrativeLetterController';
 import { NarrativeLetterControls, NarrativeLetterPill } from './letter/NarrativeLetterControls';
 import { NarrativeLetterCover } from './letter/NarrativeLetterCover';
-import { NarrativeLetterNightSky } from './letter/NarrativeLetterOrnaments';
+import { NarrativeLetterLiterarySky, NarrativeLetterNightSky } from './letter/NarrativeLetterOrnaments';
 import { LetterColors, LetterDesign, letterColors, LETTER_TOUCH_SIZE } from './letter/NarrativeLetterPalette';
 import { NarrativeLetterReader } from './letter/NarrativeLetterReader';
 import { LETTER_AUDIO_ID, LETTER_CONTROLS_ID, LETTER_OPEN_ID, LETTER_PAGE_COUNT_ID,
@@ -66,7 +66,7 @@ export struct StarwardNarrativeLetter {
 
   private envelopeHeight(): number { return this.envelopeWidth() / (this.classical() ? 1.9 : 1.58); }
 
-  private sealCharacter(): string {
+  private envelopeSeal(): string {
     return splitCodePoints(this.title || this.letter.hintText)[0] || '✦';
   }
 
@@ -109,7 +109,7 @@ export struct StarwardNarrativeLetter {
                 [Color.Transparent, 1]] }).position({ x: -16, y: -16 }).hitTestBehavior(HitTestMode.None)
             Circle({ width: 72, height: 72 }).fill(this.colors().seal).stroke(this.colors().sealEdge).strokeWidth(2)
             Circle({ width: 64, height: 64 }).fill(Color.Transparent).stroke(this.colors().sealEdge).strokeWidth(1)
-            Text(this.sealCharacter()).fontFamily(this.displayFont).fontSize(28).fontColor(this.colors().sealInk)
+            Text(this.envelopeSeal()).fontFamily(this.displayFont).fontSize(28).fontColor(this.colors().sealInk)
           }.width(72).height(72).margin({ bottom: 8 }).accessibilityLevel('no-hide-descendants')
           Text(this.title || '一封未署名的来信').fontFamily(this.displayFont).fontSize(22)
             .fontColor(this.letter.variant === 'magic' ? '#F0FAF4' : this.colors().envelopeInk)
@@ -185,7 +185,9 @@ export struct StarwardNarrativeLetter {
 
   @Builder
   private designedScene(design: LetterDesign) {
-    if (this.editorial()) {
+    if (design.literaryName !== undefined) {
+      NarrativeLetterLiterarySky({ variant: this.letter.variant })
+    } else if (this.editorial()) {
       Column().width('100%').height('100%').linearGradient({ direction: GradientDirection.Bottom,
         colors: [[this.colors().canvas, 0], ['#EDF2FA', 0.57], [this.colors().canvas, 1]] })
         .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
@@ -204,7 +206,7 @@ export struct StarwardNarrativeLetter {
         }.width('100%').layoutWeight(1).padding({ left: this.editorial() ? design.readerGutter : 0,
           right: this.editorial() ? design.readerGutter : 0 })
         NarrativeLetterControls({ controller: this.controller, colors: this.colors(), design: design,
-          editorial: this.editorial(), hasMusic: this.letter.mainAudioUrl.length > 0,
+          variant: this.letter.variant, hasMusic: this.letter.mainAudioUrl.length > 0,
           foreground: this.foreground, reducedMotion: this.reducedMotion })
       }.width('100%').constraintSize({ maxWidth: 624 }).height('100%')
         .padding({ top: this.topInset + design.readerTop, bottom: this.bottomInset + 10,
@@ -220,12 +222,15 @@ export struct StarwardNarrativeLetter {
       Row() {
         NarrativeLetterPill({ controlId: 'narrative-letter-return', label: '← 返回', design: design,
           ink: this.colors().ink, select: () => this.returnToQuest() })
-      }.width('100%').height(LETTER_TOUCH_SIZE).padding({ left: design.readerGutter })
+      }.width('100%').height(LETTER_TOUCH_SIZE)
+        .padding({ left: design.literaryName !== undefined ? design.coverGutter : design.readerGutter })
       Scroll() {
         Column() {
           Stack() {
             NarrativeLetterCover({ letter: this.letter, title: this.title, displayFont: this.displayFont,
-              colors: this.colors(), design: design, coverWidth: Math.max(0, Math.min(392, this.sceneWidth - 2 * design.coverGutter)),
+              colors: this.colors(), design: design, sceneHeight: this.sceneHeight,
+              coverWidth: Math.max(0, Math.min(this.letter.variant === 'postmark' ? 336 :
+                design.literaryName !== undefined ? 366 : 392, this.sceneWidth - 2 * design.coverGutter)),
               ownerKey: this.assetOwner(), imageCache: this.imageCache, reducedMotion: this.reducedMotion,
               open: () => this.controller.open() })
           }.transition(this.envelopeTransition())

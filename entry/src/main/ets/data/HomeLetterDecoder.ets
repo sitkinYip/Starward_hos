@@ -1,5 +1,5 @@
 import { HOME_LETTER_LIMIT, HomeLetter, HomeLetterAckCommand, HomeLetterAckResult, HomeLetterAction,
-  HomeLetterHeroType, HomeLetterTemplate, HomeLetterThemeMode, isHomeLetterId } from '../business/HomeLetter';
+  hasHomeLetterMessage, HomeLetterHeroType, HomeLetterTemplate, HomeLetterThemeMode, isHomeLetterId } from '../business/HomeLetter';
 import { GameFailure } from '../business/Models';
 import { JsonReader } from './JsonReader';
 
@@ -8,13 +8,16 @@ function contractFailure(): GameFailure {
 }
 
 const reader: JsonReader = new JsonReader(contractFailure);
+const templates: HomeLetterTemplate[] = ['welcome', 'invitation', 'announcement', 'immersive'];
+export const HOME_LETTER_TEMPLATES: string = templates.join(',');
 
 function decodeLetter(value: Object): HomeLetter {
   const source: Record<string, Object> = reader.record(value);
   const letter: HomeLetter = new HomeLetter();
   letter.id = reader.text(source['id'], true);
   if (!isHomeLetterId(letter.id)) { throw contractFailure(); }
-  letter.template = reader.oneOf(source['template'], ['welcome', 'invitation', 'announcement']) as HomeLetterTemplate;
+  letter.template = reader.oneOf(source['template'], templates) as HomeLetterTemplate;
+  letter.hideTitle = reader.optionalBool(source['hideTitle']) === true && letter.template === 'immersive';
   letter.themeMode = reader.oneOf(source['themeMode'], ['auto', 'dark', 'light']) as HomeLetterThemeMode;
   letter.badgeText = reader.text(source['badgeText'], false, 32);
   letter.title = reader.text(source['title'], true, 80);
@@ -28,6 +31,7 @@ function decodeLetter(value: Object): HomeLetter {
   letter.buttonText = reader.text(source['buttonText'], false, 40);
   letter.actionUrl = reader.text(source['actionUrl'], false, 2000);
   letter.dismissible = reader.bool(source['dismissible']);
+  if (!hasHomeLetterMessage(letter) && (letter.heroType === 'none' || !letter.heroUrl.trim())) { throw contractFailure(); }
   return letter;
 }
 

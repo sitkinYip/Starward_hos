@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { NarrativeLetter, NarrativeParagraph } from '../main/ets/business/NarrativeModels';
+import { NarrativeLetter, NarrativeLetterVariant, NarrativeParagraph } from '../main/ets/business/NarrativeModels';
 import { LetterAudioChannel, LetterMusicState } from '../main/ets/platform/media/LetterAudioPlayer';
 import { LetterSegment } from '../main/ets/features/narrative/NarrativeLetterPagination';
 import { NarrativeLetterClock, NarrativeLetterController } from '../main/ets/features/narrative/letter/NarrativeLetterController';
@@ -119,6 +119,27 @@ class LetterHarness {
 
 export default function narrativeLetterControllerTests(): void {
   describe('NarrativeLetterController', () => {
+    it('clearsAPartlyTurnedLiteraryLetterBeforeOpeningTheNextStyle', 0, () => {
+      const harness: LetterHarness = new LetterHarness('见字如面');
+      const variants: NarrativeLetterVariant[] = ['celadon', 'nocturne', 'postmark'];
+      for (const variant of variants) {
+        harness.letter.variant = variant;
+        harness.controller.reset(harness.letter, 'owner', true, false);
+        expect(harness.clock.pending).assertEqual(0);
+        expect(harness.controller.opened).assertFalse();
+        expect(harness.controller.previousPage).assertEqual(-1);
+        harness.controller.open();
+        harness.measure(2);
+        harness.controller.skipTyping();
+        expect(harness.controller.pageIndex).assertEqual(0);
+        harness.controller.manualTurn(1);
+        expect(harness.controller.previousPage).assertEqual(0);
+        expect(harness.controller.visibleText(harness.controller.pages[1][0])).assertEqual('如面');
+      }
+      harness.controller.close();
+      expect(harness.clock.pending).assertEqual(0);
+    });
+
     it('opensClosesAndResetsTheEnvelopeAndMusic', 0, () => {
       const h: LetterHarness = new LetterHarness('信件');
       h.letter.mainAudioUrl = '/music.mp3';

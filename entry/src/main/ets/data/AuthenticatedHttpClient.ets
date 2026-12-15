@@ -3,6 +3,7 @@ import { ReadCancellation } from '../business/ReadCancellation';
 import { GameFailure, isPlayerSessionFailure } from '../business/Models';
 import { HttpTransport, TransportRequest, TransportResponse } from '../platform/network/HttpTransport';
 import { decodeApiFailure } from './DtoDecoder';
+import { HOME_LETTER_TEMPLATES } from './HomeLetterDecoder';
 import { PushBindingClient } from './PushBindingClient';
 import { SessionCredentialManager } from './SessionCredentialManager';
 
@@ -31,6 +32,9 @@ export class AuthenticatedHttpClient {
     const request: TransportRequest = new TransportRequest();
     request.url = this.baseUrl + path;
     request.method = method;
+    if (method === 'GET' && path === '/api/questions/v1/home') {
+      request.headers['X-Home-Letter-Templates'] = HOME_LETTER_TEMPLATES;
+    }
     // 原始 token 交给传输层写入 Authorization。
     request.token = token;
     return request;

@@ -1,9 +1,15 @@
 import { PathShape } from '@kit.ArkUI';
+import { NarrativeLetterVariant } from '../../../business/NarrativeModels';
 import { STARWARD_RADIUS_CONTROL } from '../../../ui/core/StarwardRadii';
 import { LetterDesign } from './NarrativeLetterPalette';
 
 const STAR_PATH = 'M 50 3 Q 53 43 94 50 Q 53 57 50 97 Q 47 57 6 50 Q 47 43 50 3 Z';
 const ORBIT_TILT = -14;
+
+export function letterArtPath(commands: string, widthPx: number): string {
+  const scale: number = widthPx / 100;
+  return commands.replace(/\d+/g, (coordinate: string): string => (Number(coordinate) * scale).toFixed(3));
+}
 
 @ComponentV2
 export struct NarrativeLetterStar {
@@ -12,8 +18,7 @@ export struct NarrativeLetterStar {
   @Param highlight: string = '';
 
   private path(): string {
-    const scale: number = this.getUIContext().vp2px(this.diameter) / 100;
-    return STAR_PATH.replace(/\d+/g, (coordinate: string): string => (Number(coordinate) * scale).toFixed(3));
+    return letterArtPath(STAR_PATH, this.getUIContext().vp2px(this.diameter));
   }
 
   build() {
@@ -23,7 +28,8 @@ export struct NarrativeLetterStar {
           colors: [[this.highlight, 0], [this.tint, 0.72], [this.tint, 1]] })
           .clipShape(new PathShape({ commands: this.path() }))
       } else {
-        Path({ width: this.diameter, height: this.diameter }).commands(this.path()).fill(this.tint)
+        Path({ width: this.diameter, height: this.diameter }).commands(this.path())
+          .fill(this.tint).stroke(Color.Transparent).strokeWidth(0)
       }
     }.width(this.diameter).height(this.diameter).hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
   }
@@ -129,6 +135,24 @@ export struct NarrativeLetterBezel {
         .border({ width: 1, radius: STARWARD_RADIUS_CONTROL, color: this.frame })
     }.width('100%').height('100%').padding(this.inset)
       .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+  }
+}
+
+@ComponentV2
+export struct NarrativeLetterLiterarySky {
+  @Require @Param variant: NarrativeLetterVariant;
+
+  build() {
+    Stack() {
+      if (this.variant === 'nocturne') {
+        Column().width('100%').height('100%').radialGradient({ center: ['50%', '0%'], radius: '85%',
+          colors: [['#241D26', 0], ['#110F13', 1]] })
+      } else {
+        Column().width('100%').height('100%').linearGradient({ direction: GradientDirection.Bottom,
+          colors: this.variant === 'celadon' ? [['#E8EFEA', 0], ['#EEF3EF', 0.5], ['#E5ECE7', 1]] :
+            [['#E3E7ED', 0], ['#EAECEF', 0.5], ['#E0E4EA', 1]] })
+      }
+    }.width('100%').height('100%').hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
   }
 }
 

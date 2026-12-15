@@ -1,50 +1,47 @@
 import lottie, { AnimationConfigWithData, AnimationItem } from '@ohos/lottie';
-import { HomeLetterLottieLoader } from '../../platform/media/HomeLetterLottieLoader';
+import { HOME_LETTER_LOTTIE_TIMEOUT_MS, HomeLetterLottieAsset } from '../../platform/media/HomeLetterLottieLoader';
 
 let animationSequence: number = 0;
 
 @ComponentV2
 export struct StarwardLottieView {
-  @Require @Param source: string;
+  @Require @Param asset: HomeLetterLottieAsset;
   @Require @Param current: () => boolean;
   @Param active: boolean = false;
   @Param loop: boolean = false;
   @Param reducedMotion: boolean = true;
+  @Param fadeIn: boolean = false;
   @Event frameReady: () => void = () => {};
   @Event failed: () => void = () => {};
   @Local private rendered: boolean = false;
   private readonly canvas: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
-  private readonly loader: HomeLetterLottieLoader = new HomeLetterLottieLoader();
   private name: string = '';
   private item: AnimationItem | undefined;
   private canvasReady: boolean = false;
-  private loading: boolean = false;
   private generation: number = 0;
   private startupTimer: number = -1;
 
   aboutToDisappear(): void {
     this.canvasReady = false;
-    this.cancelLoad();
+    this.generation++;
     this.destroy();
   }
 
   @Monitor('active', 'reducedMotion')
   private synchronize(): void {
     if (!this.canvasReady) { return; }
-    if (!this.active || !this.current()) { this.cancelLoad(); }
     if (this.item !== undefined) {
       this.syncAnimation();
-    } else if (this.active && this.current() && !this.loading) {
-      void this.load();
+    } else if (this.active && this.current()) {
+      this.load();
     }
   }
 
-  private async load(): Promise<void> {
+  private load(): void {
     const generation: number = ++this.generation;
-    this.loading = true;
     try {
-      const data: Record<string, Object> = await this.loader.load(this.source);
-      if (generation !== this.generation || !this.active || !this.current()) { return; }
+      const data: Record<string, Object> = this.asset.takeData();
+      this.startupTimer = setTimeout(() => this.fail(generation), HOME_LETTER_LOTTIE_TIMEOUT_MS);
       this.name = `starward-home-letter-${++animationSequence}`;
       const config: AnimationConfigWithData = { name: this.name, container: this.canvas, animationData: data,
         renderer: 'canvas', contentMode: 'Contain', autoplay: false, loop: this.loop, autoFontSize: false, autoSkip: false };
@@ -54,20 +51,23 @@ export struct StarwardLottieView {
       animation.addEventListener('data_failed', () => this.fail(generation));
       animation.addEventListener('DOMLoaded', () => this.ready(generation));
       if (animation.isLoaded) { this.ready(generation); }
-      else { this.startupTimer = setTimeout(() => this.fail(generation), 4000); }
     } catch {
       this.fail(generation);
-    } finally {
-      if (generation === this.generation) { this.loading = false; }
     }
   }
 
   private ready(generation: number): void {
     if (generation !== this.generation || !this.canvasReady || !this.current() || this.rendered) { return; }
     this.clearStartupTimer();
+    try { this.item?.goToAndStop(0, true); } catch { this.fail(generation); return; }
     this.rendered = true;
     this.syncAnimation();
     if (this.rendered) { this.frameReady(); }
+  }
+
+  private resize(): void {
+    if (!this.canvasReady || this.item === undefined || !this.current()) { return; }
+    try { this.item.resize(); } catch { this.fail(this.generation); }
   }
 
   private syncAnimation(): void {
@@ -82,13 +82,6 @@ export struct StarwardLottieView {
     }
   }
 
-  private cancelLoad(): void {
-    if (!this.loading) { return; }
-    this.generation++;
-    this.loading = false;
-    this.loader.cancel();
-  }
-
   private clearStartupTimer(): void {
     if (this.startupTimer < 0) { return; }
     clearTimeout(this.startupTimer);
@@ -97,7 +90,6 @@ export struct StarwardLottieView {
 
   private fail(generation: number): void {
     if (generation !== this.generation || !this.canvasReady || !this.current()) { return; }
-    this.cancelLoad();
     this.generation++;
     this.destroy();
     this.failed();
@@ -115,8 +107,11 @@ export struct StarwardLottieView {
   }
 
   build() {
-    Canvas(this.canvas).id('home-letter-lottie').width('100%').height('100%').opacity(this.rendered ? 1 : 0)
+    Canvas(this.canvas).id('home-letter-lottie').width('100%').height('100%')
+      .opacity(this.rendered || !this.fadeIn ? 1 : 0)
+      .animation({ duration: this.fadeIn && !this.reducedMotion ? 220 : 0, curve: Curve.EaseOut })
       .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-      .onReady(() => { this.canvasReady = true; this.synchronize(); })
+      .onReady(() => { this.canvasReady = true; this.resize(); this.synchronize(); })
+      .onSizeChange(() => this.resize())
   }
 }

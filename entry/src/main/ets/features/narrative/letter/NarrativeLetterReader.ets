@@ -1,10 +1,10 @@
 import { curves, MeasureUtils } from '@kit.ArkUI';
 import { NarrativeLetter } from '../../../business/NarrativeModels';
 import { QuestionImageCache } from '../../../platform/media/QuestionImageCache';
-import { LetterColumn, LetterSegment, letterVerticalColumns } from '../NarrativeLetterPagination';
+import { LetterColumn, letterRuleOffsets, LetterSegment, letterVerticalColumns } from '../NarrativeLetterPagination';
 import { NarrativeLetterController } from './NarrativeLetterController';
 import { NarrativeLetterBezel, NarrativeLetterOrbitEtching } from './NarrativeLetterOrnaments';
-import { NarrativeLetterPaperHeader, NarrativeLetterVoiceFooter } from './NarrativeLetterPaper';
+import { NarrativeLetterLiteraryPaper, NarrativeLetterPaperHeader, NarrativeLetterVoiceFooter } from './NarrativeLetterPaper';
 import { FONT, LINE, LetterColors, LetterDesign, letterColors, PARAGRAPH_GAP, TURN_MS, VERTICAL_CARET_HEIGHT, VERTICAL_CARET_WIDTH,
   VERTICAL_COLUMN, VERTICAL_LETTER, VERTICAL_PARAGRAPH_GAP } from './NarrativeLetterPalette';
 import { LETTER_TITLE_ID, NarrativeLetterCurl, NarrativeLetterImage } from './NarrativeLetterSubcomponents';
@@ -36,9 +36,36 @@ export struct NarrativeLetterReader {
     return this.letter.variant === 'aurora' || this.editorial() ? 'sans-serif' : this.displayFont;
   }
 
-  private bodySize(): number { return this.design?.bodySize ?? FONT; }
+  private signature(segment: LetterSegment): boolean {
+    return this.design?.literaryName !== undefined && this.letter.paragraphs[segment.paragraph]?.align === 'bottom';
+  }
+
+  private bodySize(segment: LetterSegment): number { return this.signature(segment) ? 14 : this.design?.bodySize ?? FONT; }
   private bodyLine(): number { return this.design?.bodyLine ?? LINE; }
   private paragraphGap(): number { return this.design?.paragraphGap ?? PARAGRAPH_GAP; }
+  private lineHeightVp(): number {
+    return this.design?.literaryName !== undefined ? this.fontVp(this.bodyLine()) : this.bodyLine();
+  }
+  private bodySpacing(segment: LetterSegment): string {
+    if (this.design?.literaryName === undefined) { return '0fp'; }
+    return this.signature(segment) ? '0.84fp' : '0.56fp';
+  }
+
+  private bodyInk(segment: LetterSegment): string {
+    if (!this.signature(segment)) { return this.colors().ink; }
+    return this.letter.variant === 'postmark' ? this.design?.accent ?? this.colors().ink : this.colors().subdued;
+  }
+
+  private sheetPadding(): Padding {
+    switch (this.letter.variant) {
+      case 'celadon': return { top: 27, bottom: 17, left: 23, right: 27 };
+      case 'nocturne': return { top: 27, bottom: 17, left: 24, right: 24 };
+      case 'postmark': return { top: 23, bottom: 15, left: 33, right: 21 };
+      case 'editorial': return { top: 31, bottom: 19, left: 40, right: 25 };
+      case 'celestial': return { top: 37, bottom: 26, left: 35, right: 35 };
+      default: return { top: 27, bottom: 19, left: 25, right: 25 };
+    }
+  }
 
   private paperImage(): string {
     return this.letter.backgroundImages[this.controller.backgroundIndex] || this.letter.pageBackgroundUrl;
@@ -78,7 +105,8 @@ export struct NarrativeLetterReader {
     const content: string = this.controller.segmentText(segment);
     if (this.classical()) { return this.verticalColumns(content).length * this.fontVp(VERTICAL_COLUMN); }
     const size = utility.measureTextSize({ textContent: content || '田', constraintWidth: this.controller.bodyWidth,
-      fontSize: this.bodySize(), lineHeight: this.bodyLine(), fontFamily: this.bodyFont(), wordBreak: WordBreak.BREAK_WORD });
+      fontSize: this.bodySize(segment), lineHeight: this.lineHeightVp(), letterSpacing: this.bodySpacing(segment),
+      fontFamily: this.bodyFont(), wordBreak: WordBreak.BREAK_WORD });
     const height: number = Number(size?.height);
     return Number.isFinite(height) && height > 0 ? this.getUIContext().px2vp(height) : this.fontVp(this.bodyLine());
   }
@@ -136,9 +164,9 @@ export struct NarrativeLetterReader {
         Span('▏').fontColor(this.controller.caretVisible ? (this.design?.accent ?? this.colors().ink) : Color.Transparent)
       }
     }.id('narrative-letter-paragraph-' + segment.paragraph + '-' + segment.start)
-      .width('100%').constraintSize({ minHeight: this.bodyLine() }).fontFamily(this.bodyFont())
-      .fontSize(this.bodySize()).lineHeight(`${this.bodyLine()}fp`).fontColor(this.colors().ink)
-      .textAlign(this.displayAlign(segment)).wordBreak(WordBreak.BREAK_WORD)
+      .width('100%').constraintSize({ minHeight: this.lineHeightVp() }).fontFamily(this.bodyFont())
+      .fontSize(this.bodySize(segment)).lineHeight(`${this.bodyLine()}fp`).letterSpacing(this.bodySpacing(segment))
+      .fontColor(this.bodyInk(segment)).textAlign(this.displayAlign(segment)).wordBreak(WordBreak.BREAK_WORD)
   }
 
   @Builder
@@ -171,6 +199,12 @@ export struct NarrativeLetterReader {
   @Builder
   private paperBody(current: boolean) {
     Stack({ alignContent: Alignment.TopStart }) {
+      if (this.letter.variant === 'postmark') {
+        ForEach(letterRuleOffsets(this.controller.bodyHeight, this.fontVp(this.bodyLine())), (offset: number) => {
+          Divider().width('100%').strokeWidth(0.7).color(this.colors().frame).opacity(0.5)
+            .position({ x: 0, y: offset - 0.7 }).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+        }, (offset: number) => offset.toString())
+      }
       if (this.classical()) {
         Row({ space: VERTICAL_PARAGRAPH_GAP }) {
           ForEach(this.controller.pages[current ? this.controller.pageIndex : this.controller.previousPage] ?? [], (segment: LetterSegment) => {
@@ -224,7 +258,9 @@ export struct NarrativeLetterReader {
         NarrativeLetterImage({ source: this.paperImage(), ownerKey: this.ownerKey, imageCache: this.imageCache,
           imageOpacity: design.paperImageOpacity, reducedMotion: this.reducedMotion })
       }
-      if (this.editorial()) {
+      if (design.literaryName !== undefined) {
+        NarrativeLetterLiteraryPaper({ variant: this.letter.variant, colors: this.colors(), design: design })
+      } else if (this.editorial()) {
         Column().width('100%').height('100%').linearGradient({ direction: GradientDirection.Bottom,
           colors: [[Color.Transparent, 0], [Color.Transparent, 0.65], [design.sheen, 1]] })
           .opacity(0.44).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
@@ -243,16 +279,15 @@ export struct NarrativeLetterReader {
       }
       Column() {
         NarrativeLetterPaperHeader({ variant: this.letter.variant, title: this.title, description: this.letter.description,
-          displayFont: this.displayFont, colors: this.colors(), design: design })
+          coverMeta: this.letter.coverMeta, displayFont: this.displayFont, colors: this.colors(), design: design })
         Column() {
           this.paperBody(current)
-        }.width('100%').layoutWeight(1).padding({ top: 23, bottom: 12 })
+        }.width('100%').layoutWeight(1).padding({ top: this.letter.variant === 'postmark' ? 12 :
+          design.literaryName !== undefined ? 34 : 23, bottom: design.literaryName !== undefined ? 10 : 12 })
         // 伴读提示预留同样的高度，段落配音结束时不触发重新分页。
         NarrativeLetterVoiceFooter({ variant: this.letter.variant, design: design, textColor: this.colors().subdued,
           active: this.controller.voicePlaying && this.ownerKey.length > 0 })
-      }.width('100%').height('100%').padding({ top: this.golden() ? 37 : this.editorial() ? 31 : 27,
-        bottom: this.golden() ? 26 : 19, left: this.editorial() ? 40 : this.golden() ? 35 : 25,
-        right: this.golden() ? 35 : 25 })
+      }.width('100%').height('100%').padding(this.sheetPadding())
     }.width('100%').height('100%').backgroundColor(this.colors().paper)
       .border({ width: 1, radius: design.paperRadius, color: this.colors().edge }).clip(true)
   }

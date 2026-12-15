@@ -1,6 +1,6 @@
 import { parseInternalJourneyLink } from './InternalLinks';
 
-export type HomeLetterTemplate = 'welcome' | 'invitation' | 'announcement';
+export type HomeLetterTemplate = 'welcome' | 'invitation' | 'announcement' | 'immersive';
 export type HomeLetterThemeMode = 'auto' | 'dark' | 'light';
 export type HomeLetterHeroType = 'none' | 'image' | 'video' | 'lottie';
 export type HomeLetterAction = 'cta' | 'dismiss';
@@ -9,6 +9,7 @@ export type HomeLetterLinkKind = 'none' | 'internal' | 'external' | 'invalid';
 export class HomeLetter {
   id: string = '';
   template: HomeLetterTemplate = 'welcome';
+  hideTitle: boolean = false;
   themeMode: HomeLetterThemeMode = 'auto';
   badgeText: string = '';
   title: string = '';
@@ -69,8 +70,26 @@ export function canAcknowledgeHomeLetter(letter: HomeLetter, action: HomeLetterA
   return action === 'cta' || (action === 'dismiss' && letter.dismissible);
 }
 
+export function homeLetterAccessibleTitle(title: string, index: number, total: number): string {
+  return total > 1 ? `${title}，第 ${index} 封，共 ${total} 封` : title;
+}
+
+export function showsHomeLetterAction(letter: HomeLetter): boolean {
+  return letter.template !== 'immersive' || !letter.dismissible ||
+    letter.buttonText.trim().length > 0 || letter.actionUrl.trim().length > 0;
+}
+
+export function hasHomeLetterMessage(letter: HomeLetter): boolean {
+  return letter.template !== 'immersive' || !letter.hideTitle || letter.badgeText.trim().length > 0 ||
+    letter.subtitle.trim().length > 0 || letter.content.trim().length > 0;
+}
+
+export function isPureHomeLetterLottie(letter: HomeLetter): boolean {
+  return !hasHomeLetterMessage(letter) && letter.heroType === 'lottie' && letter.heroUrl.trim().length > 0;
+}
+
 export function showsHomeLetterHero(letter: HomeLetter, animationFailed: boolean, posterAvailable: boolean): boolean {
-  if (letter.template === 'announcement' || letter.heroType === 'none') { return false; }
+  if ((letter.template === 'announcement' && letter.heroType !== 'lottie') || letter.heroType === 'none') { return false; }
   if (letter.heroType === 'image') { return posterAvailable; }
   return letter.heroType === 'video' || !animationFailed || posterAvailable;
 }

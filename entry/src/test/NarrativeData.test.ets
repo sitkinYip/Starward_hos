@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@ohos/hypium';
-import { NarrativeContent } from '../main/ets/business/NarrativeModels';
+import { NarrativeContent, NarrativeLetterCoverMeta } from '../main/ets/business/NarrativeModels';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
 import { GameFailure } from '../main/ets/business/Models';
 import { decodeNarrative } from '../main/ets/data/NarrativeDecoder';
@@ -21,6 +21,17 @@ const blessJson: string = '{"id":"bless01","kind":"bless","title":"一些祝愿"
 
 function editorialWithCover(source: string): string {
   return letterJson.replace('"variant":"magic"', '"variant":"editorial","coverImageUrl":' + JSON.stringify(source));
+}
+
+function letterWithMeta(meta: string, variant: string = 'postmark'): string {
+  return letterJson.replace('"variant":"magic"', `"variant":"${variant}","coverMeta":${meta}`);
+}
+
+function coverValues(body: string): string[] {
+  const meta: NarrativeLetterCoverMeta | undefined = decodeNarrative(body).letter?.coverMeta;
+  if (meta === undefined) { throw new Error('信笺缺少封面文案对象'); }
+  expect(Object.keys(meta).length).assertEqual(7);
+  return [meta.badge, meta.seal, meta.footer, meta.lead, meta.route, meta.stampCenter, meta.stampBottom];
 }
 
 class NarrativeTransport implements HttpTransport {
@@ -113,13 +124,71 @@ export default function narrativeDataTests(): void {
       expect(value.letter?.mainAudioUrl).assertEqual('');
     });
 
-    it('decodesAllSixLetterVariantsWithoutRequiringASeparateCover', 0, () => {
-      const variants: string[] = ['modern', 'classical', 'magic', 'aurora', 'editorial', 'celestial'];
+    it('decodesAllNineLetterVariantsWithoutRequiringASeparateCover', 0, () => {
+      const variants: string[] = ['modern', 'classical', 'magic', 'aurora', 'editorial', 'celestial',
+        'celadon', 'nocturne', 'postmark'];
       for (const variant of variants) {
         const result: NarrativeContent = decodeNarrative(letterJson.replace('"variant":"magic"', `"variant":"${variant}"`));
         expect(result.letter?.variant).assertEqual(variant);
+        expect(result.letter?.hintText).assertEqual('开启这封信');
         expect(result.letter?.coverImageUrl).assertEqual('');
         expect(result.letter?.paragraphs[0].content).assertEqual('第一页\n\n继续');
+      }
+    });
+
+    it('defaultsOnlyMissingOrBlankLiteraryHintsAndValidatesTheirTypes', 0, () => {
+      const variants: string[] = ['celadon', 'nocturne', 'postmark'];
+      const hints: string[] = ['轻展青笺', '夜灯展信', '拆阅来邮'];
+      for (let index: number = 0; index < variants.length; index++) {
+        const body: string = letterJson.replace('"magic"', JSON.stringify(variants[index]));
+        expect(decodeNarrative(body.replace('"hintText":"开启这封信",', '')).letter?.hintText).assertEqual(hints[index]);
+        expect(decodeNarrative(body.replace('开启这封信', '')).letter?.hintText).assertEqual(hints[index]);
+        expect(decodeNarrative(body.replace('开启这封信', '　 ')).letter?.hintText).assertEqual(hints[index]);
+        expect(decodeNarrative(body.replace('开启这封信', ' 请亲启 ')).letter?.hintText).assertEqual(' 请亲启 ');
+        invalid(body.replace('"开启这封信"', '42'));
+      }
+      expect(decodeNarrative(letterJson.replace('开启这封信', '')).letter?.hintText).assertEqual('');
+    });
+
+    it('封面文案缺省或留空时七项都保留空串', 0, () => {
+      for (const body of [letterJson, letterWithMeta('null'), letterWithMeta('{}'),
+        letterWithMeta('{"badge":"　 ","seal":"","footer":" ","lead":"","route":"　","stampCenter":"","stampBottom":" "}')]) {
+        expect(coverValues(body)).assertDeepEquals(['', '', '', '', '', '', '']);
+      }
+    });
+
+    it('青瓷与来邮共用七项文案并忽略未知键', 0, () => {
+      const meta: string = '{"badge":" 春山 ","seal":"　𠮷祥印 ","footer":" 江南寄 ","lead":" 见字如面 ",' +
+        '"route":" 西湖 · 亲启 ","stampCenter":" 星河 ","stampBottom":" 已投递 ","future":{"enabled":true}}';
+      for (const variant of ['celadon', 'postmark']) {
+        expect(coverValues(letterWithMeta(meta, variant)))
+          .assertDeepEquals(['春山', '𠮷祥印', '江南寄', '见字如面', '西湖 · 亲启', '星河', '已投递']);
+      }
+      expect(coverValues(letterWithMeta('{"footer":" 海边 "}'))).assertDeepEquals(['', '', '海边', '', '', '', '']);
+    });
+
+    it('封面文案逐项检查长度上限和字符串类型', 0, () => {
+      const fields: string[] = ['badge', 'seal', 'footer', 'lead', 'route', 'stampCenter', 'stampBottom'];
+      const limits: number[] = [16, 12, 24, 40, 32, 16, 12];
+      for (let index: number = 0; index < fields.length; index++) {
+        const field: string = fields[index];
+        const exact: string = '𠮷'.repeat(limits[index] / 2);
+        expect(coverValues(letterWithMeta(`{"${field}":"${exact}"}`))[index]).assertEqual(exact);
+        invalid(letterWithMeta(`{"${field}":"${exact}星"}`));
+        for (const value of ['null', 'false', '0', '[]', '{}']) {
+          invalid(letterWithMeta(`{"${field}":${value}}`));
+        }
+      }
+      for (const value of ['""', 'false', '0', '[]']) { invalid(letterWithMeta(value)); }
+    });
+
+    it('acceptsLiteraryCoversWithoutWeakeningMediaValidation', 0, () => {
+      for (const variant of ['celadon', 'nocturne', 'postmark']) {
+        const body: string = editorialWithCover('/assets/cover.png').replace('"editorial"', JSON.stringify(variant));
+        expect(decodeNarrative(body).letter?.coverImageUrl).assertEqual('/assets/cover.png');
+        expect(decodeNarrative(body.replace('/assets/cover.png', 'http://example.org/bad.png')).letter?.coverImageUrl)
+          .assertEqual('');
+        invalid(body.replace('"/assets/cover.png"', 'false'));
       }
     });
 

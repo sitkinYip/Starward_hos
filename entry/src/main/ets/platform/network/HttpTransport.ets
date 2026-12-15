@@ -7,6 +7,7 @@ export class TransportRequest {
   url: string = '';
   method: string = 'GET';
   token: string = '';
+  readonly headers: Record<string, string> = {};
   body: string = '';
   multipart: TransportPart[] = [];
   binary: boolean = false;
@@ -51,9 +52,9 @@ export class NativeHttpTransport implements HttpTransport {
       destroyed = true;
       try { task.destroy(); } catch { /* Native errors can contain request details. */ }
     };
-    const headers: Record<string, string> = {
-      'Accept': request.binary ? 'image/jpeg,image/png,image/webp' : 'application/json'
-    };
+    const headers: Record<string, string> = {};
+    for (const key of Object.keys(request.headers)) { headers[key] = request.headers[key]; }
+    headers['Accept'] = request.binary ? 'image/jpeg,image/png,image/webp' : 'application/json';
     if (request.token.length > 0) {
       headers['Authorization'] = request.token;
     }

@@ -14,6 +14,7 @@ export struct StarwardHomeLetterContent {
   @Param active: boolean = false;
   @Param reducedMotion: boolean = true;
   @Param gold: boolean = false;
+  @Param centered: boolean = false;
   @Event openImage: (index: number) => void = () => {};
   @Event openVideo: (index: number) => void = () => {};
   @Event openLink: (href: string) => void = () => {};
@@ -37,6 +38,7 @@ export struct StarwardHomeLetterContent {
             .borderRadius(STARWARD_RADIUS_CONTROL).clip(true)
         } else {
           StarwardClueParagraph({ spans: block.spans, paragraphId: `home-letter-paragraph-${index}`,
+            alignment: this.centered ? TextAlign.Center : TextAlign.Start,
             color: this.gold ? $r('app.color.home_letter_paper_text') : $r('app.color.text'),
             active: this.active, allowInternal: true, textSize: 16, lineHeight: '29fp',
             highlightText: this.gold ? $r('app.color.home_letter_gold_text') : $r('app.color.highlight_text'),

@@ -1,7 +1,7 @@
 import { GameFailure } from '../business/Models';
 import { JsonReader } from './JsonReader';
 
-export const HOME_LETTER_LOTTIE_MAX_BYTES: number = 2 * 1024 * 1024;
+export const HOME_LETTER_LOTTIE_MAX_BYTES: number = 10 * 1024 * 1024;
 
 function invalidAnimation(): GameFailure {
   return new GameFailure('CONTRACT_ERROR', '首页信动画数据无效。');
@@ -72,7 +72,8 @@ export function decodeHomeLetterLottie(text: string, byteLength: number): Record
   reader.integer(animation['w'], 4096, 1);
   reader.integer(animation['h'], 4096, 1);
   const rate: number = frame(animation['fr']);
-  if (rate < 1 || rate > 120 || frame(animation['op']) <= frame(animation['ip'])) { throw invalidAnimation(); }
+  const frames: number = frame(animation['op']) - frame(animation['ip']);
+  if (rate < 1 || rate > 120 || !Number.isFinite(frames) || frames < 1) { throw invalidAnimation(); }
   const layers: Object[] = reader.array(animation['layers'], 512, 1);
   // 只交给播放器独立矢量合成，远端资源、表达式和分段下载都由此边界拒绝。
   if (animation['segments'] !== undefined) { reader.array(animation['segments'], 0); }

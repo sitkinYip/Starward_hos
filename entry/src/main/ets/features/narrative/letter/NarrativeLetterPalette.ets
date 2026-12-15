@@ -13,6 +13,7 @@ export const TURN_MS = 920;
 export const LETTER_TOUCH_SIZE = 44;
 
 export interface LetterDesign {
+  readonly literaryName?: string;
   readonly accent: string;
   readonly highlight: string;
   readonly glow: string;
@@ -109,6 +110,33 @@ const CELESTIAL = new LetterColors('#080A0F', '#12151C', '#665E4D33', '#805D5039
     paragraphGap: 22, paperImageOpacity: 0.10, voiceLabel: '伴读聆听中'
   });
 
+const CELADON = new LetterColors('#EBF0EC', '#F7FAF7', '#C3D2C9', '#B8C9BF', '#253832', '#5F736B',
+  '#F7FAF7', '#F7FAF7', '#EBF0EC', '#162621', '#5F736B', '#EBF0EC', '#2E6659', '#2E6659', {
+    literaryName: '青瓷松烟', accent: '#2E6659', highlight: '#3F7F70', glow: '#1A2E6659',
+    ornament: '#492E6659', sheen: '#EDF3EF', panel: '#F0F7FAF7', pillFill: '#F2F7F3', pillEdge: '#C3D2C9',
+    hintFill: '#2E6659', hintInk: '#F7FAF7', coverRadius: 12, paperRadius: 12, panelRadius: 14,
+    coverGutter: 25, readerGutter: 19, readerTop: 13, bodySize: 16, bodyLine: 30.5,
+    paragraphGap: 18, paperImageOpacity: 0.08, voiceLabel: '清音伴读中'
+  });
+
+const NOCTURNE = new LetterColors('#110F13', '#1A171D', '#3A323D', '#29C49B8C', '#DDD4C8', '#988D85',
+  '#1C1820', '#1C1820', '#1A171D', '#F2ECE4', '#988D85', '#1A171D', '#C49B8C', '#DFBBAE', {
+    literaryName: '暮霭暗香', accent: '#C49B8C', highlight: '#DFBBAE', glow: '#24C49B8C',
+    ornament: '#66C49B8C', sheen: '#1AC49B8C', panel: '#F01C1820', pillFill: '#EB1D1921', pillEdge: '#3A323D',
+    hintFill: '#24C49B8C', hintInk: '#F2ECE4', coverRadius: 18, paperRadius: 18, panelRadius: 16,
+    coverGutter: 25, readerGutter: 19, readerTop: 13, bodySize: 16, bodyLine: 30.5,
+    paragraphGap: 18, paperImageOpacity: 0.08, voiceLabel: '夜读伴声中'
+  });
+
+const POSTMARK = new LetterColors('#E6E9EE', '#FAF8F3', '#CDD3DC', '#3D2F4E73', '#25364B', '#687688',
+  '#FAF8F3', '#FAF8F3', '#E6E9EE', '#1B2B40', '#687688', '#FAF8F3', '#2F4E73', '#2F4E73', {
+    literaryName: '远方来邮', accent: '#2F4E73', highlight: '#B25951', glow: '#1A2F4E73',
+    ornament: '#442F4E73', sheen: '#EAECEF', panel: '#F0FAF8F3', pillFill: '#F0FAF8F3', pillEdge: '#CDD3DC',
+    hintFill: '#2F4E73', hintInk: '#FAF8F3', coverRadius: 4, paperRadius: 6, panelRadius: 10,
+    coverGutter: 19, readerGutter: 17, readerTop: 13, bodySize: 16, bodyLine: 31,
+    paragraphGap: 31, paperImageOpacity: 0.06, voiceLabel: '留声伴读中'
+  });
+
 export function letterColors(variant: NarrativeLetterVariant): LetterColors {
   switch (variant) {
     case 'classical': return CLASSICAL;
@@ -116,10 +144,23 @@ export function letterColors(variant: NarrativeLetterVariant): LetterColors {
     case 'aurora': return AURORA;
     case 'editorial': return EDITORIAL;
     case 'celestial': return CELESTIAL;
+    case 'celadon': return CELADON;
+    case 'nocturne': return NOCTURNE;
+    case 'postmark': return POSTMARK;
     default: return MODERN;
   }
 }
 
-export function editorialCoverSource(letter: NarrativeLetter): string {
-  return letter.coverImageUrl || letter.backgroundImages[0] || letter.pageBackgroundUrl;
+export function lightLetterCanvas(variant?: NarrativeLetterVariant): boolean {
+  return variant === 'editorial' || variant === 'celadon' || variant === 'postmark';
+}
+
+export function letterPageNumber(variant: NarrativeLetterVariant, value: number): string {
+  const padded: boolean = variant === 'editorial' || letterColors(variant).design?.literaryName !== undefined;
+  return value.toString().padStart(padded ? 2 : 1, '0');
+}
+
+export function letterCoverSource(letter: NarrativeLetter, failed: string[] = []): string {
+  const sources: string[] = [letter.coverImageUrl, letter.backgroundImages[0] || '', letter.pageBackgroundUrl];
+  return sources.find((source: string) => source.length > 0 && !failed.includes(source)) ?? '';
 }

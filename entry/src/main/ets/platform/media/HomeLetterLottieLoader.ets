@@ -1,11 +1,13 @@
-import { util } from '@kit.ArkTS';
+import { taskpool, util } from '@kit.ArkTS';
 import { http } from '@kit.NetworkKit';
 import { decodeHomeLetterLottie, HOME_LETTER_LOTTIE_MAX_BYTES } from '../../data/HomeLetterLottieDecoder';
 import { REMOTE_MEDIA_WEB_ORIGIN, RemoteMediaPolicy, RemoteMediaTarget, remoteMediaTimeoutMs,
   resolveRemoteMediaTarget } from '../network/RemoteMediaTarget';
 
+export const HOME_LETTER_LOTTIE_TIMEOUT_MS: number = 20000;
+
 const LOTTIE_POLICY: RemoteMediaPolicy = {
-  allowPublicIp: false, requireFixtureProbe: false,
+  allowPublicIp: false, requireFixtureProbe: false, fixedTimeoutMs: HOME_LETTER_LOTTIE_TIMEOUT_MS,
   allowsFixturePath: (path: string) => /^\/__starward_test_media\/[a-z0-9-]+\.json$/.test(path)
 };
 
@@ -25,7 +27,39 @@ export function homeLetterLottieTarget(source: string,
   return resolve(source, LOTTIE_POLICY);
 }
 
-export class HomeLetterLottieLoader {
+@Concurrent
+function validateVector(buffer: ArrayBuffer): ArrayBuffer {
+  const bytes: Uint8Array = new Uint8Array(buffer);
+  const text: string = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(bytes);
+  decodeHomeLetterLottie(text, bytes.byteLength);
+  return buffer;
+}
+
+/** 播放器会就地改写图层。第一次直接交出已解析的对象，再次播放才从可信原文创建独立副本。 */
+export class HomeLetterLottieAsset {
+  readonly ratio: number;
+  private readonly text: string;
+  private prepared: Record<string, Object> | undefined;
+
+  constructor(text: string) {
+    this.text = text;
+    this.prepared = JSON.parse(text) as Record<string, Object>;
+    this.ratio = (this.prepared['w'] as number) / (this.prepared['h'] as number);
+  }
+
+  takeData(): Record<string, Object> {
+    const data: Record<string, Object> = this.prepared ?? JSON.parse(this.text) as Record<string, Object>;
+    this.prepared = undefined;
+    return data;
+  }
+}
+
+export interface HomeLetterLottieRequest {
+  load(source: string): Promise<HomeLetterLottieAsset>;
+  cancel(): void;
+}
+
+export class HomeLetterLottieLoader implements HomeLetterLottieRequest {
   private request: http.HttpRequest | undefined;
 
   cancel(): void {
@@ -34,7 +68,7 @@ export class HomeLetterLottieLoader {
     try { request?.destroy(); } catch { /* 取消后不用处理底层请求异常。 */ }
   }
 
-  async load(source: string): Promise<Record<string, Object>> {
+  async load(source: string): Promise<HomeLetterLottieAsset> {
     this.cancel();
     const target: RemoteMediaTarget | undefined = homeLetterLottieTarget(source);
     if (target === undefined) { throw new Error('首页信动画地址无效。'); }
@@ -52,9 +86,11 @@ export class HomeLetterLottieLoader {
       });
       if (this.request !== task || response.responseCode !== 200 || !(response.result instanceof ArrayBuffer) ||
         response.result.byteLength > HOME_LETTER_LOTTIE_MAX_BYTES) { throw new Error('首页信动画下载失败。'); }
-      const bytes: Uint8Array = new Uint8Array(response.result);
-      const text: string = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(bytes);
-      return decodeHomeLetterLottie(text, bytes.byteLength);
+      // 关键帧对象树序列化可能超过 TaskPool 的 16 MiB 限制。只传回校验过的原始缓冲区。
+      const checked = await taskpool.execute(validateVector, response.result) as ArrayBuffer;
+      if (this.request !== task) { throw new Error('首页信动画已取消。'); }
+      const text: string = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(checked));
+      return new HomeLetterLottieAsset(text);
     } catch {
       throw new Error('首页信动画无法加载。');
     } finally {

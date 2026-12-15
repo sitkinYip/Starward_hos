@@ -120,6 +120,7 @@ export struct StarwardHomeLetterVideo {
   @Require @Param current: () => boolean;
   @Param active: boolean = false;
   @Param loop: boolean = false;
+  @Param immersive: boolean = false;
   @Param reducedMotion: boolean = true;
   @Param progressColor: ResourceColor = '#E3C27A';
   @Event fullscreen: () => void = () => {};
@@ -139,7 +140,7 @@ export struct StarwardHomeLetterVideo {
   @Builder
   private player(attempt: HomeLetterVideoAttempt) {
     Video({ src: attempt.file.uri, controller: attempt.controller, posterOptions: { showFirstFrame: true } })
-      .id('home-letter-video-player').width('100%').height('100%').objectFit(ImageFit.Cover)
+      .id('home-letter-video-player').width('100%').height('100%').objectFit(this.immersive ? ImageFit.Contain : ImageFit.Cover)
       .controls(false).muted(this.playback.muted).autoPlay(false).loop(this.loop)
       .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       .onStart(() => this.playback.beforePlayback(attempt, this.active && this.current()))
@@ -156,6 +157,7 @@ export struct StarwardHomeLetterVideo {
 
   private controlDescription(fullscreen: boolean): string {
     if (fullscreen) { return '全屏播放'; }
+    if (this.immersive) { return this.playback.muted ? '轻触开声' : '有声，点击静音'; }
     return this.playback.muted ? '已静音，开启声音' : '有声，关闭声音';
   }
 
@@ -164,7 +166,10 @@ export struct StarwardHomeLetterVideo {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 5 }) {
         Image(this.controlIcon(fullscreen)).width(15).height(15).fillColor('#F5F2ED').accessibilityLevel('no')
-        if (!fullscreen) { Text(this.playback.muted ? '已静音' : '有声').fontSize(12).fontColor('#F5F2ED').maxLines(1) }
+        if (!fullscreen) {
+          Text(this.playback.muted ? (this.immersive ? '轻触开声' : '已静音') : '有声')
+            .fontSize(12).fontColor('#F5F2ED').maxLines(1)
+        }
       }.padding({ left: fullscreen ? 0 : 11, right: fullscreen ? 0 : 11 })
         .constraintSize({ minWidth: 34, minHeight: 34 }).justifyContent(FlexAlign.Center)
         .backgroundBlurStyle(this.blurEnabled ? BlurStyle.COMPONENT_THIN : BlurStyle.NONE)
@@ -190,7 +195,7 @@ export struct StarwardHomeLetterVideo {
         Progress({ value: this.playback.progress, total: 100, type: ProgressType.Linear })
           .id('home-letter-video-progress').width('100%').height(2).color(this.progressColor).backgroundColor('#35FFFFFF')
           .style({ strokeWidth: 2, enableSmoothEffect: !this.reducedMotion }).accessibilityLevel('no')
-      }.width('100%').alignItems(HorizontalAlign.End)
+      }.width('100%').alignItems(HorizontalAlign.End).visibility(this.playback.failed ? Visibility.Hidden : Visibility.Visible)
     }.width('100%').height('100%')
   }
 }

@@ -2,9 +2,10 @@ import { NarrativeLetter } from '../../../business/NarrativeModels';
 import { QuestionImageCache } from '../../../platform/media/QuestionImageCache';
 import { starwardShadow } from '../../../ui/core/StarwardLighting';
 import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_ROUND } from '../../../ui/core/StarwardRadii';
+import { NarrativeLetterLiteraryCover } from './NarrativeLetterLiteraryCover';
 import { NarrativeLetterOrbitalSeal, NarrativeLetterOrbitEtching,
   NarrativeLetterRegistrationRow, NarrativeLetterStar } from './NarrativeLetterOrnaments';
-import { editorialCoverSource, LetterColors, LetterDesign, LETTER_TOUCH_SIZE } from './NarrativeLetterPalette';
+import { letterCoverSource, LetterColors, LetterDesign, LETTER_TOUCH_SIZE, lightLetterCanvas } from './NarrativeLetterPalette';
 import { LETTER_OPEN_ID, NarrativeLetterImage } from './NarrativeLetterSubcomponents';
 
 @ComponentV2
@@ -15,10 +16,20 @@ export struct NarrativeLetterCover {
   @Require @Param colors: LetterColors;
   @Require @Param design: LetterDesign;
   @Require @Param coverWidth: number;
+  @Require @Param sceneHeight: number;
   @Require @Param ownerKey: string;
   @Require @Param imageCache: QuestionImageCache;
   @Require @Param reducedMotion: boolean;
   @Event open: () => void = () => {};
+  @Local private failedImages: string[] = [];
+
+  @Monitor('ownerKey', 'letter')
+  resetCover(): void { this.failedImages = []; }
+
+  @Computed
+  get source(): string { return letterCoverSource(this.letter, this.failedImages); }
+
+  private light(): boolean { return lightLetterCanvas(this.letter.variant); }
 
   private editorial(): boolean { return this.letter.variant === 'editorial'; }
   private golden(): boolean { return this.letter.variant === 'celestial'; }
@@ -118,14 +129,19 @@ export struct NarrativeLetterCover {
   }
 
   @Builder
+  private coverImage() {
+    if (this.source.length > 0 && this.ownerKey.length > 0) {
+      NarrativeLetterImage({ source: this.source, ownerKey: this.ownerKey, imageCache: this.imageCache,
+        reducedMotion: this.reducedMotion, failed: (source: string) => { this.failedImages = this.failedImages.concat(source); } })
+    }
+  }
+
+  @Builder
   private galleryArtwork() {
     Stack() {
       Stack() {
         this.blankArtwork()
-        if (editorialCoverSource(this.letter).length > 0 && this.ownerKey.length > 0) {
-          NarrativeLetterImage({ source: editorialCoverSource(this.letter), ownerKey: this.ownerKey,
-            imageCache: this.imageCache, imageOpacity: 1, atmosphere: false, reducedMotion: this.reducedMotion })
-        }
+        this.coverImage()
       }.width('100%').height('100%').borderRadius(STARWARD_RADIUS_BADGE).clip(true)
       Column().width(48).height('100%').position({ top: 0, right: 13 })
         .linearGradient({ direction: GradientDirection.Right,
@@ -152,14 +168,45 @@ export struct NarrativeLetterCover {
     }.width('100%').padding(12)
   }
 
-  build() {
+  @Builder
+  private coverButton() {
     Button({ type: ButtonType.Normal }) {
-      if (this.editorial()) { this.editorialCover() }
-      else { this.darkCover() }
+      if (this.design.literaryName !== undefined) {
+        NarrativeLetterLiteraryCover({ letter: this.letter, title: this.title, displayFont: this.displayFont,
+          colors: this.colors, design: this.design, coverWidth: this.coverWidth, sceneHeight: this.sceneHeight,
+          coverImage: () => { this.coverImage() } })
+      } else if (this.editorial()) {
+        this.editorialCover()
+      } else {
+        this.darkCover()
+      }
     }.id(LETTER_OPEN_ID).width(this.coverWidth).padding(0).backgroundColor(this.colors.envelope)
       .border({ width: 1, radius: this.design.coverRadius, color: this.colors.edge }).clip(true)
-      .shadow(starwardShadow(this.getUIContext(), { radiusVp: this.editorial() ? 14 : 24,
-        offsetYVp: this.editorial() ? 7 : 10, color: this.editorial() ? '#242C3E56' : '#78000000' }))
-      .accessibilityText(this.caption()).accessibilityDescription(this.letter.hintText).onClick(() => this.open())
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: this.light() ? 14 : 24,
+        offsetYVp: this.light() ? 7 : 10, color: this.light() ? '#242C3E56' : '#78000000' }))
+      .accessibilityText(this.design.literaryName ? this.design.literaryName + '，' + this.caption() : this.caption())
+      .accessibilityDescription(this.letter.hintText).onClick(() => this.open())
+  }
+
+  build() {
+    if (this.letter.variant === 'postmark') {
+      Column() {
+        Text(this.letter.coverMeta.lead || '一封跨越山海的来信').fontFamily(this.displayFont).fontSize(12.5)
+          .letterSpacing('2.75fp').fontColor(this.design.accent).opacity(0.72).width('100%')
+          .textAlign(TextAlign.Center).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+        Column().width(1).height(22).margin({ top: 8, bottom: 28 }).opacity(0.35)
+          .linearGradient({ direction: GradientDirection.Bottom, colors: [[this.design.accent, 0], [Color.Transparent, 1]] })
+        Stack() {
+          Column().width(this.coverWidth).height(this.coverWidth * 0.76).backgroundColor(this.colors.paper)
+            .border({ width: 1, radius: this.design.coverRadius, color: this.colors.edge })
+            .rotate({ angle: -2.2 }).translate({ x: -4, y: 6 })
+            .shadow(starwardShadow(this.getUIContext(), { radiusVp: 18, offsetYVp: 9, color: '#1F2F4E73' }))
+            .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+          this.coverButton()
+        }.width(this.coverWidth)
+      }.width(this.coverWidth)
+    } else {
+      this.coverButton()
+    }
   }
 }

@@ -1,12 +1,15 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { GameplayClue } from '../main/ets/business/GameplayModels';
 import { GameFailure } from '../main/ets/business/Models';
+import { NarrativeContent } from '../main/ets/business/NarrativeModels';
 import { ReadCancellation } from '../main/ets/business/ReadCancellation';
 import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail, SessionClueEntry, StarLetterEntry }
   from '../main/ets/business/StarLetters';
 import { decodeMailboxArchive, decodeMailboxClue } from '../main/ets/data/MailboxDecoder';
 import { HttpsGameRepository } from '../main/ets/data/HttpsGameRepository';
 import { MockGameRepository } from '../main/ets/data/MockGameRepository';
+import { decodeNarrative } from '../main/ets/data/NarrativeDecoder';
+import { NarrativeRoute, NarrativeViewModel } from '../main/ets/features/NarrativeViewModel';
 import { StarLettersViewModel } from '../main/ets/features/StarLettersViewModel';
 import { HttpTransport, TransportRequest, TransportResponse } from '../main/ets/platform/network/HttpTransport';
 import { PLAYER_JSON } from './Contract.test';
@@ -85,6 +88,16 @@ class ArchiveRepository extends MockGameRepository {
   }
 }
 
+class LiteraryArchiveRepository extends ArchiveRepository {
+  readonly contents: Map<string, string> = new Map<string, string>();
+
+  async narrative(assignmentId: string, contentId: string): Promise<NarrativeContent> {
+    const key: string = `${assignmentId}:${contentId}`;
+    this.detailRequests.push(key);
+    return decodeNarrative(this.contents.get(key) ?? '');
+  }
+}
+
 class ArchiveTransport implements HttpTransport {
   readonly requests: TransportRequest[] = [];
   private readonly replies: TransportResponse[] = [];
@@ -112,6 +125,35 @@ function assertContractFailure(work: () => void): void {
 
 export default function starLettersViewModelTests(): void {
   describe('StarLettersViewModel', () => {
+    it('opensLiteraryDetailsFromAuthorizedArchiveRowsWithoutPrefetchingOrGuessingTheirStyle', 0, async () => {
+      const repository: LiteraryArchiveRepository = new LiteraryArchiveRepository();
+      const variants: string[] = ['celadon', 'nocturne', 'postmark'];
+      for (let index: number = 0; index < variants.length; index++) {
+        const item: StarLetterEntry = letter('assignment' + index, 'story');
+        repository.letters.letters.push(item);
+        repository.contents.set(item.id, '{"id":"story","kind":"letter","title":"给旅人的信","payload":' +
+          `{"variant":"${variants[index]}","paragraphs":[{"content":"见字如面。"}]}}`);
+      }
+      const archive: StarLettersViewModel = new StarLettersViewModel(repository, () => {});
+      const reader: NarrativeViewModel = new NarrativeViewModel(repository, () => {});
+      archive.bindOwner('owner');
+      reader.bindOwner('owner');
+      await archive.refresh('star_letters');
+      expect(repository.detailRequests.length).assertEqual(0);
+      expect(archive.canOpen('unknown', 'story')).assertFalse();
+      for (let index: number = 0; index < variants.length; index++) {
+        const item: StarLetterEntry = archive.letters.entries[index];
+        expect(archive.canOpen(item.assignmentId, item.contentId)).assertTrue();
+        expect(reader.open(new NarrativeRoute(item.assignmentId, item.contentId, 'star-letters'))).assertTrue();
+        await Promise.resolve();
+        expect(reader.content?.letter?.variant).assertEqual(variants[index]);
+        expect(repository.detailRequests[index]).assertEqual(item.id);
+        reader.close();
+      }
+      archive.bindOwner('other');
+      expect(archive.canOpen('assignment0', 'story')).assertFalse();
+    });
+
     it('loadsOnlyTheSelectedCategoryAndKeepsTheServerOrderAndLetterOrigin', 0, async () => {
       const repository: ArchiveRepository = new ArchiveRepository();
       const first: StarLetterEntry = letter('z-first', 'story');

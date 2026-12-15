@@ -30,6 +30,14 @@ export function letterPageForCursor(pages: LetterSegment[][], paragraph: number,
     (visible < segment.end || (segment.start === segment.end && visible === segment.end))));
 }
 
+export function letterRuleOffsets(bodyHeight: number, lineHeight: number): number[] {
+  const offsets: number[] = [];
+  if (!Number.isFinite(bodyHeight) || !Number.isFinite(lineHeight) || lineHeight <= 0) { return offsets; }
+  const rows: number = Math.floor(bodyHeight / lineHeight);
+  for (let row: number = 1; row <= rows; row++) { offsets.push(row * lineHeight); }
+  return offsets;
+}
+
 export function letterVerticalColumns(content: string, bodyHeight: number, advance: number, caretHeight: number,
   caret: boolean = false): LetterColumn[] {
   const limit: number = Math.max(1, Math.floor(bodyHeight / advance));
