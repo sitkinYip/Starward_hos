@@ -1,4 +1,4 @@
-import { starwardShadow, StarwardTopEdgeHighlight } from '../../../ui/core/StarwardLighting';
+import { starwardPress, starwardShadow, StarwardTopEdgeHighlight } from '../../../ui/core/StarwardLighting';
 import { StarwardMaterial } from '../../../ui/core/StarwardMaterial';
 import { starwardPageReveal } from '../../../ui/core/StarwardMotion';
 
@@ -14,7 +14,9 @@ export struct StarwardGameplayPill {
   @Event activate: () => void = () => {};
   @BuilderParam content: () => void;
   @Local private pillWidth: number = 0;
-  private readonly blurAllowed: boolean = StarwardMaterial.backgroundBlurAllowed();
+  @Local private blurAllowed: boolean = false;
+
+  aboutToAppear(): void { this.blurAllowed = StarwardMaterial.backgroundBlurAllowed(); }
 
   @Builder
   private highlight() {
@@ -32,6 +34,11 @@ export struct StarwardGameplayPill {
           .constraintSize({ maxWidth: this.maxWidth, minHeight: 44 }).padding(0)
           .backgroundColor(Color.Transparent)
           .border({ width: 1, radius: GAMEPLAY_PILL_RADIUS, color: this.edge })
+          .stateStyles({
+            normal: { .opacity(1) },
+            pressed: { .opacity(this.reducedMotion ? 0.76 : 1) }
+          })
+          .clickEffect(starwardPress(this.reducedMotion))
           .focusOnTouch(false).accessibilityText(this.spokenLabel)
           .onClick(() => this.activate())
       }.width(LayoutPolicy.wrapContent).height(LayoutPolicy.wrapContent)

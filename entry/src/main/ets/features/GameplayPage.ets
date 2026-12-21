@@ -8,7 +8,7 @@ import { StarwardAssignmentRequest } from '../ui/primitives/StarwardAssignmentRe
 import { StarwardCelebrationTone } from '../ui/primitives/StarwardCelebrationBackdrop';
 import { StarwardGlassDialog } from '../ui/primitives/StarwardGlassDialog';
 import { StarwardModalBackdropState } from '../ui/primitives/StarwardGlassBackdrop';
-import { StarwardImageViewerCover } from '../ui/media/StarwardImageViewer';
+import { StarwardMediaCover } from '../ui/media/StarwardMediaCover';
 import { StarwardIncorrectAnswer } from './gameplay/ui/StarwardIncorrectAnswer';
 import { StarwardJourneyNotificationDialog } from '../ui/primitives/StarwardJourneyNotificationDialog';
 import { StarwardPenaltyPill } from './gameplay/ui/StarwardPenaltyPill';
@@ -31,7 +31,7 @@ import { GameplayPageInputs } from './gameplay/GameplayPageInputs';
 import { GameplayQuestionCard } from './gameplay/GameplayQuestionCard';
 import { choicePopupStatus, GameplayQuestionSeal, questionBlockNotice, questionSeal } from './gameplay/GameplayQuestionProjection';
 import { clueDialogHeight, foregroundTopInset, safeBottom } from './gameplay/GameplayScrollCoordinator';
-import { GameplayChoiceOptionsContent, GameplayHintSheetContent, gameplaySheetMediaCovers, gameplayVideoViewer } from
+import { GameplayChoiceOptionsContent, GameplayHintSheetContent, gameplaySheetMediaCovers } from
   './gameplay/GameplaySheetContent';
 import { GameplayAnswerBurst } from './gameplay/GameplayTypes';
 
@@ -284,9 +284,6 @@ export struct GameplayPage {
         this.scene.scheduleQuestionPosition();
         this.scene.syncPenaltyVisibility();
       })
-      .bindContentCover(this.scene.dialogs.textClue === null && this.scene.dialogs.sheet === null &&
-        this.scene.media.videoViewer.visible, gameplayVideoViewer(this.scene.media, this.inputs),
-        this.scene.media.videoViewerOptions())
   }
 
   @Builder
@@ -294,7 +291,9 @@ export struct GameplayPage {
     Stack() {
       StarwardRefresh({ refreshEnabled: this.play.canRefresh(), request: () => this.scene.refreshQuestion(),
         content: () => { this.gameplayScroll(); } })
-      StarwardImageViewerCover({ model: this.scene.media.viewer, active: this.foreground, reducedMotion: this.reducedMotion,
+      StarwardMediaCover({ model: this.scene.media.viewer, active: this.foreground, reducedMotion: this.reducedMotion,
+        acceptsPresentation: this.scene.dialogs.textClue === null && this.scene.dialogs.sheet === null })
+      StarwardMediaCover({ model: this.scene.media.videoViewer, active: this.foreground, reducedMotion: this.reducedMotion,
         acceptsPresentation: this.scene.dialogs.textClue === null && this.scene.dialogs.sheet === null })
       GameplayFloatingLayer({ scene: this.scene, play: this.play, journey: this.journey, atmosphere: this.atmosphere,
         openInbox: () => this.openInbox() })

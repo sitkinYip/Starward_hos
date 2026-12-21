@@ -1,4 +1,6 @@
 import { Binding, uiMaterial, UIUtils } from '@kit.ArkUI';
+import { progressRailOffset, STARWARD_PROGRESS_CURRENT_SLOT, STARWARD_PROGRESS_SIDE,
+  STARWARD_PROGRESS_STEP } from '../ui/core/StarwardProgressLayout';
 import { StarwardGlassCard } from '../ui/primitives/StarwardGlassCard';
 import { STARWARD_SESSION_TITLE_HEIGHT } from '../ui/primitives/StarwardGlassHeader';
 import { starwardShadow } from '../ui/core/StarwardLighting';
@@ -16,8 +18,7 @@ export const GAMEPLAY_COMPOSER_MIN_HEIGHT: number = 50;
 const PROGRESS_NODE_SIZE: number = 30;
 const PROGRESS_CURRENT_SIZE: number = 36;
 const PROGRESS_HALO_SIZE: number = 54;
-const PROGRESS_GAP: number = 10;
-const PROGRESS_RAIL_INSET: number = 14;
+const PROGRESS_SLOT_HEIGHT: number = 44;
 const PROGRESS_STAR_FILL: string = 'M228.13 116.77 L162.94 93.06 L139.23 27.87 A11.95 11.95 0 0 0 116.77 27.87 ' +
   'L93.06 93.06 L27.87 116.77 A11.95 11.95 0 0 0 27.87 139.23 L93.06 162.94 L116.77 228.13 ' +
   'A11.95 11.95 0 0 0 139.23 228.13 L162.94 162.94 L228.13 139.23 A11.95 11.95 0 0 0 228.13 116.77 Z';
@@ -105,12 +106,8 @@ export struct GameplayProgress {
 
   @Monitor('activeIndex', 'items')
   private revealActive(): void {
-    const step: number = PROGRESS_NODE_SIZE + PROGRESS_GAP;
-    const railWidth: number = Math.max(0, this.items.length - 1) * step + PROGRESS_CURRENT_SIZE + 2 * PROGRESS_RAIL_INSET;
-    if (this.viewportWidth <= 0 || this.viewportWidth >= railWidth) { return; }
-    const center: number = PROGRESS_RAIL_INSET + this.activeIndex * step + PROGRESS_CURRENT_SIZE / 2;
-    const end: number = railWidth - this.viewportWidth;
-    this.scroller.scrollTo({ xOffset: Math.max(0, Math.min(end, center - this.viewportWidth / 2)),
+    if (this.viewportWidth <= 0 || this.items.length === 0) { return; }
+    this.scroller.scrollTo({ xOffset: progressRailOffset(this.items.length, this.activeIndex, this.viewportWidth),
       yOffset: 0, animation: !this.reducedMotion });
   }
 
@@ -167,10 +164,12 @@ export struct GameplayProgress {
         } else {
           Image($r('app.media.icon_star_four')).width(14).height(14).fillColor($r('app.color.text_disabled'))
         }
-      }.width('100%').height('100%').clip(false).accessibilityLevel('no-hide-descendants')
+      }.width(position.value === this.activeIndex ? PROGRESS_CURRENT_SIZE : PROGRESS_NODE_SIZE)
+        .height(position.value === this.activeIndex ? PROGRESS_CURRENT_SIZE : PROGRESS_NODE_SIZE)
+        .clip(false).accessibilityLevel('no-hide-descendants')
     }.id(`gameplay-question-${position.value}`).padding(0)
-      .width(position.value === this.activeIndex ? PROGRESS_CURRENT_SIZE : PROGRESS_NODE_SIZE)
-      .height(position.value === this.activeIndex ? PROGRESS_CURRENT_SIZE : PROGRESS_NODE_SIZE)
+      .width(position.value === this.activeIndex ? STARWARD_PROGRESS_CURRENT_SLOT : STARWARD_PROGRESS_STEP)
+      .height(PROGRESS_SLOT_HEIGHT)
       .borderRadius(PROGRESS_CURRENT_SIZE / 2)
       .backgroundColor(Color.Transparent).clip(false).stateEffect(!this.reducedMotion)
       .animation({ duration: this.reducedMotion ? 0 : STARWARD_PAGE_TRANSITION_MS, curve: Curve.EaseInOut })
@@ -181,12 +180,12 @@ export struct GameplayProgress {
 
   build() {
     Scroll(this.scroller) {
-      Row({ space: PROGRESS_GAP }) {
+      Row() {
         ForEach(this.items, (item: GameplayProgressItem) => {
           this.question(UIUtils.makeBinding<number>(() =>
             this.items.findIndex((candidate: GameplayProgressItem) => candidate.id === item.id)))
         }, (item: GameplayProgressItem) => item.id)
-      }.padding(PROGRESS_RAIL_INSET)
+      }.padding({ left: STARWARD_PROGRESS_SIDE, right: STARWARD_PROGRESS_SIDE, top: 10, bottom: 10 })
     }.id('gameplay-question-progress').width('100%').align(Alignment.Center)
       .scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).clipContent(ContentClipMode.BOUNDARY)
       .onAreaChange((_previous: Area, current: Area) => {

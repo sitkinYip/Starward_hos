@@ -1,6 +1,6 @@
+import { StarwardImageOrigins } from './StarwardImageOrigins';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AppEnvironment } from '../../platform/AppEnvironment';
-import { ImmersiveSurfaces } from '../../platform/window/ImmersiveSurfaces';
 import { QuestionImageCache } from '../../platform/media/QuestionImageCache';
 import { QuestionImageFailure, QuestionImageLoader, QuestionImageResult } from '../../platform/media/QuestionImageLoader';
 
@@ -70,20 +70,20 @@ export class StarwardImageViewerState {
   @Trace zoom: number = 1;
   @Trace x: number = 0;
   @Trace y: number = 0;
+  private origins?: StarwardImageOrigins;
   private readonly imageCache: QuestionImageCache;
   private retained: Set<StarwardViewerImage> = new Set<StarwardViewerImage>();
-  private leaseId: number = 0;
   private ownerCurrent: () => boolean = () => false;
   private onClosed?: () => void;
 
   constructor(imageCache: QuestionImageCache) { this.imageCache = imageCache; }
 
-  open(sources: string[], index: number, ownerCurrent: () => boolean, onClosed?: () => void): boolean {
+  open(sources: string[], index: number, ownerCurrent: () => boolean, onClosed?: () => void,
+    origins?: StarwardImageOrigins): boolean {
     if (this.visible || this.closing || !ownerCurrent() || !Number.isInteger(index) ||
       index < 0 || index >= sources.length || sources.some((source: string) => source.length === 0)) {
       return false;
     }
-    try { this.leaseId = ImmersiveSurfaces.acquireDark(); } catch { return false; }
     const bySource: Map<string, StarwardViewerImage> = new Map<string, StarwardViewerImage>();
     this.images = sources.map((source: string) => {
       const existing: StarwardViewerImage | undefined = bySource.get(source);
@@ -96,9 +96,19 @@ export class StarwardImageViewerState {
     this.index = index;
     this.ownerCurrent = ownerCurrent;
     this.onClosed = onClosed;
+    this.origins = origins;
     this.visible = true;
     this.preparePages();
     return true;
+  }
+
+  beginTransition(): (() => void) | undefined {
+    if (this.zoom !== 1 || this.images[this.index]?.value === undefined) { return undefined; }
+    return this.origins?.begin(this.index);
+  }
+
+  transitionId(index: number): string {
+    return index === this.index && this.zoom === 1 ? this.origins?.transitionId(index) ?? '' : '';
   }
 
   active(): boolean { return this.visible && !this.closing && this.ownerCurrent(); }
@@ -129,12 +139,10 @@ export class StarwardImageViewerState {
     this.index = 0;
     this.ownerCurrent = () => false;
     this.onClosed = undefined;
+    this.origins = undefined;
     this.reset();
     this.retained.forEach((image: StarwardViewerImage) => image.release());
     this.retained.clear();
-    const lease: number = this.leaseId;
-    this.leaseId = 0;
-    if (lease > 0) { ImmersiveSurfaces.releaseDark(lease); }
   }
 
   reset(): void { this.zoom = 1; this.x = 0; this.y = 0; }

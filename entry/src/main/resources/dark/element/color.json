@@ -328,6 +328,10 @@
       "value": "#B5D0FF"
     },
     {
+      "name": "reward_text",
+      "value": "#E3C27A"
+    },
+    {
       "name": "reward",
       "value": "#E3C27A"
     },
@@ -446,6 +450,18 @@
       "value": "#29A4C4FF"
     },
     {
+      "name": "glass_card_locked_top",
+      "value": "#85182238"
+    },
+    {
+      "name": "glass_card_locked_bottom",
+      "value": "#8F0E1424"
+    },
+    {
+      "name": "glass_card_locked_edge",
+      "value": "#1AB0CEFF"
+    },
+    {
       "name": "glass_card_top",
       "value": "#B8182238"
     },
@@ -485,13 +501,8 @@
     { "name": "home_letter_invitation_button_top", "value": "#F0D79B" },
     { "name": "home_letter_invitation_button_bottom", "value": "#D4AD5B" },
     { "name": "home_letter_on_invitation_button", "value": "#1D180F" },
-    {
-      "name": "media_viewer_background",
-      "value": "#050605"
-    },
-    {
-      "name": "media_viewer_accent",
-      "value": "#8DB4FF"
-    }
+    { "name": "media_backdrop", "value": "#A8070C18" },
+    { "name": "media_backdrop_fallback", "value": "#ED090E1B" },
+    { "name": "media_cinema", "value": "#080E1C" }
   ]
 }

@@ -22,6 +22,7 @@ export struct StarwardGlassCard {
     if (this.edge !== null) { return this.edge.border; }
     switch (this.tone) {
       case 'active': return $r('app.color.accent_border');
+      case 'locked': return $r('app.color.glass_card_locked_edge');
       case 'reward': return $r('app.color.reward_border');
       case 'danger': return $r('app.color.danger_border');
       default: return this.strongBorder ? $r('app.color.border_strong') : $r('app.color.border');
@@ -31,6 +32,7 @@ export struct StarwardGlassCard {
   private topColor(): ResourceColor {
     switch (this.tone) {
       case 'active': return $r('app.color.glass_card_active_top');
+      case 'locked': return $r('app.color.glass_card_locked_top');
       case 'danger': return $r('app.color.danger_surface');
       default: return $r('app.color.glass_card_top');
     }
@@ -65,7 +67,8 @@ export struct StarwardGlassCard {
         }.width('100%').border({ width: 1, radius: this.radius, color: this.edgeColor() })
           .linearGradient({ direction: GradientDirection.Bottom, colors: [
             [this.topColor(), 0],
-            [this.tone === 'active' ? $r('app.color.glass_card_active_bottom') : $r('app.color.glass_card_bottom'), 1]
+            [this.tone === 'active' ? $r('app.color.glass_card_active_bottom') :
+              this.tone === 'locked' ? $r('app.color.glass_card_locked_bottom') : $r('app.color.glass_card_bottom'), 1]
           ] })
           .overlay(this.glassEdge(), { align: Alignment.Top }).clip(this.clipContent)
       }.width('100%').borderRadius(this.radius)

@@ -1,3 +1,4 @@
+import { StarwardImageOrigins } from '../media/StarwardImageOrigins';
 import { uiMaterial } from '@kit.ArkUI';
 import { HomeLetter, HomeLetterLinkKind, homeLetterLinkKind } from '../../business/HomeLetter';
 import { JourneyNotificationBlock } from '../../business/JourneyNotificationContent';
@@ -33,8 +34,8 @@ export struct StarwardHomeLetterPanel {
   @Event dismiss: () => void = () => {};
   @Event acknowledge: () => void = () => {};
   @Event fullscreen: () => void = () => {};
-  @Event previewHero: () => void = () => {};
-  @Event openImage: (index: number) => void = () => {};
+  @Event previewHero: (origins: StarwardImageOrigins) => void = () => {};
+  @Event openImage: (index: number, origins: StarwardImageOrigins) => void = () => {};
   @Event openVideo: (index: number) => void = () => {};
   @Event openLink: (href: string) => void = () => {};
   @Local private material: uiMaterial.ImmersiveMaterial | undefined = undefined;
@@ -135,14 +136,14 @@ export struct StarwardHomeLetterPanel {
   private hero() {
     StarwardHomeLetterHero({ letter: this.letter, motion: this.motion, imageCache: this.imageCache, current: this.current,
       playback: this.playback, active: this.heroActive, reducedMotion: this.reducedMotion,
-      fullscreen: () => this.fullscreen(), previewHero: () => this.previewHero() })
+      fullscreen: () => this.fullscreen(), previewHero: (origins: StarwardImageOrigins) => this.previewHero(origins) })
   }
 
   @Builder
   private richContent() {
     StarwardHomeLetterContent({ blocks: this.blocks, owner: this.owner, current: this.current,
       imageCache: this.imageCache, active: this.active, reducedMotion: this.reducedMotion, gold: this.invitation(),
-      centered: this.immersive(), openImage: (index: number) => this.openImage(index),
+      centered: this.immersive(), openImage: (index: number, origins: StarwardImageOrigins) => this.openImage(index, origins),
       openVideo: (index: number) => this.openVideo(index), openLink: (href: string) => this.openLink(href) })
   }
 

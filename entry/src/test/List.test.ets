@@ -1,3 +1,4 @@
+import starwardVisualsTests from './StarwardVisuals.test';
 import routeTests from './Routes.test';
 import nfcInviteParserTests from './NfcInviteParser.test';
 import nfcInviteCoordinatorTests from './NfcInviteCoordinator.test';
@@ -71,6 +72,7 @@ import narrativeLetterPaletteTests from './NarrativeLetterPalette.test';
 import questBgmPlayerTests from './QuestBgmPlayer.test';
 
 export default function testsuite(): void {
+  starwardVisualsTests();
   routeTests();
   nfcInviteParserTests();
   nfcInviteCoordinatorTests();

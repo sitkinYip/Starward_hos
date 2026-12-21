@@ -2,6 +2,7 @@ import { curves, uiMaterial } from '@kit.ArkUI';
 import { StarwardAnswerCapsuleMaterial, StarwardAnswerInput, StarwardAnswerSubmit } from './gameplay/ui/StarwardAnswerInput';
 import { starwardPress } from '../ui/core/StarwardLighting';
 import { StarwardMaterial } from '../ui/core/StarwardMaterial';
+import { StarwardPopupSurface } from '../ui/core/StarwardSurfacePolicy';
 import { starwardPageReveal } from '../ui/core/StarwardMotion';
 import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/core/StarwardRadii';
 import { GameplayChoicePopup } from './GameplayQuestionOverlays';
@@ -51,8 +52,6 @@ export struct GameplayAnswerComposer {
   @Event editingChanged: (editing: boolean) => void = () => {};
   @Event heightChanged: (height: number) => void = () => {};
   @Local private dockWidth: number = 0;
-  private readonly choiceMaterial: uiMaterial.ImmersiveMaterial | undefined =
-    StarwardMaterial.create(uiMaterial.ImmersiveStyle.THICK, false);
 
   private choiceAccessibilityText(): string {
     if (this.view.choiceKey.length === 0) { return this.view.editable ? '选择答案' : '查看全部选项'; }
@@ -61,14 +60,17 @@ export struct GameplayAnswerComposer {
 
   private popupOptions(): CustomPopupOptions {
     const revision: number = this.choiceRevision;
-    return { builder: () => { this.choicePopup(); }, placement: Placement.Top,
+    let surface: StarwardPopupSurface = StarwardMaterial.popupSurface();
+    const material = surface === 'immersive' ? StarwardMaterial.create(uiMaterial.ImmersiveStyle.THICK, false) : undefined;
+    if (surface === 'immersive' && !material) { surface = 'solid'; }
+    return { builder: () => { this.choicePopup(surface); }, placement: Placement.Top,
       targetSpace: 12,
       width: this.popupWidth > 0 ? this.popupWidth : this.dockWidth > 0 ? this.dockWidth : undefined,
       radius: STARWARD_RADIUS_PANEL,
       enableArrow: false, mask: true, showInSubWindow: false, autoCancel: true, focusable: true,
-      systemMaterial: this.choiceMaterial,
-      popupColor: this.choiceMaterial ? undefined : Color.Transparent,
-      backgroundBlurStyle: this.choiceMaterial ? undefined : BlurStyle.COMPONENT_ULTRA_THIN,
+      systemMaterial: material,
+      popupColor: material ? undefined : surface === 'blur' ? Color.Transparent : $r('app.color.raised'),
+      backgroundBlurStyle: material ? undefined : surface === 'blur' ? BlurStyle.COMPONENT_ULTRA_THIN : BlurStyle.NONE,
       transition: this.reducedMotion ? TransitionEffect.IDENTITY :
         TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: 12 }))
           .combine(TransitionEffect.scale({ x: 0.98, y: 0.98, centerY: '100%' }))
@@ -78,9 +80,9 @@ export struct GameplayAnswerComposer {
   }
 
   @Builder
-  private choicePopup() {
+  private choicePopup(surface: StarwardPopupSurface) {
     GameplayChoicePopup({ status: this.choiceStatus, maxHeight: this.choiceMaxHeight,
-      usesSystemMaterial: this.choiceMaterial !== undefined,
+      surface: surface,
       content: () => { this.choicesContent() }, close: () => { this.closeChoices(this.choiceRevision); } })
   }
 

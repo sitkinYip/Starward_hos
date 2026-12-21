@@ -52,14 +52,13 @@ struct StarwardJourneyArchiveItem {
           Text(archiveTitle(this.item)).fontSize(14).fontWeight(600).maxLines(1)
             .textOverflow({ overflow: TextOverflow.Ellipsis }).fontColor($r('app.color.strong'))
           Text(archiveTime(this.item.sentAt)).fontSize(11).lineHeight('15.4fp')
-            .fontFamily('monospace').fontColor($r('app.color.muted'))
+            .fontFeature("'tnum' 1").fontColor($r('app.color.muted'))
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Image($r('app.media.icon_arrow_right')).width(16).height(16)
           .fillColor($r('app.color.accent_muted')).accessibilityLevel('no')
       }.width('100%').padding({ left: 2, right: 2, top: 12, bottom: 12 })
     }.id('gameplay-journey-note-' + this.index).width('100%').padding(0)
       .constraintSize({ minHeight: 44 }).backgroundColor(Color.Transparent).borderRadius(STARWARD_RADIUS_CONTROL)
-      .border({ width: { top: 1 }, color: this.index === 0 ? Color.Transparent : $r('app.color.accent_border') })
       .accessibilityText(archiveTitle(this.item)).accessibilityDescription(archiveTime(this.item.sentAt))
       .onClick(() => this.select(this.item.id))
   }
@@ -218,22 +217,26 @@ export struct StarwardJourneyLauncher {
       Row({ space: 12 }) {
         Text('未读来信').fontSize(20).lineHeight('28fp').fontFamily(this.displayFont).fontWeight(FontWeight.Medium)
           .fontColor($r('app.color.strong')).layoutWeight(1)
-        Text(`${this.unreadCount} 封未读`).fontSize(12).fontFamily('monospace').fontColor($r('app.color.muted'))
+        Text(`${this.unreadCount} 封未读`).fontSize(12).fontFeature("'tnum' 1").fontColor($r('app.color.muted'))
       }.width('100%').alignItems(VerticalAlign.Center).padding({ top: 14, bottom: 12 })
         .border({ width: { bottom: 1 }, color: $r('app.color.accent_border') })
       Scroll() {
         Column() {
           ForEach(this.unreadEntries(), (item: GameNotification, index: number) => {
+            if (index > 0) {
+              Row().width('94%').height(1).backgroundColor($r('app.color.accent_border')).accessibilityLevel('no')
+            }
             StarwardJourneyArchiveItem({ item: item, index: index, reducedMotion: this.reducedMotion,
               select: (id: string) => {
                 this.opened = false;
                 this.select(id);
               } })
-          }, (item: GameNotification) => item.id)
+          }, (item: GameNotification, index: number) => `${index}:${item.id}`)
         }.width('100%').padding({ top: 2, bottom: 4 })
       }.width('100%').constraintSize({ maxHeight: Math.max(58, Math.min(380, this.viewportHeight - 230)) })
         .scrollBar(BarState.Off)
-      Button({ type: ButtonType.Normal, stateEffect: !this.reducedMotion }) {
+      Row().width('94%').height(1).backgroundColor($r('app.color.accent_border')).accessibilityLevel('no')
+      Button({ type: ButtonType.Capsule, stateEffect: !this.reducedMotion }) {
         Row({ space: 8 }) {
           Text('已阅读的来信可在「来信」中查看').fontSize(12).lineHeight('20fp')
             .fontColor($r('app.color.muted')).layoutWeight(1).textAlign(TextAlign.Start)
@@ -241,8 +244,7 @@ export struct StarwardJourneyLauncher {
             .fillColor($r('app.color.accent_text')).accessibilityLevel('no')
         }.width('100%')
       }.id('gameplay-journey-open-inbox').width('100%').constraintSize({ minHeight: 44 })
-        .padding({ left: 2, right: 2, top: 10, bottom: 10 }).backgroundColor(Color.Transparent).borderRadius(0)
-        .border({ width: { top: 1 }, color: $r('app.color.accent_border') })
+        .padding({ left: 2, right: 2, top: 10, bottom: 10 }).backgroundColor(Color.Transparent)
         .accessibilityText('前往来信查看已阅读的信件').onClick(() => {
           this.opened = false;
           this.openInbox();
@@ -268,6 +270,7 @@ export struct StarwardJourneyLauncher {
         this.signal()
         if (this.unreadCount > 0) {
           Text(this.unreadCount > 9 ? '9+' : this.unreadCount.toString()).id('gameplay-journey-unread-count')
+            .fontFeature("'tnum' 1")
             .position({ top: -4, right: -4 }).constraintSize({ minWidth: 20 }).height(20)
             .textAlign(TextAlign.Center).padding({ left: 5, right: 5 }).fontSize(10).fontWeight(700).maxFontScale(1)
             .fontColor($r('app.color.on_accent')).backgroundColor($r('app.color.accent'))

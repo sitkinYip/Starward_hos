@@ -29,8 +29,8 @@ export struct StarwardQuestAvatar {
   build() {
     Stack() {
       Stack() {
-        Stack().width(56).height(56).position({ x: -6, y: -6 }).borderRadius(28)
-          .border({ width: 1, color: $r('app.color.quest_avatar_outline') })
+        Stack().width(56).height(56).position({ x: -6, y: -6 })
+          .border({ width: 1, radius: 28, color: $r('app.color.quest_avatar_outline') })
           .backgroundColor($r('app.color.accent_faint'))
           .shadow(starwardShadow(this.getUIContext(), { radiusVp: 34, color: $r('app.color.quest_avatar_glow') }))
           .id('quest-avatar-aura').accessibilityLevel('no').hitTestBehavior(HitTestMode.None)

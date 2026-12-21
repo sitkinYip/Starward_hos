@@ -1,19 +1,23 @@
 import { UIUtils, window } from '@kit.ArkUI';
 import { QuestionImageResult } from '../../platform/media/QuestionImageLoader';
 import { safeBottomInset, safeLeftInset, safeRightInset, safeTopInset } from '../core/SafeAreaInsets';
-import { StarwardMediaAmbient, StarwardMediaFrame } from '../core/StarwardClueMotion';
+import { StarwardAnalyzedImage } from './StarwardAnalyzedImage';
+import { STARWARD_RADIUS_PANEL } from '../core/StarwardRadii';
+import { starwardPress, starwardShadow } from '../core/StarwardLighting';
+import { mediaControlTransition, StarwardMediaChrome, StarwardMediaFeedback, StarwardMediaIsland } from './StarwardMediaStage';
+import { imageFrameRadius, imagePanLimit, imageStageHeight, mediaPanelTop, mediaPanelWidth, MEDIA_CONTROLS_HEIGHT, MEDIA_HINT_GAP,
+  MEDIA_HINT_HEIGHT, MEDIA_ISLAND_GAP, MEDIA_ISLAND_HEIGHT } from './StarwardMediaLayout';
 import { StarwardImageViewerState, StarwardViewerImage } from './StarwardImageViewerState';
-import { starwardMediaCoverOptions } from './StarwardMediaCover';
 import { STARWARD_PAGE_TRANSITION_MS } from '../core/StarwardMotion';
 
-/** The stage clips Swiper pages and the selected image's zoom. */
+// 透明舞台保留稳定的手势坐标系，圆角画框只跟随图片。
 @ComponentV2
-struct StarwardImageViewer {
+export struct StarwardImageForeground {
   @Env(ReadonlyEnvKey.WINDOW_SIZE) windowSize: window.SizeInVP;
   @Env(ReadonlyEnvKey.WINDOW_AVOID_AREA) avoidArea: window.UIEnvWindowAvoidAreaInfoVP;
   @Require @Param model: StarwardImageViewerState;
   @Param reducedMotion: boolean = true;
-  @Param motionEnabled: boolean = false;
+  @Param active: boolean = false;
   @Local private positioned: boolean = false;
   @Local private measuredWidth: number = 0;
   @Local private measuredHeight: number = 0;
@@ -23,7 +27,11 @@ struct StarwardImageViewer {
   private panActive: boolean = false;
   private panX: number = 0;
   private panY: number = 0;
-  private pinching: boolean = false;
+  @Local private pinching: boolean = false;
+  @Local private selecting: boolean = false;
+  private selectionEnded: number = 0;
+  private suppressTap: boolean = false;
+  private downTime: number = 0;
   private pinchScale: number = 1;
   private centerX: number = 0;
   private centerY: number = 0;
@@ -41,7 +49,7 @@ struct StarwardImageViewer {
   private interactive(): boolean { return this.mounted && this.sessionId === this.model.sessionId && this.model.active(); }
 
   @Monitor('model.index')
-  imageChanged(): void { this.endImageGesture(); }
+  imageChanged(): void { this.endImageGesture(); this.selecting = false; }
 
   private safeTop(): number {
     return safeTopInset(this.avoidArea);
@@ -56,10 +64,14 @@ struct StarwardImageViewer {
     return Math.max(0, this.windowSize.width - this.safeLeft() - safeRightInset(this.avoidArea));
   }
   private availableHeight(): number { return Math.max(0, this.windowSize.height - this.safeTop() - this.safeBottom()); }
-  private panelWidth(): number { return Math.max(0, Math.min(1100, this.availableWidth() - 28)); }
-  private controlsHeight(): number { return this.model.images.length > 1 ? 128 : 56; }
+  private panelWidth(): number { return mediaPanelWidth(this.availableWidth()); }
+  private panelLeft(): number { return this.safeLeft() + (this.availableWidth() - this.panelWidth()) / 2; }
   private stageHeight(): number {
-    return Math.max(0, Math.min(720, this.availableHeight() * 0.65, this.availableHeight() - 28 - this.controlsHeight()));
+    const image: QuestionImageResult | undefined = this.model.images[0]?.value;
+    // 组图固定舞台，避免翻页和相邻预加载改变手势坐标系。
+    const aspect: number = this.model.images.length === 1 && image !== undefined ?
+      image.naturalWidthPx / image.naturalHeightPx : 1;
+    return imageStageHeight(this.availableHeight(), this.panelWidth(), aspect);
   }
   private stageWidth(): number { return this.measuredWidth > 0 ? this.measuredWidth : this.panelWidth(); }
   private actualStageHeight(): number { return this.measuredHeight > 0 ? this.measuredHeight : this.stageHeight(); }
@@ -73,8 +85,10 @@ struct StarwardImageViewer {
   private pose(zoom: number, x: number, y: number): void {
     if (!this.interactive()) { return; }
     const scale: number = Math.max(1, Math.min(4, zoom));
-    const limitX: number = this.stageWidth() * (scale - 1) / 2;
-    const limitY: number = this.actualStageHeight() * (scale - 1) / 2;
+    const value = this.model.images[this.model.index]?.value;
+    if (value === undefined) { return; }
+    const limitX: number = imagePanLimit(this.imageWidth(value), this.stageWidth(), scale);
+    const limitY: number = imagePanLimit(this.imageHeight(value), this.actualStageHeight(), scale);
     this.model.zoom = scale;
     this.model.x = Math.max(-limitX, Math.min(limitX, x));
     this.model.y = Math.max(-limitY, Math.min(limitY, y));
@@ -82,9 +96,16 @@ struct StarwardImageViewer {
 
   private endImageGesture(): void { this.panActive = false; this.pinching = false; }
 
+  private singleTap(): void {
+    if (this.interactive() && !this.multiTouch && !this.suppressTap && !this.selecting &&
+      !this.pinching && this.model.zoom === 1 && this.model.images[this.model.index]?.value !== undefined) {
+      this.model.close(this.sessionId);
+    }
+  }
+
   private doubleTap(event: GestureEvent): void {
     const value: QuestionImageResult | undefined = this.model.images[this.model.index]?.value;
-    if (!this.interactive() || this.pinching || value === undefined) { return; }
+    if (!this.interactive() || this.pinching || this.suppressTap || this.selecting || value === undefined) { return; }
     const centerX: number = this.stageWidth() / 2;
     const centerY: number = this.actualStageHeight() / 2;
     const halfImageWidth: number = this.imageWidth(value) / 2;
@@ -96,15 +117,20 @@ struct StarwardImageViewer {
     const focusY: number = Math.max(-halfImageHeight, Math.min(halfImageHeight, offsetY));
     const zoom: number = this.model.zoom > 1 ? 1 : 2;
     this.endImageGesture();
-    this.getUIContext().animateTo({ duration: this.motionEnabled && !this.reducedMotion ? STARWARD_PAGE_TRANSITION_MS : 0,
+    this.getUIContext().animateTo({ duration: this.active && !this.reducedMotion ? STARWARD_PAGE_TRANSITION_MS : 0,
       curve: Curve.EaseOut }, () => UIUtils.applySync(() => this.pose(zoom, (1 - zoom) * focusX, (1 - zoom) * focusY)));
   }
 
   private touch(event: TouchEvent): void {
-    // Keep paging blocked through the last finger of a pinch. ArkUI recognizers own movement and direction.
+    // 捏合的最后一指抬起前禁止翻页；选区取消的同一次触摸不能关闭预览。
     if (!this.interactive()) { return; }
     if (event.type === TouchType.Down) {
-      if (this.contacts.size === 0) { this.multiTouch = false; }
+      if (this.contacts.size === 0) {
+        this.multiTouch = false;
+        // 系统选区可在触摸分发之前清空，吞掉同一帧内用于取消的点击。
+        this.suppressTap = this.selecting || Date.now() - this.selectionEnded < 80;
+        this.downTime = Date.now();
+      }
       event.changedTouches.forEach((point: TouchObject) => this.contacts.add(point.id));
     }
     if (event.touches.length > 1 || this.contacts.size > 1) { this.multiTouch = true; }
@@ -113,11 +139,14 @@ struct StarwardImageViewer {
       this.multiTouch = true;
       this.endImageGesture();
     }
-    if (event.type === TouchType.Up) { event.changedTouches.forEach((point: TouchObject) => this.contacts.delete(point.id)); }
+    if (event.type === TouchType.Up) {
+      if (Date.now() - this.downTime >= 400) { this.suppressTap = true; }
+      event.changedTouches.forEach((point: TouchObject) => this.contacts.delete(point.id));
+    }
   }
 
   private pagingEnabled(): boolean {
-    return this.interactive() && this.model.images.length > 1 && this.model.zoom === 1 && !this.multiTouch;
+    return this.interactive() && this.model.images.length > 1 && this.model.zoom === 1 && !this.multiTouch && !this.selecting;
   }
 
   private judgeGesture(event: BaseGestureEvent, recognizer: GestureRecognizer): GestureJudgeResult {
@@ -136,7 +165,7 @@ struct StarwardImageViewer {
   }
 
   private pinchStart(event: GestureEvent): void {
-    if (!this.interactive() || this.model.images[this.model.index]?.value === undefined) { return; }
+    if (!this.interactive() || this.selecting || this.model.images[this.model.index]?.value === undefined) { return; }
     this.multiTouch = true;
     this.panActive = false;
     this.pinching = true;
@@ -179,28 +208,47 @@ struct StarwardImageViewer {
     Stack() {
       if (image.value !== undefined) {
         Stack() {
-          Image(image.value.pixels).id(index === this.model.index ? 'image-viewer-pixels' : '')
-            .width(this.imageWidth(image.value)).height(this.imageHeight(image.value))
-            .objectFit(ImageFit.Contain).draggable(false).accessibilityText(`预览图片 ${index + 1}`)
-            .scale({ x: index === this.model.index ? this.model.zoom : 1,
-              y: index === this.model.index ? this.model.zoom : 1, centerX: '50%', centerY: '50%' })
+          StarwardAnalyzedImage({ value: image.value, ordinal: index, current: index === this.model.index,
+            eligible: this.active && index === this.model.index && this.interactive() && this.model.zoom === 1 && !this.pinching,
+            selection: (active: boolean) => {
+              if (index === this.model.index && this.interactive()) {
+                if (this.selecting && !active) { this.selectionEnded = Date.now(); }
+                this.selecting = active;
+                if (active) { this.suppressTap = true; }
+              }
+            } })
         }.width(this.imageWidth(image.value)).height(this.imageHeight(image.value))
+          .border({ width: index === this.model.index && this.model.zoom > 1 ? 0 : 1,
+            color: $r('app.color.border_strong'),
+            radius: this.frameRadius(image.value) / (index === this.model.index ? this.model.zoom : 1) })
+          .clip(true)
+          .shadow(starwardShadow(this.getUIContext(), { radiusVp: 22, offsetYVp: 8, color: $r('app.color.shadow_strong') }))
+          .scale({ x: index === this.model.index ? this.model.zoom : 1,
+            y: index === this.model.index ? this.model.zoom : 1 })
           .translate({ x: index === this.model.index ? this.model.x : 0, y: index === this.model.index ? this.model.y : 0 })
-      } else if (index === this.model.index) {
-        if (image.loadState === 'loading') {
-          LoadingProgress().id('image-viewer-loading').width(28).height(28).color($r('app.color.media_viewer_accent'))
-            .enableLoading(!this.reducedMotion).accessibilityText('正在载入题图')
-        } else if (image.loadState === 'failed') {
-          Column({ space: 4 }) {
-            Text('图片加载失败').id('image-viewer-error').fontSize(13).lineHeight('22.1fp').fontColor('#b8b7ae')
-            Button('重新加载', { type: ButtonType.Capsule }).id('image-viewer-retry')
-              .constraintSize({ minHeight: 44, minWidth: 88 }).fontSize(13).fontColor('#d7d3c7')
-              .backgroundColor(Color.Transparent).onClick(() => this.model.retry(this.sessionId))
-          }
-        }
+      } else if (index === this.model.index && (image.loadState === 'loading' || image.loadState === 'failed')) {
+        StarwardMediaFeedback({ prefix: 'image-viewer', failed: image.loadState === 'failed',
+          reducedMotion: this.reducedMotion, retry: () => this.model.retry(this.sessionId) })
       }
-    }.width('100%').height('100%').clip(true)
+    }.width('100%').height('100%')
       .accessibilityLevel(index === this.model.index ? 'auto' : 'no-hide-descendants')
+  }
+
+  private frameRadius(value: QuestionImageResult): number {
+    return imageFrameRadius(this.imageWidth(value), this.imageHeight(value));
+  }
+
+  private sharedId(): string {
+    return this.reducedMotion ? '' : this.model.transitionId(this.model.index);
+  }
+
+  // Swiper 会回收离场页。开合期间由同一显示引用绘制独立、无命中的共享图层。
+  @Builder
+  sharedImage(value: QuestionImageResult) {
+    Image(value.pixels).width(this.imageWidth(value)).height(this.imageHeight(value))
+      .objectFit(ImageFit.Contain).borderRadius(this.frameRadius(value)).clip(true)
+      .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+      .geometryTransition(this.sharedId()).transition(TransitionEffect.opacity(0.99))
   }
 
   @Builder
@@ -210,11 +258,13 @@ struct StarwardImageViewer {
         ForEach(this.model.images, (image: StarwardViewerImage, index: number) => {
           this.slide(image, index)
         }, (_image: StarwardViewerImage, index: number) => index.toString())
-      }.id('image-viewer-swiper').width('100%').height('100%').opacity(this.positioned ? 1 : 0)
-        .loop(false).indicator(false).cachedCount(1)
+      }.id('image-viewer-swiper').width('100%').height('100%')
+        .opacity(this.positioned && !this.sharedId() ? 1 : 0)
+        .transition(this.reducedMotion ? TransitionEffect.IDENTITY : TransitionEffect.OPACITY)
+        .loop(false).indicator(false).cachedCount(1).clip(false).itemSpace(32)
         .effectMode(this.reducedMotion ? EdgeEffect.None : EdgeEffect.Spring)
         .duration(this.reducedMotion ? 0 : STARWARD_PAGE_TRANSITION_MS).curve(Curve.EaseOut)
-        .disableSwipe(!this.interactive() || this.model.images.length < 2 || this.model.zoom > 1)
+        .disableSwipe(!this.interactive() || this.model.images.length < 2 || this.model.zoom > 1 || this.selecting)
         .onContentWillScroll(() => this.pagingEnabled())
         .onChange((index: number) => {
           if (this.positioned) { this.model.select(index, this.sessionId); }
@@ -223,8 +273,11 @@ struct StarwardImageViewer {
         .onGestureRecognizerJudgeBegin((event: BaseGestureEvent, recognizer: GestureRecognizer) =>
           this.judgeGesture(event, recognizer), true)
         .parallelGesture(GestureGroup(GestureMode.Parallel,
-          TapGesture({ count: 2, fingers: 1, isFingerCountLimited: true, distanceThreshold: 8 })
-            .onAction((event: GestureEvent) => this.doubleTap(event)),
+          GestureGroup(GestureMode.Exclusive,
+            TapGesture({ count: 2, fingers: 1, isFingerCountLimited: true, distanceThreshold: 8 })
+              .onAction((event: GestureEvent) => this.doubleTap(event)),
+            TapGesture({ count: 1, fingers: 1, isFingerCountLimited: true, distanceThreshold: 8 })
+              .onAction(() => this.singleTap())),
           PinchGesture({ fingers: 2, distance: 1, isFingerCountLimited: true })
             .onActionStart((event: GestureEvent) => this.pinchStart(event))
             .onActionUpdate((event: GestureEvent) => this.pinchUpdate(event))
@@ -237,120 +290,79 @@ struct StarwardImageViewer {
             .onActionEnd((event: GestureEvent) => { this.panUpdate(event); this.panActive = false; })
             .onActionCancel(() => { this.panActive = false; })
         ))
-      Column().width('100%').height('100%').border({ width: 7, color: '#05ffffff' })
-        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-      Column().width('100%').height('100%').border({ width: 1, color: '#29ffebb3' })
-        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-      if (this.model.images[this.model.index]?.value !== undefined) {
-        StarwardMediaFrame({ stageWidth: this.stageWidth(), stageHeight: this.actualStageHeight(),
-          reducedMotion: this.reducedMotion })
+        .onAreaChange((_previous: Area, current: Area) => {
+          const width: number = Number(current.width);
+          const height: number = Number(current.height);
+          if (Number.isFinite(width) && width > 0) { this.measuredWidth = width; }
+          if (Number.isFinite(height) && height > 0) { this.measuredHeight = height; }
+          if (!this.positioned && width > 0 && height > 0 && this.interactive()) {
+            // 只定位一次，避免刷新时重置正在滑动的页面。
+            this.swiper.changeIndex(this.model.index, false);
+            this.positioned = true;
+          }
+          this.pose(this.model.zoom, this.model.x, this.model.y);
+        })
+      if (this.sharedId() && this.model.images[this.model.index]?.value !== undefined) {
+        this.sharedImage(this.model.images[this.model.index].value!)
       }
-    }.id('image-viewer-stage').width('100%').height(this.stageHeight()).clip(true)
+    }.id('image-viewer-stage').width(this.panelWidth()).height(this.stageHeight())
       .accessibilityDescription(`缩放${Math.round(this.model.zoom * 100)}%；水平偏移${this.model.x.toFixed(1)}vp；垂直偏移${this.model.y.toFixed(1)}vp`)
-      .onAreaChange((_previous: Area, current: Area) => {
-        const width: number = Number(current.width);
-        const height: number = Number(current.height);
-        if (Number.isFinite(width) && width > 0) { this.measuredWidth = width; }
-        if (Number.isFinite(height) && height > 0) { this.measuredHeight = height; }
-        if (!this.positioned && width > 0 && height > 0 && this.interactive()) {
-          // Position once. Reapplying .index() during UI updates can reset a live Swiper.
-          this.swiper.changeIndex(this.model.index, false);
-          this.positioned = true;
-        }
-        this.pose(this.model.zoom, this.model.x, this.model.y);
-      })
+      .borderRadius(STARWARD_RADIUS_PANEL).clip(this.model.zoom > 1)
+      .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+  }
+
+  @Builder
+  pageButton(previous: boolean) {
+    Button({ type: ButtonType.Circle }) {
+      Image(previous ? $r('app.media.icon_arrow_left') : $r('app.media.icon_arrow_right'))
+        .width(20).height(20).fillColor($r('app.color.strong')).accessibilityLevel('no')
+    }.id(previous ? 'image-viewer-previous' : 'image-viewer-next').width(44).height(44).padding(0)
+      .accessibilityText(previous ? '上一张' : '下一张').backgroundColor(Color.Transparent)
+      .enabled(this.interactive() && (previous ? this.model.index > 0 : this.model.index < this.model.images.length - 1))
+      .clickEffect(starwardPress(this.reducedMotion)).onClick(() => this.step(previous ? -1 : 1))
   }
 
   @Builder
   zoomControls() {
-    Row({ space: 12 }) {
-      Text(`${Math.round(this.model.zoom * 100)}%`).id('image-viewer-percent').fontSize(16).lineHeight(22)
-        .fontColor('#d7d3c7').constraintSize({ minWidth: 40 })
-      Button('复位', { type: ButtonType.Capsule }).id('image-viewer-reset').height(40)
-        .constraintSize({ minWidth: 58 }).padding({ left: 14, right: 14 }).fontSize(14).fontWeight(600).fontColor('#d7d3c7')
-        .backgroundColor(Color.Transparent).border({ width: 1, color: '#55574f' })
-        .enabled(this.interactive()).onClick(() => {
-          if (this.interactive()) { this.endImageGesture(); this.model.reset(); }
-        })
-      Text('双击或双指缩放 · 放大后拖动').id('image-viewer-help').fontSize(13.3333).lineHeight(19).fontColor('#b8b7ae')
-    }.height(40).justifyContent(FlexAlign.Center)
-  }
-
-  @Builder
-  navigation() {
-    Row({ space: 16 }) {
-      Button('上一张', { type: ButtonType.Capsule }).id('image-viewer-previous').height(40)
-        .padding({ left: 14, right: 14 }).fontSize(14).fontWeight(600).opacity(1)
-        .fontColor(this.model.index === 0 ? '#85867f' : '#d7d3c7').backgroundColor(Color.Transparent)
-        .border({ width: 1, color: this.model.index === 0 ? '#3d3f39' : '#55574f' })
-        .enabled(this.interactive() && this.model.index > 0)
-        .onClick(() => this.step(-1))
-      Text(`${this.model.index + 1} / ${this.model.images.length}`).id('image-viewer-index')
-        .constraintSize({ minWidth: 58 }).textAlign(TextAlign.Center).fontSize(16).lineHeight(22).fontColor('#b8b7ae')
-      Button('下一张', { type: ButtonType.Capsule }).id('image-viewer-next').height(40)
-        .padding({ left: 14, right: 14 }).fontSize(14).fontWeight(600).opacity(1)
-        .fontColor(this.model.index === this.model.images.length - 1 ? '#85867f' : '#d7d3c7')
-        .backgroundColor(Color.Transparent)
-        .border({ width: 1, color: this.model.index === this.model.images.length - 1 ? '#3d3f39' : '#55574f' })
-        .enabled(this.interactive() && this.model.index < this.model.images.length - 1)
-        .onClick(() => this.step(1))
-    }.id('image-viewer-navigation').padding(7).border({ width: 1, color: '#6b6d654e' }).borderRadius(999)
-      .backgroundColor('#db0f100d').accessibilityDescription('可左右滑动切换图片。')
+    StarwardMediaIsland({ islandWidth: this.model.images.length > 1 ? 264 : 164, islandHeight: MEDIA_ISLAND_HEIGHT }) {
+      Row({ space: 8 }) {
+        if (this.model.images.length > 1) { this.pageButton(true) }
+        Text(`${Math.round(this.model.zoom * 100)}%`).id('image-viewer-percent').fontFeature("'tnum' 1")
+          .fontSize(15).fontWeight(500).fontColor($r('app.color.strong')).width(61).textAlign(TextAlign.Center).maxLines(1)
+        Divider().vertical(true).width(1).height(18).color($r('app.color.border_strong'))
+        Button('复位', { type: ButtonType.Capsule }).id('image-viewer-reset').width(68).height(44).padding(0)
+          .fontSize(14).fontWeight(500).fontColor(this.model.zoom > 1 ? $r('app.color.on_accent') : $r('app.color.accent_text'))
+          .backgroundColor(this.model.zoom > 1 ? $r('app.color.accent') : $r('app.color.accent_soft'))
+          .clickEffect(starwardPress(this.reducedMotion)).enabled(this.interactive()).onClick(() => {
+            if (this.interactive()) { this.endImageGesture(); this.model.reset(); }
+          })
+        if (this.model.images.length > 1) { this.pageButton(false) }
+      }.id(this.model.images.length > 1 ? 'image-viewer-navigation' : '').height('100%')
+        .accessibilityDescription(this.model.images.length > 1 ? '可左右滑动切换图片。' : '')
+    }
+    Text('双击或双指缩放 · 放大后拖动').id('image-viewer-help').fontSize(12).lineHeight(MEDIA_HINT_HEIGHT)
+      .fontColor($r('app.color.text')).margin({ top: MEDIA_HINT_GAP }).maxLines(1)
   }
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      Button('', { type: ButtonType.Normal }).id('image-viewer-mask').width('100%').height('100%')
-        .backgroundColor('#f0050605').accessibilityText('关闭媒体预览').onClick(() => this.model.close(this.sessionId))
-      StarwardMediaAmbient({
-        diameter: Math.min(1180, this.availableWidth() * 1.5), motionEnabled: this.motionEnabled
-      }).position({ x: this.safeLeft() + (this.availableWidth() - Math.min(1180, this.availableWidth() * 1.5)) / 2,
-        y: this.safeTop() + (this.availableHeight() - Math.min(1180, this.availableWidth() * 1.5)) / 2 })
-      Stack({ alignContent: Alignment.TopEnd }) {
-        Column({ space: 16 }) {
-          this.stage()
+      StarwardMediaChrome({ prefix: 'image-viewer', left: this.panelLeft(), topInset: this.safeTop(),
+        panelWidth: this.panelWidth(), pageNumber: this.model.index + 1, pageCount: this.model.images.length,
+        reducedMotion: this.reducedMotion, close: () => this.model.close(this.sessionId) })
+      Column() {
+        this.stage()
+        Blank().height(MEDIA_ISLAND_GAP)
+        Column() {
           this.zoomControls()
-          if (this.model.images.length > 1) { this.navigation() }
-        }.id('image-viewer-panel').width('100%').hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
-        Button('×', { type: ButtonType.Circle }).id('image-viewer-close').width(46).height(46)
-          .fontSize(28).fontWeight(600).fontColor('#f0ecdf').backgroundColor('#d110110e').border({ width: 1, color: '#55574f' })
-          .accessibilityText('关闭媒体预览').defaultFocus(true).onClick(() => this.model.close(this.sessionId))
-      }.width(this.panelWidth()).position({ x: this.safeLeft() + (this.availableWidth() - this.panelWidth()) / 2,
-        y: this.safeTop() + Math.max(14, (this.availableHeight() - this.stageHeight() - this.controlsHeight()) / 2) })
-    }.id('image-viewer').width('100%').height('100%').backgroundColor($r('app.color.media_viewer_background'))
-      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+        }.transition(mediaControlTransition(this.reducedMotion))
+      }.id('image-viewer-panel').width(this.panelWidth()).height(this.stageHeight() + MEDIA_CONTROLS_HEIGHT)
+        .position({ x: this.panelLeft(),
+          y: this.safeTop() + mediaPanelTop(this.availableHeight(), this.stageHeight() + MEDIA_CONTROLS_HEIGHT) })
+    }.id('image-viewer').width('100%').height('100%')
+      .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT],
+        [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
+      // 只有前景参与共享图退场保活，背板在模态的同级节点。
+      .transition(this.reducedMotion ? TransitionEffect.IDENTITY : TransitionEffect.opacity(0.99))
       .accessibilityText('图片预览')
-  }
-}
-
-/** The same ArkUI cover is mounted in the page or its current sheet or dialog. */
-@ComponentV2
-export struct StarwardImageViewerCover {
-  @Require @Param model: StarwardImageViewerState;
-  @Param acceptsPresentation: boolean = true;
-  @Param active: boolean = true;
-  @Param reducedMotion: boolean = true;
-
-  private options(): ContentCoverOptions {
-    const sessionId: number = this.model.sessionId;
-    // The full-screen cover stays edge-to-edge as it settles into place.
-    const transition: TransitionEffect | undefined = this.reducedMotion ? undefined : TransitionEffect.opacity(0)
-      .combine(TransitionEffect.scale({ x: 1.025, y: 1.025 }))
-      .animation({ duration: STARWARD_PAGE_TRANSITION_MS, curve: Curve.EaseOut });
-    return starwardMediaCoverOptions(this.reducedMotion, (action: DismissContentCoverAction) => {
-      this.model.close(sessionId);
-      action.dismiss();
-    }, () => this.model.disappeared(sessionId), transition);
-  }
-
-  @Builder
-  private viewer() {
-    StarwardImageViewer({ model: this.model, reducedMotion: this.reducedMotion,
-      motionEnabled: this.active && !this.reducedMotion && this.model.visible && !this.model.closing })
-  }
-
-  build() {
-    Column() {}.width(0).height(0)
-      .bindContentCover(this.acceptsPresentation && this.model.visible, this.viewer(), this.options())
   }
 }

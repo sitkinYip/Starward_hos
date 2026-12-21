@@ -1,8 +1,8 @@
+import { StarwardImageOrigins } from './StarwardImageOrigins';
 import { LegacyRichBlock, legacyImageSources } from '../../business/LegacyRichContent';
 import { QuestionImageCache } from '../../platform/media/QuestionImageCache';
 import { QuestionImageResult } from '../../platform/media/QuestionImageLoader';
 import { StarwardImageViewerState } from './StarwardImageViewerState';
-import { starwardMediaCoverOptions } from './StarwardMediaCover';
 import { StarwardVideoViewerState } from './StarwardVideoViewer';
 
 /** 管理阅读媒体，覆盖层由各页面挂载。 */
@@ -41,11 +41,12 @@ export class StarwardRichMediaHost {
     this.imageCache.clear();
   }
 
-  openRichImage(blocks: LegacyRichBlock[], partIndex: number, current: () => boolean): boolean {
+  openRichImage(blocks: LegacyRichBlock[], partIndex: number, current: () => boolean,
+    origins?: StarwardImageOrigins): boolean {
     if (blocks[partIndex]?.kind !== 'image' || !current()) { return false; }
     this.stopInlineVideo();
     const selected: number = legacyImageSources(blocks.slice(0, partIndex)).length;
-    return this.image.open(legacyImageSources(blocks), selected, current);
+    return this.image.open(legacyImageSources(blocks), selected, current, undefined, origins);
   }
 
   openRichVideo(block: LegacyRichBlock, slot: string, cacheDir: string, current: () => boolean): boolean {
@@ -75,12 +76,5 @@ export class StarwardRichMediaHost {
       return true;
     }
     return this.video.closing || this.image.closing;
-  }
-
-  videoCoverOptions(reducedMotion: boolean): ContentCoverOptions {
-    const session: number = this.video.sessionId;
-    return starwardMediaCoverOptions(reducedMotion, (action: DismissContentCoverAction) => {
-      if (!this.video.exitFullscreen(session)) { this.video.close(session); action.dismiss(); }
-    }, () => this.video.disappeared(session));
   }
 }

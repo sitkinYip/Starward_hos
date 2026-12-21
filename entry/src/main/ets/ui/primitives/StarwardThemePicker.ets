@@ -14,14 +14,14 @@ export struct StarwardThemePicker {
       Image(source).width(17).height(17)
         .fillColor(this.preferences.theme === mode ? $r('app.color.accent_text') : $r('app.color.subtle'))
         .objectFit(ImageFit.Contain).accessibilityLevel('no')
-    }.id(id).height(40).width(40).padding(10).borderRadius(STARWARD_RADIUS_ROUND)
+    }.id(id).height(44).width(44).padding(12).borderRadius(STARWARD_RADIUS_ROUND)
       .backgroundColor(this.preferences.theme === mode ? $r('app.color.accent_soft') : Color.Transparent)
       .accessibilityText(label).accessibilitySelected(this.preferences.theme === mode)
       .onClick(() => this.preferences.setTheme(this.getUIContext(), mode))
   }
 
   build() {
-    Row({ space: 2 }) {
+    Row() {
       this.themeChoice(ThemePreference.System, '跟随系统', $r('app.media.icon_desktop'), 'theme-system')
       this.themeChoice(ThemePreference.Light, '浅色', $r('app.media.icon_sun'), 'theme-light')
       this.themeChoice(ThemePreference.Dark, '深色', $r('app.media.icon_moon'), 'theme-dark')

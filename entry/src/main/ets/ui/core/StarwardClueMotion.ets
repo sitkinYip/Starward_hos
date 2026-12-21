@@ -5,65 +5,6 @@ export function clueRevealAnimation(enabled: boolean, delay: number): AnimatePar
     curve: curves.cubicBezierCurve(0.16, 1, 0.3, 1) };
 }
 
-@ComponentV2
-export struct StarwardMediaFrame {
-  @Require @Param stageWidth: number;
-  @Require @Param stageHeight: number;
-  @Param reducedMotion: boolean = true;
-  @Local private revealed: boolean = true;
-
-  aboutToAppear(): void { this.revealed = this.reducedMotion; }
-
-  build() {
-    Column() {}
-      .id('starward-media-frame')
-      .width(Math.max(0, this.stageWidth - 14)).height(Math.max(0, this.stageHeight - 14))
-      .border({ width: 1, color: '#1fffecb8' })
-      .opacity(this.revealed ? 1 : 0).scale({ x: this.revealed ? 1 : 0.86, y: this.revealed ? 1 : 0.86 })
-      .animation({ duration: this.reducedMotion ? 0 : 880, delay: this.reducedMotion ? 0 : 120,
-        curve: curves.cubicBezierCurve(0.16, 1, 0.3, 1) })
-      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-      .onAppear(() => UIUtils.applySync(() => { this.revealed = true; }))
-  }
-}
-
-@ComponentV2
-export struct StarwardMediaAmbient {
-  @Require @Param diameter: number;
-  @Param motionEnabled: boolean = false;
-  @Local private angle: number = 0;
-  private mounted: boolean = false;
-
-  @Monitor('motionEnabled')
-  private animateOrbit(): void {
-    if (!this.mounted) { return; }
-    this.getUIContext().animateTo({
-      duration: this.motionEnabled ? 26000 : 0,
-      iterations: this.motionEnabled ? -1 : 1,
-      curve: curves.cubicBezierCurve(0.45, 0.02, 0.55, 0.98)
-    }, () => UIUtils.applySync(() => { this.angle = this.motionEnabled ? 360 : 0; }));
-  }
-
-  aboutToDisappear(): void { this.mounted = false; }
-
-  build() {
-    Stack() {
-      Stack() {
-        Circle().width(this.diameter * 0.86).height(this.diameter * 0.86)
-          .fill(Color.Transparent).stroke('#29E0C06B').strokeWidth(1)
-        Circle().width(this.diameter * 0.52).height(this.diameter * 0.52)
-          .fill(Color.Transparent).stroke('#29E0C06B').strokeWidth(1).strokeDashArray([3, 4])
-        Circle().width(this.diameter * 0.18).height(this.diameter * 0.18)
-          .fill(Color.Transparent).stroke('#29E0C06B').strokeWidth(1)
-        Column() {}.width(this.diameter * 0.76).height(this.diameter * 0.76)
-          .border({ width: 1, color: '#29E0C06B' }).rotate({ angle: 45 })
-      }.width(this.diameter).height(this.diameter).rotate({ angle: this.angle })
-    }.id('starward-media-orbit').width(this.diameter).height(this.diameter).scale({ x: 1, y: 0.62 })
-      .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
-      .onAppear(() => { this.mounted = true; this.animateOrbit(); })
-  }
-}
-
 /** Decorative geometry follows the measured panel without taking part in its layout. */
 @ComponentV2
 export struct StarwardClueDialogDecoration {
@@ -133,8 +74,6 @@ export struct StarwardClueDialogDecoration {
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       this.orbit()
-      Column() {}.width(Math.max(0, this.panelWidth - 14)).height(Math.max(0, this.panelHeight - 14))
-        .position({ x: 7, y: 7 }).border({ width: 1, color: $r('app.color.accent_faint') })
       Column() {}.id('gameplay-clue-dialog-edge').width(this.panelWidth * 0.7).height(1)
         .linearGradient({ direction: GradientDirection.Right,
           colors: [[Color.Transparent, 0], [$r('app.color.glow_accent'), 0.5], [Color.Transparent, 1]] })

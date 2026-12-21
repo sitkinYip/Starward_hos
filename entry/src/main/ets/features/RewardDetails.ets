@@ -1,3 +1,4 @@
+import { StarwardImageOrigins } from '../ui/media/StarwardImageOrigins';
 import { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { GameReward } from '../business/GameReward';
@@ -5,11 +6,10 @@ import { isLegacyInternalLink, legacyRichBlocks, LegacyRichBlock } from '../busi
 import { openExternalClueLink } from '../platform/network/ExternalClueLink';
 import { formatArchiveDate } from '../ui/core/StarwardDateFormat';
 import { StarwardFeedback } from '../ui/core/StarwardFeedback';
-import { StarwardImageViewerCover } from '../ui/media/StarwardImageViewer';
+import { StarwardMediaCover } from '../ui/media/StarwardMediaCover';
 import { StarwardRichMediaHost } from '../ui/media/StarwardRichMediaHost';
 import { StarwardRichContent } from '../ui/media/StarwardRichContent';
 import { StarwardSheetHeader } from '../ui/primitives/StarwardSheet';
-import { StarwardVideoViewer } from '../ui/media/StarwardVideoViewer';
 import { STARWARD_RADIUS_CONTROL } from '../ui/core/StarwardRadii';
 
 @ComponentV2
@@ -75,9 +75,9 @@ export struct RewardDetails {
     }
   }
 
-  private openImages(content: string, partIndex: number): void {
+  private openImages(content: string, partIndex: number, origins: StarwardImageOrigins): void {
     const owner: string = this.ownerKey();
-    this.media.openRichImage(legacyRichBlocks(content), partIndex, () => this.current(owner));
+    this.media.openRichImage(legacyRichBlocks(content), partIndex, () => this.current(owner), origins);
   }
 
   private openVideo(content: string, nodeId: string, index: number, inline: boolean): void {
@@ -89,12 +89,6 @@ export struct RewardDetails {
   }
 
   @Builder
-  private videoCover() {
-    StarwardVideoViewer({ model: this.media.video, sessionId: this.media.video.sessionId, reducedMotion: this.reducedMotion,
-      motionEnabled: this.active && !this.reducedMotion && this.media.video.visible && !this.media.video.closing })
-  }
-
-  @Builder
   private rich(content: string, nodeId: string, cover: boolean = false) {
     StarwardRichContent({ content: content, nodeId: nodeId, ownerKey: this.ownerKey(),
       ownerIsCurrent: (owner: string) => this.current(owner), imageCache: this.media.imageCache,
@@ -102,7 +96,7 @@ export struct RewardDetails {
       active: this.active, maxMediaHeight: cover ? this.windowSize.height * 3 : 420,
       mediaMargin: cover ? 0 : 8, reducedMotion: this.reducedMotion,
       imageLabel: '奖品图片', videoPlayLabel: '播放奖品视频',
-      openImage: (index: number) => this.openImages(content, index),
+      openImage: (index: number, origins: StarwardImageOrigins) => this.openImages(content, index, origins),
       openVideo: (index: number) => this.openVideo(content, nodeId, index, false),
       playVideo: (index: number) => this.openVideo(content, nodeId, index, true),
       openLink: (href: string) => { void this.openLink(href); } })
@@ -158,9 +152,8 @@ export struct RewardDetails {
           .padding({ left: 16, right: 16, top: 12, bottom: this.bottomPadding() })
       }.id('rewards-detail-scroll').width('100%').constraintSize({ maxHeight: this.maximumBodyHeight() })
         .align(Alignment.Top).scrollBar(BarState.Off)
-      StarwardImageViewerCover({ model: this.media.image, active: this.active, reducedMotion: this.reducedMotion })
-      Column() {}.width(0).height(0)
-        .bindContentCover(this.media.video.visible, this.videoCover(), this.media.videoCoverOptions(this.reducedMotion))
+      StarwardMediaCover({ model: this.media.image, active: this.active, reducedMotion: this.reducedMotion })
+      StarwardMediaCover({ model: this.media.video, active: this.active, reducedMotion: this.reducedMotion })
     }.id('rewards-detail-sheet').width('100%').alignItems(HorizontalAlign.Start)
   }
 }

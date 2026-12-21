@@ -38,7 +38,11 @@ export struct SecondaryAction {
       .backgroundColor(this.tone === 'soft' ? $r('app.color.accent_faint') : Color.Transparent)
       .border({ width: this.tone === 'ghost' ? 0 : 1, radius: STARWARD_RADIUS_ROUND,
         color: this.tone === 'outlined' ? $r('app.color.accent_border') : $r('app.color.border_strong') })
-      .opacity(this.actionEnabled ? 1 : 0.52).enabled(this.actionEnabled)
+      .stateStyles({
+        normal: { .opacity(this.actionEnabled ? 1 : 0.52) },
+        pressed: { .opacity(this.reducedMotion ? 0.76 : 1) },
+        disabled: { .opacity(0.52) }
+      }).enabled(this.actionEnabled)
       .clickEffect(starwardPress(this.reducedMotion, this.actionEnabled))
       .accessibilityText(this.accessibilityLabel || this.label).accessibilityDescription(this.description)
       .onClick(() => this.action())

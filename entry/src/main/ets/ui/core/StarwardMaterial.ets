@@ -1,4 +1,5 @@
 import { uiMaterial } from '@kit.ArkUI';
+import { popupSurface, StarwardPopupSurface } from './StarwardSurfacePolicy';
 
 /** API 26 ArkUI system material; no blur/shadow imitation or HDS enums. */
 export class StarwardMaterial {
@@ -7,6 +8,15 @@ export class StarwardMaterial {
       return uiMaterial.getMaterialInfo().state !== uiMaterial.MaterialState.DISABLE;
     } catch {
       return false;
+    }
+  }
+
+  static popupSurface(): StarwardPopupSurface {
+    const blur: boolean = StarwardMaterial.backgroundBlurAllowed();
+    try {
+      return popupSurface(blur, blur && uiMaterial.isImmersiveMaterialSupported());
+    } catch {
+      return popupSurface(blur, undefined);
     }
   }
 

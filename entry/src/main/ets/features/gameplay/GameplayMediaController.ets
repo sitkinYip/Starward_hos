@@ -1,3 +1,4 @@
+import { StarwardImageOrigins } from '../../ui/media/StarwardImageOrigins';
 import { common } from '@kit.AbilityKit';
 import { UIContext } from '@kit.ArkUI';
 import { clueImageSources } from '../../business/GameplayClues';
@@ -7,7 +8,6 @@ import { QuestionImageCache } from '../../platform/media/QuestionImageCache';
 import { QuestionImageResult } from '../../platform/media/QuestionImageLoader';
 import { StarwardImageViewerState } from '../../ui/media/StarwardImageViewerState';
 import { StarwardKeyboard } from '../../ui/core/StarwardKeyboard';
-import { starwardMediaCoverOptions } from '../../ui/media/StarwardMediaCover';
 import { StarwardVideoViewerState } from '../../ui/media/StarwardVideoViewer';
 import { GameplayViewModel } from '../GameplayViewModel';
 import { GameplayMediaExposure } from './GameplayOverlayGate';
@@ -105,14 +105,14 @@ export class GameplayMediaController implements GameplayMediaExposure {
   }
 
   openInlineClueMedia(clue: GameplayClue, partIndex: number, inline: boolean, combination: boolean,
-    current: () => boolean): void {
+    current: () => boolean, origins?: StarwardImageOrigins): void {
     if (!current() || this.viewer.visible || this.viewer.closing ||
       this.videoViewer.visible || this.videoViewer.closing) { return; }
     const parts: LegacyRichBlock[] = legacyRichBlocks(clue.content.text, 'clueBody');
     const part: LegacyRichBlock | undefined = parts[partIndex];
     if (part?.kind === 'image' && !inline) {
       this.stopInlineVideo();
-      this.viewer.open(legacyImageSources(parts), legacyImageSources(parts.slice(0, partIndex)).length, current);
+      this.viewer.open(legacyImageSources(parts), legacyImageSources(parts.slice(0, partIndex)).length, current, undefined, origins);
     } else if (part?.kind === 'video') {
       const context = this.bindings.uiContext().getHostContext() as common.UIAbilityContext | undefined;
       if (!context) { return; }
@@ -127,7 +127,7 @@ export class GameplayMediaController implements GameplayMediaExposure {
     }
   }
 
-  openImages(blockIndex: number, index: number): void {
+  openImages(blockIndex: number, index: number, origins?: StarwardImageOrigins): void {
     const block: GameplayContentBlock | undefined = this.play.currentLevel()?.question?.content[blockIndex];
     if (!this.bindings.questionMediaReady(null) || this.imageCacheOwner().length === 0 || block === undefined ||
       block.videoUrl.trim().length > 0) { return; }
@@ -142,7 +142,7 @@ export class GameplayMediaController implements GameplayMediaExposure {
         current.videoUrl.trim().length > 0) { return false; }
       const actual: string[] = blockImages(current);
       return actual.length === sources.length && actual.every((source: string, position: number) => source === sources[position]);
-    });
+    }, undefined, origins);
   }
 
   openQuestionVideo(levelId: string, blockIndex: number): void {
@@ -159,7 +159,7 @@ export class GameplayMediaController implements GameplayMediaExposure {
   }
 
   openQuestionLegacyMedia(levelId: string, index: number, hint: boolean, partIndex: number,
-    inline: boolean = false): void {
+    inline: boolean = false, origins?: StarwardImageOrigins): void {
     const fromSheet: GameplaySheet | null = hint ? 'hint' : null;
     if (levelId !== readableQuestionId(this.play) || !this.bindings.questionMediaReady(fromSheet)) { return; }
     const source: string = legacyQuestionText(this.play.snapshot, levelId, index, hint);
@@ -174,7 +174,7 @@ export class GameplayMediaController implements GameplayMediaExposure {
     if (part.kind === 'image' && !inline) {
       this.stopInlineVideo();
       StarwardKeyboard.dismiss(this.bindings.uiContext());
-      this.viewer.open(legacyImageSources(blocks), legacyImageSources(blocks.slice(0, partIndex)).length, current);
+      this.viewer.open(legacyImageSources(blocks), legacyImageSources(blocks.slice(0, partIndex)).length, current, undefined, origins);
     } else if (part.kind === 'video') {
       const slot: string = `${questionLegacyNodeId(this.play.snapshot, levelId,
         readableQuestionId(this.play), index, hint)}-video-${partIndex}`;
@@ -211,16 +211,6 @@ export class GameplayMediaController implements GameplayMediaExposure {
     } finally {
       poster?.release();
     }
-  }
-
-  videoViewerOptions(): ContentCoverOptions {
-    const sessionId: number = this.videoViewer.sessionId;
-    return starwardMediaCoverOptions(this.inputs.reducedMotion, (action: DismissContentCoverAction) => {
-      if (!this.videoViewer.exitFullscreen(sessionId)) {
-        this.videoViewer.close(sessionId);
-        action.dismiss();
-      }
-    }, () => this.videoViewer.disappeared(sessionId));
   }
 
   openVideoWithBgmSuspended(source: string, cacheDir: string, ownerCurrent: () => boolean,
@@ -273,7 +263,7 @@ export class GameplayMediaController implements GameplayMediaExposure {
       this.optionOwner(key) === owner && this.currentOption(key) !== undefined;
   }
 
-  openOptionImage(key: string): void {
+  openOptionImage(key: string, origins: StarwardImageOrigins): void {
     const source: string = this.optionImage(key);
     const owner: string = this.optionOwner(key);
     if (!this.bindings.questionMediaReady('choice') || source.length === 0 ||
@@ -281,7 +271,7 @@ export class GameplayMediaController implements GameplayMediaExposure {
     this.stopInlineVideo();
     StarwardKeyboard.dismiss(this.bindings.uiContext());
     this.viewer.open([source], 0, () => this.choiceMediaCurrent(owner, key) && this.optionImage(key) === source &&
-      this.optionVideo(key).length === 0);
+      this.optionVideo(key).length === 0, undefined, origins);
   }
 
   openOptionVideo(key: string): void {

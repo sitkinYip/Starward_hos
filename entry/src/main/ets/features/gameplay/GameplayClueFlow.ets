@@ -1,3 +1,4 @@
+import { StarwardImageOrigins } from '../../ui/media/StarwardImageOrigins';
 import { common } from '@kit.AbilityKit';
 import { isNarrativeClue, nextNarrativeAttention } from '../../business/GameplayClues';
 import { GameplayClue, GameplayCompletionTarget, GameplaySnapshot } from '../../business/GameplayModels';
@@ -74,12 +75,13 @@ export class GameplayClueFlow {
     if (clue !== null && !this.isClueCurrent(this.media.imageOwner(), clue)) { this.play.cancelAutomaticClues(); }
   }
 
-  openInlineClueMedia(request: ClueDialogRequest, partIndex: number, inline: boolean = false): void {
+  openInlineClueMedia(request: ClueDialogRequest, partIndex: number, inline: boolean = false,
+    origins?: StarwardImageOrigins): void {
     const clue: GameplayClue | null = this.dialogs.textClue;
     if (clue === null) { return; }
     this.media.openInlineClueMedia(clue, partIndex, inline, request.combination, () =>
       this.inputs.foreground && this.dialogs.isClueDialog(request) && this.dialogs.textClue === clue &&
-      this.dialogs.currentTextClueOwner(request.owner));
+      this.dialogs.currentTextClueOwner(request.owner), origins);
   }
 
   loadNarrativeAttention(): void {

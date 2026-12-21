@@ -1,12 +1,15 @@
 import { curves, UIUtils } from '@kit.ArkUI';
 import { assignmentKind, assignmentState } from '../business/AssignmentState';
 import { AssignmentSummary } from '../business/Models';
+import { StarwardRingLabel } from '../ui/primitives/StarwardRingLabel';
 import { StarwardGlassCard, StarwardGlassTone } from '../ui/primitives/StarwardGlassCard';
 import { starwardPress, starwardShadow } from '../ui/core/StarwardLighting';
 import { STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../ui/core/StarwardRadii';
 import { StarwardSkeletonCard, StarwardSkeletonPulse } from '../ui/primitives/StarwardSkeleton';
 
 const RING_SIZE: number = 54;
+const RING_STROKE: number = 3.5;
+const GLOW_RADIUS: number = STARWARD_RADIUS_PANEL - 1;
 const CARD_ENTRANCE_DELAYS: number[] = [0, 120, 240, 320];
 
 @ComponentV2
@@ -29,13 +32,13 @@ struct JourneyCardGlow {
     Stack() {
       if (this.unreadId.length > 0) {
         Column() {}.width('100%').height('100%')
-          .border({ width: 2, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.glow_accent_soft') }).blur(2)
+          .border({ width: 2, radius: GLOW_RADIUS, color: $r('app.color.glow_accent_soft') }).blur(2)
         Column() {}.width('100%').height('100%')
-          .border({ width: 1, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.accent_border') })
+          .border({ width: 1, radius: GLOW_RADIUS, color: $r('app.color.accent_border') })
       }
       if (this.inProgress) {
         Column() {}.width('100%').height('100%')
-          .border({ width: 1, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.glow_accent') })
+          .border({ width: 1, radius: GLOW_RADIUS, color: $r('app.color.glow_accent') })
           .radialGradient({ center: ['76%', '50%'], radius: 128,
             colors: [[$r('app.color.glow_accent_soft'), 0], [$r('app.color.glow_accent_faint'), 0.48],
               [Color.Transparent, 1]] })
@@ -127,13 +130,10 @@ export struct StarwardJourneyCard {
     Stack() {
       Progress({ value: this.item.completedLevels, total: Math.max(1, this.item.totalLevels), type: ProgressType.Ring })
         .width(RING_SIZE).height(RING_SIZE).color($r('app.color.accent')).backgroundColor($r('app.color.ring_track'))
-        .style({ strokeWidth: 3.5, enableScanEffect: false, enableSmoothEffect: !this.reducedMotion,
+        .style({ strokeWidth: RING_STROKE, enableScanEffect: false, enableSmoothEffect: !this.reducedMotion,
           shadow: this.kind === 'active' })
-      Text() {
-        Span(this.item.completedLevels.toString()).fontSize(13).fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.strong'))
-        Span(`/${this.item.totalLevels}`).fontSize(11).fontColor($r('app.color.muted'))
-      }.fontFeature("'tnum' 1").maxLines(1)
+      StarwardRingLabel({ value: this.item.completedLevels, total: this.item.totalLevels,
+        diameter: RING_SIZE, stroke: RING_STROKE, valueSize: 13, totalSize: 11 })
     }.id(`journey-progress-${this.item.id}`).width(RING_SIZE).height(RING_SIZE)
   }
 
@@ -141,7 +141,7 @@ export struct StarwardJourneyCard {
   private trailing() {
     if (this.kind === 'locked') {
       Row({ space: 6 }) {
-        SymbolGlyph($r('sys.symbol.lock')).fontSize(17).fontColor([$r('app.color.muted')])
+        SymbolGlyph($r('sys.symbol.lock')).fontSize(17).opacity(0.72).fontColor([$r('app.color.muted')])
         Text(`Lv.${this.item.minLevel}`).fontSize(14).fontWeight(FontWeight.Medium)
           .fontFeature("'tnum' 1").fontColor($r('app.color.muted')).maxLines(1)
       }.id(`journey-lock-${this.item.id}`)
@@ -161,7 +161,8 @@ export struct StarwardJourneyCard {
       if (this.cardWidth > 0 && this.cardHeight > 0 && this.inView && (this.unread || this.kind === 'active')) {
         JourneyCardGlow({ cardWidth: this.cardWidth, cardHeight: this.cardHeight,
           unreadId: this.unread ? `assignment-unread-${this.item.id}` : '',
-          inProgress: this.kind === 'active', animated: this.glowAnimated }).position({ x: 0, y: 0 })
+          inProgress: this.kind === 'active', animated: this.glowAnimated })
+          .opacity(this.kind === 'locked' ? 0.72 : 1).position({ x: 0, y: 0 })
       }
       Row({ space: 14 }) {
         Column() {
@@ -194,7 +195,7 @@ export struct StarwardJourneyCard {
       .stateEffect(!this.reducedMotion).clickEffect(starwardPress(this.reducedMotion))
       .shadow(this.unread && this.kind !== 'active' && this.kind !== 'locked' ? starwardShadow(this.getUIContext(),
         { radiusVp: 16, color: $r('app.color.glow_accent_soft') }) : undefined)
-      .opacity(this.entrancePending ? 0 : this.kind === 'locked' ? 0.72 : 1)
+      .opacity(this.entrancePending ? 0 : 1)
       .translate({ y: this.entrancePending ? 18 : 0 })
       .scale({ x: this.entrancePending ? 0.97 : 1, y: this.entrancePending ? 0.97 : 1 })
       .accessibilityText(this.accessibilityLabel()).accessibilityDescription('查看场次详情')

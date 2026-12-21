@@ -1,3 +1,4 @@
+import { StarwardImageOrigins } from './StarwardImageOrigins';
 import { QuestionImageCache } from '../../platform/media/QuestionImageCache';
 import { ManagedQuestionImage, recordQuestionImage } from './ManagedQuestionImage';
 import { STARWARD_PAGE_TRANSITION_MS, starwardPageReveal } from '../core/StarwardMotion';
@@ -6,6 +7,8 @@ import { SecondaryAction } from '../primitives/SecondaryAction';
 
 @ComponentV2
 struct QuestionImageCell {
+  @Require @Param origins: StarwardImageOrigins;
+  @Require @Param ordinal: number;
   @Require @Param source: string;
   @Require @Param ownerKey: string;
   @Require @Param ownerIsCurrent: (key: string) => boolean;
@@ -35,7 +38,10 @@ struct QuestionImageCell {
     }
   }
 
-  aboutToDisappear(): void { this.image.unmount(); }
+  aboutToDisappear(): void {
+    this.origins.update(this.ordinal, 0);
+    this.image.unmount();
+  }
 
   private load(): void {
     const owner: string = this.ownerKey;
@@ -74,9 +80,19 @@ struct QuestionImageCell {
       if (this.image.value !== undefined && this.image.state === 'ready') {
         Button({ type: ButtonType.Normal }) {
           Stack({ alignContent: this.previewHint.length > 0 ? Alignment.BottomEnd : Alignment.Center }) {
+            // follow 转场会临时移走原图。复用同一 PixelMap，保持磨砂层下方的取样连续。
+            if (this.origins.transitionId(this.ordinal)) {
+              Image(this.image.value.pixels).width(this.frameWidth() - 2).height(this.frameHeight() - 2)
+                .objectFit(ImageFit.Contain).borderRadius(STARWARD_RADIUS_CONTROL - 1).clip(true)
+                .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+                .transition(TransitionEffect.IDENTITY)
+            }
             Image(this.image.value.pixels).id(this.imageId + '-pixels')
               .width(this.frameWidth() - 2).height(this.frameHeight() - 2).objectFit(ImageFit.Contain)
               .draggable(false).accessibilityText(this.imageLabel)
+              .borderRadius(STARWARD_RADIUS_CONTROL - 1).clip(true)
+              .geometryTransition(this.reducedMotion ? '' : this.origins.transitionId(this.ordinal), { follow: true })
+              .transition(this.reducedMotion ? TransitionEffect.IDENTITY : TransitionEffect.OPACITY)
             if (this.previewHint.length > 0) {
               Text(this.previewHint).fontSize(11).fontColor(Color.White).maxLines(1)
                 .padding({ left: 8, right: 8, top: 3, bottom: 3 }).margin({ right: 9, bottom: 9 })
@@ -84,12 +100,14 @@ struct QuestionImageCell {
                 .accessibilityLevel('no').hitTestBehavior(HitTestMode.None)
             }
           }.id(this.imageId + '-frame').width(this.frameWidth()).height(this.frameHeight())
+            .onVisibleAreaChange([0], (_visible: boolean, ratio: number) => this.origins.update(this.ordinal, ratio))
             .border({ width: 1, color: $r('app.color.border_strong'), radius: STARWARD_RADIUS_CONTROL }).clip(true)
-        }.id(this.imageId + '-open').padding(0).borderRadius(0).backgroundColor(Color.Transparent)
+        }.id(this.imageId + '-open').padding(0).borderRadius(STARWARD_RADIUS_CONTROL).backgroundColor(Color.Transparent)
           .width(Math.max(44, this.frameWidth())).height(Math.max(44, this.frameHeight()))
           .transition(starwardPageReveal(this.reducedMotion || !this.revealLoadedImage))
           .focusable(this.active).accessibilityText(`打开${this.imageLabel}`).onClick(() => {
             if (this.active && this.image.state === 'ready' && this.image.value !== undefined && this.ownerIsCurrent(this.ownerKey)) {
+              this.origins.update(this.ordinal, 1);
               this.opened();
             }
           })
@@ -134,7 +152,9 @@ export struct StarwardQuestionImages {
   @Param maxHeight: number = 340;
   @Param reducedMotion: boolean = true;
   @Param reserveLoadingSpace: boolean = false;
-  @Event opened: (index: number) => void = () => {};
+  @Param origins: StarwardImageOrigins = new StarwardImageOrigins();
+  @Param firstOrdinal: number = 0;
+  @Event opened: (index: number, origins: StarwardImageOrigins) => void = () => {};
   @Local private contentWidth: number = 0;
 
   private layoutWidth(): number { return this.availableWidth > 2 ? this.availableWidth : this.contentWidth; }
@@ -163,12 +183,13 @@ export struct StarwardQuestionImages {
             ForEach(this.rowSources(start), (source: string, index: number) => {
               QuestionImageCell({ source: source, ownerKey: this.ownerKey, ownerIsCurrent: this.ownerIsCurrent,
                 imageCache: this.imageCache, active: this.active,
+                origins: this.origins, ordinal: this.firstOrdinal + start + index,
                 cellWidth: this.cellWidth(), maxHeight: this.maxHeight, imageId: `${this.groupId}-${start + index}`,
                 imageLabel: `${this.imageLabel} ${start + index + 1}，共 ${this.sources.length} 张`,
                 previewHint: this.previewHint,
                 reducedMotion: this.reducedMotion, reserveLoadingSpace: this.reserveLoadingSpace,
-                opened: () => this.opened(start + index) })
-            }, (source: string) => `${this.ownerKey}:${source}`)
+                opened: () => this.opened(start + index, this.origins) })
+            }, (source: string, index: number) => `${this.ownerKey}:${index}:${source}`)
           }.width('100%').alignItems(VerticalAlign.Top)
         }, (start: number) => `${this.columns()}:${start}`)
       }

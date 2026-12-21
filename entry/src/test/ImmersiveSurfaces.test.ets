@@ -14,29 +14,29 @@ export default function immersiveSurfacesTests(): void {
       try {
         expect(states.length).assertEqual(1);
         expect(states[0]).assertFalse();
-        first = ImmersiveSurfaces.acquireDark();
-        second = ImmersiveSurfaces.acquireDark();
+        first = ImmersiveSurfaces.acquire('dark');
+        second = ImmersiveSurfaces.acquire('dark');
         expect(second > first).assertTrue();
         expect(states.length).assertEqual(2);
         expect(states[1]).assertTrue();
-        ImmersiveSurfaces.releaseDark(first);
-        ImmersiveSurfaces.releaseDark(first);
+        ImmersiveSurfaces.release(first);
+        ImmersiveSurfaces.release(first);
         expect(states.length).assertEqual(2);
-        ImmersiveSurfaces.releaseDark(second);
-        ImmersiveSurfaces.releaseDark(second);
+        ImmersiveSurfaces.release(second);
+        ImmersiveSurfaces.release(second);
         expect(states.length).assertEqual(3);
         expect(states[2]).assertFalse();
       } finally {
         unsubscribe();
-        ImmersiveSurfaces.releaseDark(first);
-        ImmersiveSurfaces.releaseDark(second);
+        ImmersiveSurfaces.release(first);
+        ImmersiveSurfaces.release(second);
         ImmersiveSurfaces.reset();
       }
     });
 
     it('windowResetInvalidatesOldIdsWithoutReusingThemOrReleasingTheNewSurface', 0, () => {
       ImmersiveSurfaces.reset();
-      const old: number = ImmersiveSurfaces.acquireDark();
+      const old: number = ImmersiveSurfaces.acquire('dark');
       ImmersiveSurfaces.reset();
       const states: boolean[] = [];
       const unsubscribe: () => void = ImmersiveSurfaces.subscribe((tone: ImmersiveSurfaceTone | undefined): void => {
@@ -46,27 +46,27 @@ export default function immersiveSurfacesTests(): void {
       try {
         expect(states.length).assertEqual(1);
         expect(states[0]).assertFalse();
-        current = ImmersiveSurfaces.acquireDark();
+        current = ImmersiveSurfaces.acquire('dark');
         expect(current > old).assertTrue();
         expect(states.length).assertEqual(2);
         expect(states[1]).assertTrue();
-        ImmersiveSurfaces.releaseDark(old);
-        ImmersiveSurfaces.releaseDark(old);
+        ImmersiveSurfaces.release(old);
+        ImmersiveSurfaces.release(old);
         expect(states.length).assertEqual(2);
-        ImmersiveSurfaces.releaseDark(current);
+        ImmersiveSurfaces.release(current);
         expect(states.length).assertEqual(3);
         expect(states[2]).assertFalse();
       } finally {
         unsubscribe();
-        ImmersiveSurfaces.releaseDark(old);
-        ImmersiveSurfaces.releaseDark(current);
+        ImmersiveSurfaces.release(old);
+        ImmersiveSurfaces.release(current);
         ImmersiveSurfaces.reset();
       }
     });
 
     it('newSubscriberImmediatelyObservesTheActiveSurfaceAndUnsubscribeIsIdempotent', 0, () => {
       ImmersiveSurfaces.reset();
-      const active: number = ImmersiveSurfaces.acquireDark();
+      const active: number = ImmersiveSurfaces.acquire('dark');
       const states: boolean[] = [];
       const unsubscribe: () => void = ImmersiveSurfaces.subscribe((tone: ImmersiveSurfaceTone | undefined): void => {
         states.push(tone === 'dark');
@@ -76,16 +76,16 @@ export default function immersiveSurfacesTests(): void {
         expect(states[0]).assertTrue();
         unsubscribe();
         unsubscribe();
-        ImmersiveSurfaces.releaseDark(active);
+        ImmersiveSurfaces.release(active);
         expect(states.length).assertEqual(1);
       } finally {
         unsubscribe();
-        ImmersiveSurfaces.releaseDark(active);
+        ImmersiveSurfaces.release(active);
         ImmersiveSurfaces.reset();
       }
     });
 
-    it('restoresLightReadingSurfaceAfterDarkMediaThenReturnsToTheTheme', 0, () => {
+    it('restoresLightReadingSurfaceAfterDarkOverlayThenReturnsToTheTheme', 0, () => {
       ImmersiveSurfaces.reset();
       const states: string[] = [];
       const unsubscribe: () => void = ImmersiveSurfaces.subscribe((tone: ImmersiveSurfaceTone | undefined): void => {
@@ -93,8 +93,8 @@ export default function immersiveSurfacesTests(): void {
       });
       try {
         const reading: number = ImmersiveSurfaces.acquire('light');
-        const media: number = ImmersiveSurfaces.acquireDark();
-        ImmersiveSurfaces.releaseDark(media);
+        const overlay: number = ImmersiveSurfaces.acquire('dark');
+        ImmersiveSurfaces.release(overlay);
         ImmersiveSurfaces.release(reading);
         expect(states.join(',')).assertEqual('theme,light,dark,light,theme');
       } finally {

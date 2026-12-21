@@ -10,6 +10,7 @@
     { "name": "journey_notice_mark", "value": "#1F56BE" },
     { "name": "journey_notice_mark_background", "value": "#1F2F6BDB" },
     { "name": "journey_notice_footer", "value": "#BDFFFFFF" },
+    { "name": "journey_notice_ring", "value": "#332F6BDB" },
     { "name": "journey_notice_signal", "value": "#2F6BDB" },
     { "name": "journey_notice_shadow", "value": "#29142C60" }
   ]

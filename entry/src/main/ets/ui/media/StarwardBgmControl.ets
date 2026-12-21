@@ -165,9 +165,9 @@ export struct StarwardBgmControl {
         Polygon().width(6).height(8).points([[0, 0], [6, 4], [0, 8]])
           .fill($r('app.color.text')).strokeWidth(0).translate({ x: 1 })
       }
-    }.width(18).height(18).position({ right: 5, bottom: 5 }).borderRadius(9)
+    }.width(18).height(18).position({ right: 5, bottom: 5 })
       .backgroundColor(this.state === 'playing' ? $r('app.color.accent') : $r('app.color.surface_hover'))
-      .border({ width: 1, color: this.state === 'playing' ?
+      .border({ width: 1, radius: 9, color: this.state === 'playing' ?
         $r('app.color.bgm_badge_active_border') : $r('app.color.answer_recovery_button_border') })
       .shadow(starwardShadow(this.getUIContext(), { radiusVp: this.state === 'playing' ? 12 : 8,
         color: this.state === 'playing' ? $r('app.color.bgm_badge_glow') : $r('app.color.choice_shadow'),

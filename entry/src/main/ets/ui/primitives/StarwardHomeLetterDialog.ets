@@ -1,3 +1,4 @@
+import { StarwardImageOrigins } from '../media/StarwardImageOrigins';
 import { common } from '@kit.AbilityKit';
 import { HomeLetter, HomeLetterAction, homeLetterAccessibleTitle } from '../../business/HomeLetter';
 import { JourneyNotificationBlock, journeyNotificationBlocks } from '../../business/JourneyNotificationContent';
@@ -6,9 +7,8 @@ import { HomeLettersViewModel } from '../../features/HomeLettersViewModel';
 import { StarwardHomeLetterPanel } from './StarwardHomeLetterPanel';
 import { STARWARD_GLASS_DIALOG_FADE, StarwardGlassDialog } from './StarwardGlassDialog';
 import { HomeLetterVideoPlayback } from '../media/StarwardHomeLetterVideo';
-import { StarwardImageViewerCover } from '../media/StarwardImageViewer';
+import { StarwardMediaCover } from '../media/StarwardMediaCover';
 import { StarwardRichMediaHost } from '../media/StarwardRichMediaHost';
-import { StarwardVideoViewer } from '../media/StarwardVideoViewer';
 
 @ComponentV2
 struct HomeLetterPresentation {
@@ -97,10 +97,10 @@ struct HomeLetterPresentation {
     }
   }
 
-  private viewImage(index: number): void {
+  private viewImage(index: number, origins: StarwardImageOrigins): void {
     if (!this.uncovered()) { return; }
     this.playback.pause();
-    if (!this.media.openRichImage(this.blocks, index, () => this.current())) { this.resumeAfterFailedHandoff(); }
+    if (!this.media.openRichImage(this.blocks, index, () => this.current(), origins)) { this.resumeAfterFailedHandoff(); }
   }
 
   private viewVideo(block: JourneyNotificationBlock, hero: boolean): void {
@@ -108,13 +108,6 @@ struct HomeLetterPresentation {
     this.playback.pause();
     this.viewerMuted = hero && this.playback.muted;
     if (!this.media.openRichVideo(block, '', this.cacheDir(), () => this.current())) { this.resumeAfterFailedHandoff(); }
-  }
-
-  @Builder
-  private videoCover() {
-    StarwardVideoViewer({ model: this.media.video, sessionId: this.media.video.sessionId, muted: this.viewerMuted,
-      reducedMotion: this.reducedMotion, motionEnabled: this.current() && !this.reducedMotion &&
-        this.media.video.visible && !this.media.video.closing })
   }
 
   @Builder
@@ -128,19 +121,19 @@ struct HomeLetterPresentation {
           playback: this.playback, narrativeFont: this.narrativeFont, reducedMotion: this.reducedMotion,
           dismiss: () => { if (this.uncovered() && this.model.closeButton(this.presentationId)) { this.releaseMedia(); } },
           acknowledge: () => { if (this.uncovered()) { this.accept('cta'); } },
-          previewHero: () => {
-            if (this.uncovered()) { this.media.image.open([this.letter.heroUrl], 0, () => this.current()); }
+          previewHero: (origins: StarwardImageOrigins) => {
+            if (this.uncovered()) { this.media.image.open([this.letter.heroUrl], 0, () => this.current(), undefined, origins); }
           },
           fullscreen: () => this.viewVideo(new LegacyRichBlock('video', [], this.letter.heroUrl, this.letter.heroPosterUrl), true),
-          openImage: (index: number) => this.viewImage(index), openVideo: (index: number) => {
+          openImage: (index: number, origins: StarwardImageOrigins) => this.viewImage(index, origins), openVideo: (index: number) => {
             const block: JourneyNotificationBlock | undefined = this.blocks[index];
             if (block !== undefined) { this.viewVideo(block, false); }
           }, openLink: (href: string) => { if (this.uncovered()) { this.openLink(href); } } })
       }
-      StarwardImageViewerCover({ model: this.media.image, acceptsPresentation: this.current(), active: this.current(),
+      StarwardMediaCover({ model: this.media.image, acceptsPresentation: this.current(), active: this.current(),
         reducedMotion: this.reducedMotion })
-      Column() {}.width(0).height(0).bindContentCover(this.current() && this.media.video.visible,
-        this.videoCover(), this.media.videoCoverOptions(this.reducedMotion))
+      StarwardMediaCover({ model: this.media.video, acceptsPresentation: this.current(), active: this.current(),
+        muted: this.viewerMuted, reducedMotion: this.reducedMotion })
     }
   }
 

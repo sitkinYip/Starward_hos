@@ -1,3 +1,4 @@
+import { StarwardPopupSurface } from '../ui/core/StarwardSurfacePolicy';
 import { STARWARD_RADIUS_PANEL } from '../ui/core/StarwardRadii';
 import { STARWARD_SHEET_HEADER_MIN_HEIGHT, StarwardSheetHeader } from '../ui/primitives/StarwardSheet';
 
@@ -5,7 +6,7 @@ import { STARWARD_SHEET_HEADER_MIN_HEIGHT, StarwardSheetHeader } from '../ui/pri
 export struct GameplayChoicePopup {
   @Require @Param status: string;
   @Require @Param maxHeight: number;
-  @Param usesSystemMaterial: boolean = false;
+  @Require @Param surface: StarwardPopupSurface;
   @BuilderParam content: () => void;
   @Event close: () => void = () => {};
 
@@ -21,8 +22,9 @@ export struct GameplayChoicePopup {
         .constraintSize({ maxHeight: Math.max(60, this.maxHeight - STARWARD_SHEET_HEADER_MIN_HEIGHT) })
         .scrollBar(BarState.Auto)
     }.id('gameplay-choice-sheet').width('100%')
-      .backgroundColor(this.usesSystemMaterial ? Color.Transparent : $r('app.color.gameplay_overlay_tint'))
-      .border({ width: this.usesSystemMaterial ? 0 : 1, color: $r('app.color.border_strong'),
+      .backgroundColor(this.surface === 'immersive' ? Color.Transparent :
+        this.surface === 'blur' ? $r('app.color.gameplay_overlay_tint') : $r('app.color.raised'))
+      .border({ width: this.surface === 'immersive' ? 0 : 1, color: $r('app.color.border_strong'),
         radius: STARWARD_RADIUS_PANEL }).clip(true)
   }
 }

@@ -1,6 +1,7 @@
 import { starwardShadow } from '../core/StarwardLighting';
 import { QuestionImageCache } from '../../platform/media/QuestionImageCache';
 import { ManagedQuestionImage, recordQuestionImage } from './ManagedQuestionImage';
+import { videoPosterFit } from '../core/StarwardSurfacePolicy';
 import { STARWARD_RADIUS_CONTROL } from '../core/StarwardRadii';
 
 /** A playable media surface even when the optional poster has not loaded. */
@@ -14,6 +15,7 @@ export struct StarwardVideoPoster {
   @Require @Param playLabel: string;
   @Param placeholderLabel: string = '';
   @Param option: boolean = false;
+  @Param embedded: boolean = false;
   @Param active: boolean = true;
   @Param playable: boolean = true;
   @Param maxHeight: number = 340;
@@ -47,11 +49,12 @@ export struct StarwardVideoPoster {
   private posterHeight(): number {
     if (this.option) { return 129; }
     return this.image.value === undefined ? 180 : Math.min(this.maxHeight,
-      Math.max(0, this.widthVp - 2) * this.image.value.naturalHeightPx / this.image.value.naturalWidthPx);
+      Math.max(0, this.widthVp - (this.embedded ? 0 : 2)) * this.image.value.naturalHeightPx / this.image.value.naturalWidthPx);
   }
 
   private surfaceHeight(): number {
-    return this.option ? 130 : this.image.value === undefined ? 182 : Math.max(180, this.posterHeight() + 2);
+    if (this.option) { return 130; }
+    return Math.max(178, this.posterHeight()) + (this.embedded ? 0 : 2);
   }
 
   @Builder
@@ -70,7 +73,7 @@ export struct StarwardVideoPoster {
     Stack({ alignContent: Alignment.Center }) {
       if (this.image.value !== undefined) {
         Image(this.image.value.pixels).id(this.nodeId + '-pixels').width('100%').height(this.posterHeight())
-          .objectFit(this.option || this.maxHeight > 340 ? ImageFit.Cover : ImageFit.Contain)
+          .objectFit(videoPosterFit(this.option) === 'cover' ? ImageFit.Cover : ImageFit.Contain)
           .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
         this.badge()
       } else {
@@ -88,11 +91,12 @@ export struct StarwardVideoPoster {
           if (this.active && this.playable && this.ownerIsCurrent(this.ownerKey)) { this.play(); }
         })
     }.id(this.nodeId + '-frame').width('100%').height(this.surfaceHeight())
-      .backgroundColor($r('app.color.media_surface'))
+      .backgroundColor(this.embedded ? Color.Transparent : $r('app.color.media_surface'))
       .radialGradient({ center: ['50%', '50%'], radius: this.widthVp * 0.35,
         colors: [[$r('app.color.accent_faint'), 0], [Color.Transparent, 1]] })
-      .border({ width: { top: 1, bottom: this.option ? 0 : 1, left: this.option ? 0 : 1, right: this.option ? 0 : 1 },
-        color: $r('app.color.border_strong'), radius: this.option ? 0 : STARWARD_RADIUS_CONTROL }).clip(true)
+      .border({ width: this.embedded ? 0 : this.option ? { top: 1 } : 1,
+        color: $r('app.color.border_strong'), radius: this.option || this.embedded ? 0 : STARWARD_RADIUS_CONTROL })
+      .clip(!this.embedded)
       .onAreaChange((_previous: Area, current: Area) => {
         const width: number = Number(current.width);
         if (Number.isFinite(width) && width > 2 && width !== this.widthVp) { this.widthVp = width; }

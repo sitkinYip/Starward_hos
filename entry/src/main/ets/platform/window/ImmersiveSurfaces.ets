@@ -7,10 +7,6 @@ export class ImmersiveSurfaces {
   private static listeners: Set<(tone: ImmersiveSurfaceTone | undefined) => void> =
     new Set<(tone: ImmersiveSurfaceTone | undefined) => void>();
 
-  static acquireDark(): number { return ImmersiveSurfaces.acquire('dark'); }
-
-  static releaseDark(id: number): void { ImmersiveSurfaces.release(id); }
-
   static acquire(tone: ImmersiveSurfaceTone): number {
     if (ImmersiveSurfaces.nextId >= Number.MAX_SAFE_INTEGER) {
       throw new Error('Immersive surface lease limit reached');

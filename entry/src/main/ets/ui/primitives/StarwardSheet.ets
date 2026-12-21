@@ -4,15 +4,14 @@ import { STARWARD_RADIUS_PANEL } from '../core/StarwardRadii';
 
 /** Native semi-modal surface shared by the app's bottom drawers. */
 export class StarwardSheetStyle {
-  private readonly blur: boolean = StarwardMaterial.backgroundBlurAllowed();
-
   apply(options: SheetOptions): SheetOptions {
+    const blur: boolean = StarwardMaterial.backgroundBlurAllowed();
     options.radius = LengthMetrics.vp(STARWARD_RADIUS_PANEL);
     options.showClose = false;
     options.dragBar = false;
-    options.backgroundColor = this.blur ? Color.Transparent : $r('app.color.raised');
+    options.backgroundColor = blur ? Color.Transparent : $r('app.color.raised');
     // The THICK ImmersiveMaterial makes native bottom sheets opaque on the API 26 handset.
-    options.blurStyle = this.blur ? BlurStyle.COMPONENT_THIN : BlurStyle.NONE;
+    options.blurStyle = blur ? BlurStyle.COMPONENT_THIN : BlurStyle.NONE;
     return options;
   }
 }

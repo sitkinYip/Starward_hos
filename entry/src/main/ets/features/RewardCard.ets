@@ -151,7 +151,7 @@ export struct RewardCard {
                   .flexShrink(0).accessibilityLevel('no')
               }
               Text('×' + this.entry.quantity.toString()).fontSize(13).fontFeature("'tnum' 1").fontWeight(FontWeight.Medium)
-                .fontColor(this.pending ? $r('app.color.reward') : $r('app.color.muted')).flexShrink(0)
+                .fontColor(this.pending ? $r('app.color.reward_text') : $r('app.color.muted')).flexShrink(0)
             }.width('100%')
           }.width('100%').padding(12)
         }.id('reward-details-' + this.rewardId).width('100%').padding(0).backgroundColor(Color.Transparent)

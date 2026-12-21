@@ -166,14 +166,9 @@ export struct RewardsPage {
   private heading() {
     Column() {
       if (this.canReturnToAssignment) {
-        Button({ type: ButtonType.Normal }) {
-          Row({ space: 8 }) {
-            Image($r('app.media.icon_arrow_left')).width(16).height(16).objectFit(ImageFit.Contain)
-              .fillColor($r('app.color.accent_text')).accessibilityLevel('no')
-            Text('返回当前场次').fontSize(13).fontColor($r('app.color.accent_text'))
-          }
-        }.id('rewards-return-assignment').constraintSize({ minHeight: 44 }).padding({ left: 0, right: 10 })
-          .backgroundColor(Color.Transparent).margin({ bottom: 12 }).onClick(() => this.returnToAssignment())
+        SecondaryAction({ label: '返回当前场次', nodeId: 'rewards-return-assignment', tone: 'ghost',
+          leadingIcon: $r('app.media.icon_arrow_left'), horizontalInset: 10, fontSize: 13,
+          reducedMotion: this.reducedMotion, action: () => this.returnToAssignment() }).margin({ bottom: 12 })
       }
       StarwardPageHeading({ title: '收藏', nodeId: 'rewards-heading', unreadCount: this.unreadRewardIds.length,
         clearUnread: () => { if (this.active) { this.clearUnread(); } } }).margin({ bottom: 16 })

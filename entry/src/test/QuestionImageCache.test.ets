@@ -3,6 +3,8 @@ import { image } from '@kit.ImageKit';
 import { QuestionImageCache } from '../main/ets/platform/media/QuestionImageCache';
 import { QuestionImageMetadata, QuestionImagePixelsHandle } from '../main/ets/platform/media/QuestionImageIO';
 import { QuestionImageResult } from '../main/ets/platform/media/QuestionImageLoader';
+import { StarwardImageOrigins } from '../main/ets/ui/media/StarwardImageOrigins';
+import { StarwardImageViewerState } from '../main/ets/ui/media/StarwardImageViewerState';
 
 const SOURCE_A: string = 'https://image.example.com/a.png?v=1';
 const SOURCE_B: string = 'https://image.example.com/a.png?v=2';
@@ -34,6 +36,71 @@ async function remember(cache: QuestionImageCache, source: string, image: CacheT
 
 export default function questionImageCacheTests(): void {
   describe('QuestionImageCacheTests', () => {
+    it('retainsTheSharedFrameUntilDismissalAndIgnoresStaleCompletion', 0, async () => {
+      const cache = new QuestionImageCache(() => 'owner');
+      const image = new CacheTestImage();
+      await remember(cache, SOURCE_A, image);
+      const viewer = new StarwardImageViewerState(cache);
+      const origins = new StarwardImageOrigins();
+      origins.update(0, 1);
+      let closed = 0;
+      expect(viewer.open([SOURCE_A], 0, () => true, () => { closed++; }, origins)).assertTrue();
+      const session = viewer.sessionId;
+      const opened = viewer.beginTransition();
+      viewer.close(session);
+      const returned = viewer.beginTransition();
+      opened?.();
+      expect(viewer.active()).assertFalse();
+      expect(viewer.transitionId(0)).assertEqual(origins.id(0));
+      expect(viewer.images[0].value === image.result).assertTrue();
+      expect(closed).assertEqual(0);
+      viewer.disappeared(session);
+      expect(closed).assertEqual(1);
+      expect(viewer.open([SOURCE_A], 0, () => true, undefined, origins)).assertTrue();
+      const reopened = viewer.beginTransition();
+      returned?.();
+      viewer.disappeared(session);
+      expect(viewer.active()).assertTrue();
+      expect(viewer.transitionId(0)).assertEqual(origins.id(0));
+      reopened?.();
+      expect(origins.transitionId(0)).assertEqual('');
+      viewer.disappeared(viewer.sessionId);
+      cache.clear();
+      expect(image.releaseCalls).assertEqual(1);
+    });
+
+    it('returnsToTheVisibleOrdinalEvenWhenTwoPagesSharePixels', 0, async () => {
+      const cache = new QuestionImageCache(() => 'owner');
+      const image = new CacheTestImage();
+      await remember(cache, SOURCE_A, image);
+      const viewer = new StarwardImageViewerState(cache);
+      const origins = new StarwardImageOrigins();
+      origins.update(0, 1);
+      origins.update(1, 1);
+      let current = true;
+      expect(viewer.open([SOURCE_A, SOURCE_A], 0, () => current, undefined, origins)).assertTrue();
+      const session = viewer.sessionId;
+      const finishOpen = viewer.beginTransition();
+      expect(viewer.transitionId(0)).assertEqual(origins.id(0));
+      viewer.select(1, session);
+      expect(viewer.transitionId(0)).assertEqual('');
+      viewer.zoom = 2;
+      expect(viewer.beginTransition()).assertUndefined();
+      viewer.reset();
+      const finishReturn = viewer.beginTransition();
+      finishOpen?.();
+      expect(viewer.transitionId(1)).assertEqual(origins.id(1));
+      current = false;
+      viewer.validateOwner();
+      finishReturn?.();
+      expect(viewer.transitionId(1)).assertEqual('');
+      expect(viewer.images.length).assertEqual(0);
+      viewer.disappeared(session);
+      viewer.disappeared(session);
+      cache.clear();
+      expect(image.releaseCalls).assertEqual(1);
+    });
+
     it('reusesTheSameDecodedResultAndKeepsRecentlyViewedEntries', 0, async () => {
       const cache: QuestionImageCache = new QuestionImageCache(() => 'assignment-a', 4096, 2);
       const first: CacheTestImage = new CacheTestImage();

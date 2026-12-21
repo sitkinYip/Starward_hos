@@ -1,3 +1,4 @@
+import { StarwardImageOrigins } from '../ui/media/StarwardImageOrigins';
 import { common } from '@kit.AbilityKit';
 import { GameplayClue } from '../business/GameplayModels';
 import { LegacyRichBlock, legacyRichBlocks } from '../business/LegacyRichContent';
@@ -5,9 +6,8 @@ import { openExternalClueLink } from '../platform/network/ExternalClueLink';
 import { StarwardCombinationDialog } from '../ui/primitives/StarwardCombinationDialog';
 import { StarwardFeedback } from '../ui/core/StarwardFeedback';
 import { StarwardGlassDialog } from '../ui/primitives/StarwardGlassDialog';
-import { StarwardImageViewerCover } from '../ui/media/StarwardImageViewer';
+import { StarwardMediaCover } from '../ui/media/StarwardMediaCover';
 import { StarwardRichMediaHost } from '../ui/media/StarwardRichMediaHost';
-import { StarwardVideoViewer } from '../ui/media/StarwardVideoViewer';
 import { ExternalLinkHandoff, ExternalLinkHandoffOutcome } from './ExternalLinkHandoff';
 
 class ArchiveCluePresentation {
@@ -121,24 +121,19 @@ export struct SessionClueArchiveDialog {
     });
   }
 
-  private openMedia(request: ArchiveCluePresentation, index: number, inline: boolean = false): void {
+  private openMedia(request: ArchiveCluePresentation, index: number, inline: boolean = false,
+    origins?: StarwardImageOrigins): void {
     const current = (): boolean => this.active && this.current(request);
     if (!current() || this.media.image.visible || this.media.image.closing || this.media.video.visible || this.media.video.closing) { return; }
     const block: LegacyRichBlock | undefined = request.blocks[index];
     if (block?.kind === 'image' && !inline) {
-      this.media.openRichImage(request.blocks, index, current);
+      this.media.openRichImage(request.blocks, index, current, origins);
     } else if (block?.kind === 'video') {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext | undefined;
       const slot: string = inline ? `gameplay-combination-video-${index}` : '';
       if (context === undefined || (inline && this.media.inlineVideo.visible && this.media.inlineSlot === slot)) { return; }
       this.media.openRichVideo(block, slot, context.cacheDir, current);
     }
-  }
-
-  @Builder
-  private videoCover() {
-    StarwardVideoViewer({ model: this.media.video, sessionId: this.media.video.sessionId, reducedMotion: this.reducedMotion,
-      motionEnabled: this.active && !this.reducedMotion && this.media.video.visible && !this.media.video.closing })
   }
 
   @Builder
@@ -152,14 +147,13 @@ export struct SessionClueArchiveDialog {
           motionEnabled: this.active && !this.reducedMotion && !this.media.image.visible && !this.media.image.closing &&
             !this.media.video.visible && !this.media.video.closing,
           acknowledge: () => { if (this.active && this.current(request)) { this.back(); } },
-          openImage: (index: number) => this.openMedia(request, index),
+          openImage: (index: number, origins: StarwardImageOrigins) => this.openMedia(request, index, false, origins),
           openVideo: (index: number) => this.openMedia(request, index),
           playVideo: (index: number) => this.openMedia(request, index, true),
           openLink: (href: string) => this.openLink(request, href) })
       }, (request: ArchiveCluePresentation) => request.ownerKey)
-      StarwardImageViewerCover({ model: this.media.image, active: this.active, reducedMotion: this.reducedMotion })
-      Column() {}.width(0).height(0)
-        .bindContentCover(this.media.video.visible, this.videoCover(), this.media.videoCoverOptions(this.reducedMotion))
+      StarwardMediaCover({ model: this.media.image, active: this.active, reducedMotion: this.reducedMotion })
+      StarwardMediaCover({ model: this.media.video, active: this.active, reducedMotion: this.reducedMotion })
     }.width(this.panelWidth).hitTestBehavior(this.active ? HitTestMode.Default : HitTestMode.None)
       .accessibilityLevel(this.active ? 'auto' : 'no-hide-descendants')
   }

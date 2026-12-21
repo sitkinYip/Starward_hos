@@ -1,4 +1,5 @@
 import { curves, UIUtils } from '@kit.ArkUI';
+import { starwardShadow } from '../../../ui/core/StarwardLighting';
 import { STARWARD_RADIUS_CONTROL, STARWARD_RADIUS_ROUND } from '../../../ui/core/StarwardRadii';
 import { GameplayAnswerBlockKind } from '../../../business/GameplayRules';
 
@@ -78,7 +79,8 @@ export struct StarwardQuestFeedback {
   build() {
     Row({ space: 10 }) {
       Column().width(3).height(22).borderRadius(2).flexShrink(0)
-        .backgroundColor(this.palette.ink).shadow({ radius: 12, color: this.palette.glow })
+        .backgroundColor(this.palette.ink)
+        .shadow(starwardShadow(this.getUIContext(), { radiusVp: 4, color: this.palette.glow }))
         .accessibilityLevel('no')
       Stack({ alignContent: Alignment.Center }) {
         Image(this.blockKind === null ? $r('app.media.icon_check_bold') : questionBlockIcon(this.blockKind))

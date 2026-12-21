@@ -1,3 +1,4 @@
+import { StarwardImageOrigins } from '../../ui/media/StarwardImageOrigins';
 import { GameplayClue, GameplayContentBlock, GameplayLevel } from '../../business/GameplayModels';
 import { GameplayAnswerBlock, GameplayAnswerBlockKind } from '../../business/GameplayRules';
 import { PrimaryAction } from '../../ui/primitives/PrimaryAction';
@@ -55,7 +56,8 @@ export struct GameplayLegacyQuestionBody {
       availableWidth: this.hint ? 0 : this.questionContentWidth, reserveImageSpace: !this.hint,
       maxMediaHeight: this.inputs.viewportWidth <= 620 ? (this.hint ? 340 : 300) : 420,
       reducedMotion: this.inputs.reducedMotion,
-      openImage: (partIndex: number) => this.media.openQuestionLegacyMedia(this.levelId, this.index, this.hint, partIndex),
+      openImage: (partIndex: number, origins: StarwardImageOrigins) =>
+        this.media.openQuestionLegacyMedia(this.levelId, this.index, this.hint, partIndex, false, origins),
       openVideo: (partIndex: number) => this.media.openQuestionLegacyMedia(this.levelId, this.index, this.hint, partIndex),
       playVideo: (partIndex: number) => this.media.openQuestionLegacyMedia(this.levelId, this.index, this.hint, partIndex, true),
       openLink: (href: string) => this.clues.openQuestionLegacyLink(this.levelId, this.index, this.hint, href) })
@@ -203,8 +205,8 @@ export struct GameplayQuestionCard {
                   groupId: levelId === this.activeQuestionId ? `question-images-${index}` :
                     `question-preview-${this.levelById(levelId)?.position || 0}-${index}`,
                   maxHeight: this.questionMediaHeight(), reducedMotion: this.inputs.reducedMotion,
-                  opened: (imageIndex: number) => {
-                    if (levelId === this.activeQuestionId) { this.media.openImages(index, imageIndex); }
+                  opened: (imageIndex: number, origins: StarwardImageOrigins) => {
+                    if (levelId === this.activeQuestionId) { this.media.openImages(index, imageIndex, origins); }
                   } }).borderRadius(STARWARD_RADIUS_CONTROL).clip(true)
               }
             }, (block: GameplayContentBlock, index: number) =>

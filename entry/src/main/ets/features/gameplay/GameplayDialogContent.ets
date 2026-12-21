@@ -1,14 +1,14 @@
+import { StarwardImageOrigins } from '../../ui/media/StarwardImageOrigins';
 import { StarwardClueTextDialog } from './ui/StarwardClueTextDialog';
 import { StarwardCombinationDialog } from '../../ui/primitives/StarwardCombinationDialog';
 import { StarwardCombinationNotice } from '../../ui/primitives/StarwardCombinationNotice';
-import { StarwardImageViewerCover } from '../../ui/media/StarwardImageViewer';
+import { StarwardMediaCover } from '../../ui/media/StarwardMediaCover';
 import { StarwardRankUpDialog } from './ui/StarwardRankUpDialog';
 import { GameplayClueFlow } from './GameplayClueFlow';
 import { ClueDialogRequest, CompletionNoticeRequest, GameplayDialogHost, RankDialogRequest } from './GameplayDialogHost';
 import { GameplayMediaController } from './GameplayMediaController';
 import { GameplayPageInputs } from './GameplayPageInputs';
 import { celebrationNoticeWidth, clueDialogHeight, clueDialogWidth } from './GameplayScrollCoordinator';
-import { gameplayVideoViewer } from './GameplaySheetContent';
 
 @ComponentV2
 export struct GameplayClueDialogContent {
@@ -30,7 +30,7 @@ export struct GameplayClueDialogContent {
               !this.media.viewer.visible && !this.media.viewer.closing &&
               !this.media.videoViewer.visible && !this.media.videoViewer.closing,
             reducedMotion: this.inputs.reducedMotion, acknowledge: () => this.dialogs.closeClueDialog(),
-            openImage: (index: number) => this.clues.openInlineClueMedia(this.request, index),
+            openImage: (index: number, origins: StarwardImageOrigins) => this.clues.openInlineClueMedia(this.request, index, false, origins),
             openVideo: (index: number) => this.clues.openInlineClueMedia(this.request, index),
             playVideo: (index: number) => this.clues.openInlineClueMedia(this.request, index, true),
             openLink: (href: string) => this.clues.openClueLink(this.request, href) })
@@ -43,15 +43,14 @@ export struct GameplayClueDialogContent {
               !this.media.viewer.visible && !this.media.viewer.closing &&
               !this.media.videoViewer.visible && !this.media.videoViewer.closing,
             reducedMotion: this.inputs.reducedMotion, close: () => this.dialogs.closeClueDialog(),
-            openImage: (index: number) => this.clues.openInlineClueMedia(this.request, index),
+            openImage: (index: number, origins: StarwardImageOrigins) => this.clues.openInlineClueMedia(this.request, index, false, origins),
             openVideo: (index: number) => this.clues.openInlineClueMedia(this.request, index),
             playVideo: (index: number) => this.clues.openInlineClueMedia(this.request, index, true),
             openLink: (href: string) => this.clues.openClueLink(this.request, href) })
         }
-        StarwardImageViewerCover({ model: this.media.viewer, active: this.inputs.foreground, reducedMotion: this.inputs.reducedMotion })
-        Column() {}.width(0).height(0)
-          .bindContentCover(this.media.videoViewer.visible, gameplayVideoViewer(this.media, this.inputs),
-            this.media.videoViewerOptions())
+        StarwardMediaCover({ model: this.media.viewer, active: this.inputs.foreground, reducedMotion: this.inputs.reducedMotion })
+        StarwardMediaCover({ model: this.media.videoViewer, active: this.inputs.foreground,
+          reducedMotion: this.inputs.reducedMotion })
       }.width(clueDialogWidth(this.inputs))
     }
   }

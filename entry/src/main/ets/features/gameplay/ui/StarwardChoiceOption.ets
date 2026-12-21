@@ -1,3 +1,4 @@
+import { StarwardImageOrigins } from '../../../ui/media/StarwardImageOrigins';
 import { curves } from '@kit.ArkUI';
 import { QuestionImageCache } from '../../../platform/media/QuestionImageCache';
 import { ManagedQuestionImage, recordQuestionImage } from '../../../ui/media/ManagedQuestionImage';
@@ -70,7 +71,8 @@ export struct StarwardChoiceOption {
   @Param mediaEnabled: boolean | undefined = undefined;
   @Param reducedMotion: boolean = true;
   @Event chosen: () => void = () => {};
-  @Event opened: () => void = () => {};
+  private readonly origins: StarwardImageOrigins = new StarwardImageOrigins();
+  @Event opened: (origins: StarwardImageOrigins) => void = () => {};
   @Event videoOpened: () => void = () => {};
   @Local private image: ManagedQuestionImage = new ManagedQuestionImage(undefined, (state, status, value, hit) => {
     recordQuestionImage(this.imageId, state, status, value, hit);
@@ -81,7 +83,7 @@ export struct StarwardChoiceOption {
     this.loadImage();
   }
 
-  aboutToDisappear(): void { this.image.unmount(); }
+  aboutToDisappear(): void { this.origins.update(0, 0); this.image.unmount(); }
 
   private canOpenMedia(): boolean {
     return this.mediaEnabled ?? this.editable;
@@ -104,8 +106,16 @@ export struct StarwardChoiceOption {
       if (this.image.value !== undefined && this.image.state === 'ready') {
         // Keep photo pixels outside the native Button's disabled-opacity layer.
         // The sibling Button still owns the entire thumbnail's interaction.
+        if (this.origins.transitionId(0)) {
+          Image(this.image.value.pixels).width('100%').height(129).objectFit(ImageFit.Cover)
+            .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+            .transition(TransitionEffect.IDENTITY)
+        }
         Image(this.image.value.pixels).id(this.imageId + '-pixels').width('100%').height(129)
-          .objectFit(ImageFit.Cover).draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+          .objectFit(ImageFit.Cover)
+          .geometryTransition(this.reducedMotion ? '' : this.origins.transitionId(0), { follow: true })
+          .transition(this.reducedMotion ? TransitionEffect.IDENTITY : TransitionEffect.OPACITY)
+          .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
         Button({ type: ButtonType.Normal }) {
           Column() {}.width('100%').height(129).accessibilityLevel('no')
         }.id(this.imageId + '-open').width('100%').height(129).padding(0).borderRadius(0)
@@ -113,7 +123,7 @@ export struct StarwardChoiceOption {
           .accessibilityText(`查看选项 ${this.optionKey} 图片`).onClick(() => {
             if (this.canOpenMedia() && this.image.state === 'ready' && this.image.value !== undefined &&
               this.ownerIsCurrent(this.ownerKey)) {
-              this.opened();
+              this.opened(this.origins);
             }
           })
       } else if (this.image.state === 'loading') {
@@ -133,6 +143,7 @@ export struct StarwardChoiceOption {
         }.width('100%').align(Alignment.Center)
       }
     }.id(this.imageId + '-frame').width('100%').height(130).backgroundColor($r('app.color.media_surface'))
+      .onVisibleAreaChange([0], (_visible: boolean, ratio: number) => this.origins.update(0, ratio))
       .border({ width: { top: 1, left: 0, right: 0, bottom: 0 }, color: $r('app.color.border_strong') })
   }
 

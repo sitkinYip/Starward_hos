@@ -1,3 +1,5 @@
+import { StarwardRingLabel } from '../ui/primitives/StarwardRingLabel';
+
 type WidgetMark = 'orbit' | 'reward' | 'quiet' | 'missing' | 'rank' | 'spark' | 'inbox';
 
 @ComponentV2
@@ -115,6 +117,8 @@ export struct WidgetRing {
     return this.avatarKey.length > 0 && this.decodedAvatarKey === this.avatarKey;
   }
 
+  private strokeWidth(): number { return this.diameter > 70 ? 4.5 : 3.8; }
+
   @Builder
   private rankCenter() {
     if (!this.avatarReady()) {
@@ -141,17 +145,15 @@ export struct WidgetRing {
         Progress({ value: Math.min(this.value, this.total), total: Math.max(1, this.total), type: ProgressType.Ring })
           .width(this.diameter).height(this.diameter).color(this.rank ? $r('app.color.reward') : $r('app.color.accent'))
           .backgroundColor($r('app.color.accent_soft'))
-          .style({ strokeWidth: this.diameter > 70 ? 4.5 : 3.8, enableSmoothEffect: false })
+          .style({ strokeWidth: this.strokeWidth(), enableSmoothEffect: false })
           .accessibilityLevel('no')
       }
       if (this.rank) {
         this.rankCenter()
       } else {
         if (this.total > 0) {
-          Text() {
-            Span(this.value.toString()).fontSize(this.diameter > 70 ? 23 : 19).fontWeight(FontWeight.Medium)
-            Span('/' + this.total).fontSize(this.diameter > 70 ? 14 : 12).fontColor($r('app.color.muted'))
-          }.fontFeature("'tnum' 1").fontColor($r('app.color.strong')).maxLines(1)
+          StarwardRingLabel({ value: this.value, total: this.total, diameter: this.diameter, stroke: this.strokeWidth(),
+            valueSize: this.diameter > 70 ? 23 : 19, totalSize: this.diameter > 70 ? 14 : 12 })
         } else {
           WidgetText({ value: '—', textSize: 19, color: $r('app.color.muted') })
         }

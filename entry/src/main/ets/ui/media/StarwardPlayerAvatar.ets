@@ -76,8 +76,9 @@ export struct StarwardPlayerAvatar {
         Text(this.initial()).fontSize(this.avatarSize * 0.44).fontColor($r('app.color.accent_text'))
           .maxLines(1).accessibilityLevel('no')
       }
-    }.width(this.avatarSize).height(this.avatarSize).borderRadius(this.avatarSize / 2).clip(true)
-      .backgroundColor($r('app.color.surface')).border({ width: 1, color: this.outlineTint })
+    }.width(this.avatarSize).height(this.avatarSize)
+      .backgroundColor($r('app.color.surface'))
+      .border({ width: 1, radius: this.avatarSize / 2, color: this.outlineTint }).clip(true)
       .accessibilityText(`${this.name || '冒险者'}的头像`).accessibilityLevel('no')
   }
 }

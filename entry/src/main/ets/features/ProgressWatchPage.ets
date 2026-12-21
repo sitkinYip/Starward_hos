@@ -237,7 +237,8 @@ export struct ProgressWatchPage {
           Text('暂无可查看的场次进度。').fontSize(14).fontColor($r('app.color.muted'))
         } else if (this.model.loading) {
           Row({ space: 10 }) {
-            LoadingProgress().width(23).height(23).color($r('app.color.accent')).accessibilityLevel('no')
+            LoadingProgress().width(23).height(23).color($r('app.color.accent'))
+              .enableLoading(!this.reducedMotion).accessibilityLevel('no')
             Text('正在读取进度…').fontSize(14).fontColor($r('app.color.muted'))
           }.width('100%').constraintSize({ minHeight: 44 })
         } else {

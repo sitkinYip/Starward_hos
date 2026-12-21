@@ -147,7 +147,7 @@ export struct StarwardAvatarCrop {
         Text('拖动照片或双指缩放，选择正方形范围。确认后保存资料即可上传。')
           .fontSize(13).fontColor($r('app.color.muted'))
         if (this.loading) {
-          LoadingProgress().width(40).height(40)
+          LoadingProgress().width(40).height(40).enableLoading(!this.reducedMotion).accessibilityLevel('no')
           Text('正在准备照片…').id('avatar-crop-loading').fontColor($r('app.color.muted'))
         } else if (this.pixels !== undefined) {
           Stack({ alignContent: Alignment.TopStart }) {

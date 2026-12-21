@@ -7,6 +7,7 @@ export struct PrimaryAction {
   @Param nodeId: string = 'primary-action';
   @Param actionEnabled: boolean = true;
   @Param arrow: boolean = false;
+  @Param softShadow: boolean = false;
   @Param fullWidth: boolean = true;
   @Param minHeight: number = 52;
   @Param minWidth: number = 0;
@@ -19,13 +20,14 @@ export struct PrimaryAction {
   @Param description: string = '';
   @Param reducedMotion: boolean = true;
   @Event action: () => void = () => {};
+  @Local private buttonHeight: number = 0;
   @Local private buttonWidth: number = 0;
 
   @Builder
   private highlight() {
-    if (this.buttonWidth > 0) {
-      StarwardTopEdgeHighlight({ radius: this.minHeight / 2, color: $r('app.color.btn_highlight'),
-        lineWidth: this.buttonWidth })
+    if (this.buttonWidth > 0 && this.buttonHeight > 0) {
+      StarwardTopEdgeHighlight({ radius: Math.min(this.buttonWidth, this.buttonHeight) / 2,
+        color: $r('app.color.btn_highlight'), lineWidth: this.buttonWidth })
     }
   }
 
@@ -48,11 +50,18 @@ export struct PrimaryAction {
       .linearGradient(starwardAccentGradient()).overlay(this.highlight(), { align: Alignment.Top })
       .onSizeChange((_previous: SizeOptions, size: SizeOptions) => {
         const width: number = Number(size.width);
+        const height: number = Number(size.height);
+        if (Number.isFinite(height) && height > 0 && height !== this.buttonHeight) { this.buttonHeight = height; }
         if (Number.isFinite(width) && width > 0 && width !== this.buttonWidth) { this.buttonWidth = width; }
       })
       .shadow(this.actionEnabled ? starwardShadow(this.getUIContext(),
-        { radiusVp: 20, offsetYVp: 6, color: $r('app.color.glow_accent'), fill: true }) : undefined)
-      .opacity(this.actionEnabled ? 1 : 0.52).clickEffect(starwardPress(this.reducedMotion, this.actionEnabled))
+        { radiusVp: this.softShadow ? 12 : 20, offsetYVp: this.softShadow ? 3 : 6,
+          color: this.softShadow ? $r('app.color.glow_accent_soft') : $r('app.color.glow_accent'), fill: true }) : undefined)
+      .stateStyles({
+        normal: { .opacity(this.actionEnabled ? 1 : 0.52) },
+        pressed: { .opacity(this.reducedMotion ? 0.76 : 1) },
+        disabled: { .opacity(0.52) }
+      }).clickEffect(starwardPress(this.reducedMotion, this.actionEnabled))
       .enabled(this.actionEnabled).defaultFocus(this.initialFocus).accessibilityText(this.label)
       .accessibilityDescription(this.description)
       .onClick(() => this.action())

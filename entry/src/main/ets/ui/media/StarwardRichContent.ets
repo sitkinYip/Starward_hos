@@ -1,4 +1,5 @@
-import { LegacyRichBlock, legacyRichBlocks } from '../../business/LegacyRichContent';
+import { StarwardImageOrigins } from './StarwardImageOrigins';
+import { LegacyRichBlock, legacyImageSources, legacyRichBlocks } from '../../business/LegacyRichContent';
 import { QuestionImageCache } from '../../platform/media/QuestionImageCache';
 import { StarwardClueParagraph } from './StarwardClueParagraph';
 import { StarwardQuestionImages } from './StarwardQuestionImages';
@@ -32,7 +33,8 @@ export struct StarwardRichContent {
   @Param maxMediaHeight: number = 420;
   @Param mediaMargin: number = 0;
   @Param reducedMotion: boolean = true;
-  @Event openImage: (partIndex: number) => void = () => {};
+  private readonly origins: StarwardImageOrigins = new StarwardImageOrigins();
+  @Event openImage: (partIndex: number, origins: StarwardImageOrigins) => void = () => {};
   @Event openVideo: (partIndex: number) => void = () => {};
   @Event playVideo: (partIndex: number) => void = () => {};
   @Event openLink: (href: string) => void = () => {};
@@ -59,7 +61,7 @@ export struct StarwardRichContent {
         StarwardVideoPoster({ source: block.poster, ownerKey: this.ownerKey, ownerIsCurrent: this.ownerIsCurrent,
           imageCache: this.imageCache, active: this.active, nodeId: `${this.nodeId}-video-${index}-inline`,
           playLabel: this.videoPlayLabel || (this.clueBody ? '播放线索视频' : '播放题目视频'),
-          maxHeight: this.maxMediaHeight, playable: this.active && this.interactive && !this.playingAt(index),
+          embedded: true, maxHeight: this.maxMediaHeight, playable: this.active && this.interactive && !this.playingAt(index),
           play: () => this.playVideo(index) })
           .opacity(this.playingAt(index) ? 0 : 1)
           .accessibilityLevel(this.playingAt(index) ? 'no-hide-descendants' : 'auto')
@@ -73,9 +75,10 @@ export struct StarwardRichContent {
           Column() {
             StarwardInlineVideo({ model: this.inlineVideo, sessionId: this.inlineVideo.sessionId,
               nodeId: `${this.nodeId}-video-${index}-inline`, reducedMotion: this.reducedMotion })
-          }.width('100%').height(this.posterHeights.get(index) ?? 182).position({ x: 0, y: 0 })
+          }.width('100%').height(this.posterHeights.get(index) ?? 180).position({ x: 0, y: 0 })
         }
-      }.width('100%').borderRadius(STARWARD_RADIUS_CONTROL).clip(true)
+      }.width('100%').backgroundColor($r('app.color.media_surface'))
+        .border({ width: 1, radius: STARWARD_RADIUS_CONTROL, color: $r('app.color.border_strong') }).clip(true)
       SecondaryAction({ label: '展开视频', nodeId: `${this.nodeId}-video-${index}-open`, tone: 'outlined',
         horizontalInset: 14, fontSize: 13, reducedMotion: this.reducedMotion,
         actionEnabled: this.active && this.interactive, action: () => {
@@ -93,17 +96,18 @@ export struct StarwardRichContent {
               .fontSize(this.textSize).fontWeight(this.textWeight).lineHeight(this.lineHeight).fontColor(this.color)
           } else {
             StarwardClueParagraph({ spans: block.spans, paragraphId: this.paragraphId(index), color: this.color,
-              textSize: this.clueBody ? 16 : this.textSize, textWeight: this.textWeight, lineHeight: this.lineHeight,
+              textSize: this.textSize, textWeight: this.textWeight, lineHeight: this.lineHeight,
               active: this.active && this.interactive, allowInternal: !this.clueBody,
               openLink: (href: string) => this.openLink(href) })
           }
         } else if (this.showMedia && block.kind === 'image') {
-          StarwardQuestionImages({ sources: [block.url], ownerKey: this.ownerKey, imageCache: this.imageCache,
+          StarwardQuestionImages({ sources: [block.url], origins: this.origins,
+            firstOrdinal: legacyImageSources(this.blocks.slice(0, index)).length, ownerKey: this.ownerKey, imageCache: this.imageCache,
             ownerIsCurrent: this.ownerIsCurrent, active: this.active, availableWidth: this.availableWidth,
             groupId: `${this.nodeId}-${this.clueBody ? 'inline' : 'image'}-${index}`,
             imageLabel: this.imageLabel || (this.clueBody ? '线索图片' : '题目图片'), maxHeight: this.maxMediaHeight,
             reducedMotion: this.reducedMotion, reserveLoadingSpace: this.reserveImageSpace,
-            opened: () => { if (this.active && this.interactive) { this.openImage(index); } } })
+            opened: () => { if (this.active && this.interactive) { this.openImage(index, this.origins); } } })
             .margin({ top: this.mediaMargin, bottom: this.mediaMargin })
         } else if (this.showMedia && block.kind === 'video') {
           this.video(block, index)

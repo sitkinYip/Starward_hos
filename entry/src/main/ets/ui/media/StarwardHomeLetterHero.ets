@@ -1,3 +1,4 @@
+import { StarwardImageOrigins } from './StarwardImageOrigins';
 import { window } from '@kit.ArkUI';
 import { hasHomeLetterMessage, HomeLetter, isPureHomeLetterLottie, showsHomeLetterAction,
   showsHomeLetterHero } from '../../business/HomeLetter';
@@ -23,7 +24,8 @@ export struct StarwardHomeLetterHero {
   @Param active: boolean = false;
   @Param reducedMotion: boolean = true;
   @Event fullscreen: () => void = () => {};
-  @Event previewHero: () => void = () => {};
+  private readonly origins: StarwardImageOrigins = new StarwardImageOrigins();
+  @Event previewHero: (origins: StarwardImageOrigins) => void = () => {};
   @Local private poster: ManagedQuestionImage = new ManagedQuestionImage();
 
   aboutToAppear(): void {
@@ -31,7 +33,7 @@ export struct StarwardHomeLetterHero {
     this.loadPoster();
   }
 
-  aboutToDisappear(): void { this.poster.unmount(); }
+  aboutToDisappear(): void { this.origins.update(0, 0); this.poster.unmount(); }
 
   private posterSource(): string {
     return this.letter.heroType === 'image' ? this.letter.heroUrl : this.letter.heroPosterUrl;
@@ -122,9 +124,17 @@ export struct StarwardHomeLetterHero {
     } else if (this.stageVisible()) {
       Stack() {
         if (this.poster.value !== undefined && this.motion.state !== 'ready') {
+          if (this.origins.transitionId(0)) {
+            Image(this.poster.value.pixels).width('100%').height('100%')
+              .objectFit(this.immersive() ? ImageFit.Contain : ImageFit.Cover)
+              .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+              .transition(TransitionEffect.IDENTITY)
+          }
           Image(this.poster.value.pixels).id('home-letter-poster').width('100%').height('100%')
             .objectFit(this.immersive() || this.letter.heroType === 'lottie' ? ImageFit.Contain : ImageFit.Cover)
             .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+            .geometryTransition(this.reducedMotion || this.letter.heroType !== 'image' ? '' : this.origins.transitionId(0), { follow: true })
+            .transition(this.reducedMotion ? TransitionEffect.IDENTITY : TransitionEffect.OPACITY)
         } else if (this.motion.showsRing()) {
           this.loading()
         }
@@ -144,9 +154,10 @@ export struct StarwardHomeLetterHero {
         } else if (this.immersive() && this.letter.heroType === 'image' && this.poster.value !== undefined) {
           Button({ type: ButtonType.Normal }).id('home-letter-preview').width('100%').height('100%')
             .backgroundColor(Color.Transparent).accessibilityText('放大查看信件主图')
-            .enabled(this.active).onClick(() => this.previewHero())
+            .enabled(this.active).onClick(() => this.previewHero(this.origins))
         }
       }.id('home-letter-hero').width(this.immersive() ? this.stageSize.width : '100%').constraintSize({ maxWidth: '100%' })
+      .onVisibleAreaChange([0], (_visible: boolean, ratio: number) => this.origins.update(0, ratio))
         .aspectRatio(this.stageRatio()).backgroundColor(this.stageColor())
         .hitTestBehavior(isPureHomeLetterLottie(this.letter) ? HitTestMode.Block : HitTestMode.Default)
         .border({ width: this.letter.template === 'welcome' ? 1 : 0, color: $r('app.color.accent_border'),

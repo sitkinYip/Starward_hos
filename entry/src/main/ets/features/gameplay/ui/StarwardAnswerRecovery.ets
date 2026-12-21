@@ -92,7 +92,7 @@ export struct StarwardAnswerRecovery {
               .fillColor($r('app.color.accent_text')).accessibilityLevel('no')
           }.width(88).height(88).borderRadius(44).backgroundColor($r('app.color.accent_soft'))
             .margin({ top: 8, bottom: 28 }).accessibilityLevel('no-hide-descendants')
-          Text('旅途信号 · 暂时中断').fontFamily('monospace').fontWeight(FontWeight.Medium)
+          Text('旅途信号 · 暂时中断').fontFeature("'tnum' 1").fontWeight(FontWeight.Medium)
             .fontSize(11).lineHeight('14fp').letterSpacing('1.8fp').fontColor($r('app.color.accent_text'))
           Text('答案还在，等待回音').fontFamily(this.displayFont).fontWeight(FontWeight.Medium)
             .fontSize(24).lineHeight('31.2fp').fontColor($r('app.color.strong'))

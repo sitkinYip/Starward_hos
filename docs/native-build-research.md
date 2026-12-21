@@ -1,6 +1,47 @@
 # 本机原生构建与测试入口核验
 
+## 2026-12-21 媒体开合防闪
+
+在仓库根目录运行以下命令，保留真实报告和编译日志。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/ui-polish-20261221/phase7"
+scripts/hm.sh build && scripts/hm.sh lint && scripts/hm.sh test
+```
+
+根工程 Debug 成功，ArkTS 报 32 条警告，其中 3 条为首页信两种模板已有的同名节点。私有预览 Debug 成功，29 条警告。Lint 为 0 错误、0 警告，另有信纸模糊建议 1 条。Hypium 的 `hypium-result.txt` 和 `local-test-summary.json` 均为 797 项通过，失败、错误和忽略均为 0。新增用例覆盖关闭途中保留显示引用、重开和过期回调。
+
+沿用第六轮私有工程、签名和只读代理。同步 `entry/src` 时排除 `integration.json` 与 `integration-ca.pem`。私有工程执行 `scripts/hm.sh build` 后，从根目录运行 `python3 artifacts/private/ui-polish-20261221/verify.py`，验签并核对包名、隔离端点、CA、USB 和 474 项同源文件。仅在私有工程运行 `scripts/hm.sh run --skip-build` 安装启动。验收包 SHA-256 为 `7c99b7e2abada6e2551da71499a0bce5382a0840673d899e45adec75651406cd`。
+
+设备无 `aa screenrecord`，使用 DevEco Studio 投屏插件的 `startImageScreenCapture` 连续采集，保留原顺序和接收时间。上述目录的 `light`、`dark`、`lightvideo`、`darkvideo` 各有原始流、帧索引和 JPEG 目录。按同一固定区域复核清晰度变化，结合共享图轮廓和整屏亮度逐帧检查。采样间隔可变，未插帧。见[逐状态记录](feature-acceptance-matrix.md#2026-12-21-媒体预览渐进磨砂)。
+
+## 2026-12-21 看图器共享转场与识图
+
+证据目录为 `artifacts/private/ui-polish-20261221/phase6`。根工程保持原有本机配置，复查命令如下。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/ui-polish-20261221/phase6"
+scripts/hm.sh build && scripts/hm.sh lint && scripts/hm.sh test
+```
+
+主工程和私有预览 Debug 均构建成功，29 条 ArkTS 警告与第五轮按相对文件、行、列对照一致。Lint 的 `lint.json` 为 0 错误、0 警告，原有信纸模糊建议 1 条。核对 `local-test-summary.json` 和 `hypium-result.txt`，796 个用例全部成功，失败、错误、忽略均为 0。临时换回按舞台计算平移的旧公式，`limitsPanningToOverflowOfEachFittedAxis` 检出短边越界 36vp，恢复后重跑全量通过。
+
+沿用第五轮私有预览工程，排除隔离配置与证书同步源码。私有 `verify.py` 核对 474 个文件、HAP、Profile、调试标记、隔离端点、CA 和已连接 USB 目标，通过后在预览工程执行 `scripts/hm.sh run --skip-build`。见 `preview-build.log`、`verification.log`、`install.log`。仅覆盖安装 `com.sitkin.starward.preview`，浏览固定库期间临时拦截业务写入。交互范围见[看图器逐状态记录](feature-acceptance-matrix.md#2026-12-21-看图器贴图画框共享转场和系统识图)。
+
 核验日期：2026-10-27。本文是工程创建前的工具与模板核验，不代表应用已经构建、签名或通过测试。实际执行结果以 `docs/toolchain-and-tools.md` 或首切片验收记录为准。
+
+## 2026-12-21 双主题媒体预览
+
+在仓库根目录使用本机固定工具链，报告写入私有目录。复验时另选空目录保留原始结果。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/ui-polish-20261221/phase5"
+scripts/hm.sh build && scripts/hm.sh lint && scripts/hm.sh test
+```
+
+- Debug 构建成功；`build.log` 中 29 条 ArkTS 警告的文件、行、列与上一轮完全一致。`lint.json` 为 0 错误、0 警告，保留 `NarrativeLetterSubcomponents.ets:186` 的一条既有建议。`local-test-summary.json` 与 Hypium 原始 `test_result.txt` 核对：792 项成功，失败、忽略均为 0。
+- 私有预览工程在 `artifacts/private/ui-polish-20261221/preview`。同步 `entry/src` 时排除本机 `integration.json` 与 `integration-ca.pem`，在预览工程执行 `scripts/hm.sh build`。核对 472 个源文件、签名、Profile、预览包名、CA、端点和 USB 目标后，使用该工程 `scripts/hm.sh run --skip-build` 安装并启动。对应 `preview-build.log`、`verification.log`、`install.log`。未构建或安装正式发布包。
+- 真机证据为同目录 `proof-*.png` 及同名 UiTest 布局树。使用固定预览账号已完成场次，业务写入由临时只读转发拦截；不在固定库构造媒体或故障数据。具体范围见[逐状态验收](feature-acceptance-matrix.md#2026-12-21-双主题媒体预览)。
 
 ## 2026-12-15 星海信笺封面文案
 

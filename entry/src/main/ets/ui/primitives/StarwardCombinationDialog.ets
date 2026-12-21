@@ -1,3 +1,4 @@
+import { StarwardImageOrigins } from '../media/StarwardImageOrigins';
 import { UIUtils } from '@kit.ArkUI';
 import { GameplayClue } from '../../business/GameplayModels';
 import { QuestionImageCache } from '../../platform/media/QuestionImageCache';
@@ -5,9 +6,9 @@ import { PrimaryAction } from './PrimaryAction';
 import { StarwardRichContent } from '../media/StarwardRichContent';
 import { StarwardVideoViewerState } from '../media/StarwardVideoViewer';
 import { clueRevealAnimation, StarwardClueDialogDecoration } from '../core/StarwardClueMotion';
-import { STARWARD_RADIUS_PANEL } from '../core/StarwardRadii';
-
-const PANEL_BORDER_WIDTH: number = 1;
+import { StarwardDialogViewport } from './StarwardDialogInnerFrame';
+import { dialogInnerPadding, dialogInnerSize, STARWARD_DIALOG_ACTION_GAP, STARWARD_DIALOG_BORDER,
+  STARWARD_RADIUS_PANEL } from '../core/StarwardRadii';
 
 /** Only the reading viewport shrinks when the dialog reaches its height limit. */
 @ComponentV2
@@ -24,19 +25,22 @@ export struct StarwardCombinationDialog {
   @Param motionEnabled: boolean = false;
   @Param archiveReading: boolean = false;
   @Event acknowledge: () => void = () => {};
-  @Event openImage: (partIndex: number) => void = () => {};
+  @Event openImage: (partIndex: number, origins: StarwardImageOrigins) => void = () => {};
   @Event openVideo: (partIndex: number) => void = () => {};
   @Event playVideo: (partIndex: number) => void = () => {};
   @Event openLink: (href: string) => void = () => {};
   @Local private panelHeight: number = 0;
   @Local private revealed: boolean = true;
 
-  aboutToAppear(): void { this.revealed = !this.revealMotion(); }
+  aboutToAppear(): void {
+    this.revealed = !this.revealMotion();
+  }
 
   private revealMotion(): boolean { return this.motionEnabled && !this.archiveReading; }
   private compact(): boolean { return this.panelWidth + 40 <= 620; }
-  private bodyPadding(): number { return Math.max(24, Math.min(44, (this.panelWidth + 40) * 0.05)); }
-  private footerPadding(): number { return Math.max(20, Math.min(44, (this.panelWidth + 40) * 0.05)); }
+  private bodyPadding(): number { return dialogInnerPadding(this.panelWidth, 24, 44); }
+  private mediaInset(): number { return this.bodyPadding() + STARWARD_DIALOG_BORDER; }
+  private footerPadding(): number { return dialogInnerPadding(this.panelWidth, 20, 44); }
 
   @Builder
   description() {
@@ -48,7 +52,8 @@ export struct StarwardCombinationDialog {
   @Builder
   ackButton(full: boolean) {
     PrimaryAction({ label: this.clue.content.buttonText || '我知道了', nodeId: 'gameplay-combination-ack',
-      minHeight: 46, maxWidth: this.panelWidth - this.footerPadding() * 2, fullWidth: full, horizontalInset: 24,
+      softShadow: true, minHeight: 46, fullWidth: full, horizontalInset: 24,
+      maxWidth: Math.max(0, dialogInnerSize(this.panelWidth) - 2 * this.footerPadding()),
       reducedMotion: this.reducedMotion, action: () => this.acknowledge() })
   }
 
@@ -70,10 +75,10 @@ export struct StarwardCombinationDialog {
               color: $r('app.color.text'), clueBody: true, textSize: 15, lineHeight: '27.75fp',
               maxMediaHeight: Math.min(640, (this.maxHeight + 40) * 0.58),
               availableWidth: this.archiveReading ?
-                Math.max(0, this.panelWidth - 2 * (this.bodyPadding() + PANEL_BORDER_WIDTH)) : 0,
+                Math.max(0, dialogInnerSize(this.panelWidth) - 2 * this.mediaInset()) : 0,
               reserveImageSpace: this.archiveReading,
               mediaMargin: 16, reducedMotion: this.reducedMotion,
-              openImage: (index: number) => this.openImage(index),
+              openImage: (index: number, origins: StarwardImageOrigins) => this.openImage(index, origins),
               openVideo: (index: number) => this.openVideo(index), playVideo: (index: number) => this.playVideo(index),
               openLink: (href: string) => this.openLink(href) })
           }.id('gameplay-combination-content').width('100%').alignItems(HorizontalAlign.Start).margin({ top: 18 })
@@ -81,16 +86,18 @@ export struct StarwardCombinationDialog {
             .scale({ x: this.revealed ? 1 : 0.98, y: this.revealed ? 1 : 0.98 })
             .animation(clueRevealAnimation(this.revealMotion(), 130))
         }.width('100%').alignItems(HorizontalAlign.Start)
-          .padding(this.bodyPadding())
+          .padding({ top: this.bodyPadding(), bottom: this.bodyPadding(), left: this.mediaInset(), right: this.mediaInset() })
       }.id('gameplay-combination-scroll').width('100%').flexShrink(1)
-        .constraintSize({ maxHeight: this.maxHeight })
+        .constraintSize({ maxHeight: dialogInnerSize(this.maxHeight) })
         .align(Alignment.Top).scrollBar(BarState.Off)
       Column() {
         if (this.compact()) {
-          Column({ space: 16 }) {
-            this.description()
-            this.ackButton(true)
-          }.width('100%').alignItems(HorizontalAlign.Start)
+          this.description()
+        }
+        Row().width('100%').height(1).backgroundColor($r('app.color.border'))
+          .margin({ top: this.compact() ? 16 : 0, bottom: STARWARD_DIALOG_ACTION_GAP }).accessibilityLevel('no')
+        if (this.compact()) {
+          this.ackButton(true)
         } else {
           Row({ space: 16 }) {
             Column() {
@@ -100,10 +107,9 @@ export struct StarwardCombinationDialog {
           }.width('100%').alignItems(VerticalAlign.Center)
         }
       }.id('gameplay-combination-footer').width('100%').flexShrink(0)
-        .padding({ left: this.footerPadding(), right: this.footerPadding(), top: 16, bottom: 26 })
-        .backgroundColor($r('app.color.glass_floating'))
-        .border({ width: { top: 1 }, color: $r('app.color.border') })
-    }.width('100%').height('auto').constraintSize({ maxHeight: this.maxHeight })
+        .alignItems(HorizontalAlign.Start)
+        .padding({ left: this.footerPadding(), right: this.footerPadding(), bottom: STARWARD_DIALOG_ACTION_GAP })
+    }.width('100%').height('auto').constraintSize({ maxHeight: dialogInnerSize(this.maxHeight) })
   }
 
   build() {
@@ -111,13 +117,15 @@ export struct StarwardCombinationDialog {
       if (this.panelHeight > 2) {
         StarwardClueDialogDecoration({ panelWidth: this.panelWidth - 2, panelHeight: this.panelHeight - 2,
           combination: true, motionEnabled: this.motionEnabled })
-          .position({ x: 0, y: 0 })
+          .position({ x: STARWARD_DIALOG_BORDER, y: STARWARD_DIALOG_BORDER })
       }
-      this.readingPanel()
+      StarwardDialogViewport({ panelWidth: this.panelWidth, panelHeight: this.panelHeight, maxHeight: this.maxHeight }) {
+        this.readingPanel()
+      }
     }.id('gameplay-combination-dialog').width(this.panelWidth)
       .constraintSize({ maxHeight: this.maxHeight })
       .backgroundColor($r('app.color.raised'))
-      .border({ width: PANEL_BORDER_WIDTH, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.border_strong') })
+      .border({ width: STARWARD_DIALOG_BORDER, radius: STARWARD_RADIUS_PANEL, color: $r('app.color.border_strong') })
       .clip(true)
       .onAppear(() => {
         if (!this.revealed) {

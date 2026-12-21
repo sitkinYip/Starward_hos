@@ -1,8 +1,8 @@
+import { StarwardImageOrigins } from '../../ui/media/StarwardImageOrigins';
 import { GameplayContentBlock, GameplayOption } from '../../business/GameplayModels';
 import { StarwardChoiceOption } from './ui/StarwardChoiceOption';
-import { StarwardImageViewerCover } from '../../ui/media/StarwardImageViewer';
+import { StarwardMediaCover } from '../../ui/media/StarwardMediaCover';
 import { STARWARD_RADIUS_CONTROL } from '../../ui/core/StarwardRadii';
-import { StarwardVideoViewer } from '../../ui/media/StarwardVideoViewer';
 import { GameplayHintSheet } from '../GameplayQuestionOverlays';
 import { GameplayViewModel } from '../GameplayViewModel';
 import { GameplayClueFlow } from './GameplayClueFlow';
@@ -14,17 +14,9 @@ import { GameplayLegacyQuestionBody } from './GameplayQuestionCard';
 import { contentBlocks, readableQuestionId, shownAnswer } from './GameplayQuestionProjection';
 
 @Builder
-export function gameplayVideoViewer(media: GameplayMediaController, inputs: GameplayPageInputs) {
-  StarwardVideoViewer({ model: media.videoViewer, sessionId: media.videoViewer.sessionId,
-    motionEnabled: inputs.foreground && !inputs.reducedMotion && media.videoViewer.visible && !media.videoViewer.closing,
-    reducedMotion: inputs.reducedMotion })
-}
-
-@Builder
 export function gameplaySheetMediaCovers(media: GameplayMediaController, inputs: GameplayPageInputs) {
-  StarwardImageViewerCover({ model: media.viewer, active: inputs.foreground, reducedMotion: inputs.reducedMotion })
-  Column() {}.width(0).height(0)
-    .bindContentCover(media.videoViewer.visible, gameplayVideoViewer(media, inputs), media.videoViewerOptions())
+  StarwardMediaCover({ model: media.viewer, active: inputs.foreground, reducedMotion: inputs.reducedMotion })
+  StarwardMediaCover({ model: media.videoViewer, active: inputs.foreground, reducedMotion: inputs.reducedMotion })
 }
 
 @ComponentV2
@@ -57,7 +49,7 @@ export struct GameplayChoiceOptionsContent {
               this.dialogs.closeGameplaySheet();
             }
           },
-          opened: () => this.media.openOptionImage(key), videoOpened: () => this.media.openOptionVideo(key) })
+          opened: (origins: StarwardImageOrigins) => this.media.openOptionImage(key, origins), videoOpened: () => this.media.openOptionVideo(key) })
       }, (key: string) => key)
     }.id('gameplay-choice-options').width('100%')
   }

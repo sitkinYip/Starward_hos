@@ -111,7 +111,7 @@ export struct StarwardMailboxRow {
         Button({ type: ButtonType.Normal }) {
           Image($r('app.media.icon_dots_three')).width(22).height(22).objectFit(ImageFit.Contain)
             .fillColor($r('app.color.subtle')).accessibilityLevel('no')
-        }.id(this.actionId).width(40).height(44).padding(0).margin({ right: 6 })
+        }.id(this.actionId).width(44).height(44).padding(0).margin({ right: 6 })
           .borderRadius(STARWARD_RADIUS_ROUND).backgroundColor(Color.Transparent).stateEffect(this.motionEnabled)
           .enabled(!this.reading).accessibilityText('来信操作')
           .bindMenu([{ value: '标为已读', action: () => this.markRead() }],

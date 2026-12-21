@@ -1,10 +1,10 @@
 import { curves, window } from '@kit.ArkUI';
 import { ClueVideoFile, ClueVideoFileLoader } from '../../platform/media/ClueVideoFile';
-import { ImmersiveSurfaces } from '../../platform/window/ImmersiveSurfaces';
 import { QuestionImageResult } from '../../platform/media/QuestionImageLoader';
 import { VideoFullscreenOrientation } from '../../platform/media/VideoFullscreenOrientation';
 import { safeBottomInset, safeLeftInset, safeRightInset, safeTopInset } from '../core/SafeAreaInsets';
-import { StarwardMediaAmbient, StarwardMediaFrame } from '../core/StarwardClueMotion';
+import { StarwardMediaChrome, StarwardMediaFeedback, StarwardVideoStage } from './StarwardMediaStage';
+import { mediaPanelTop, mediaPanelWidth, mediaStageLimit } from './StarwardMediaLayout';
 import { STARWARD_PAGE_TRANSITION_MS } from '../core/StarwardMotion';
 
 class VideoAttempt {
@@ -35,7 +35,6 @@ export class StarwardVideoViewerState {
   private finished: ((ended: boolean) => void) | undefined = undefined;
   private endedNaturally: boolean = false;
   private fullscreen: boolean = false;
-  private lease: number = 0;
   private readonly embedded: boolean;
   private readonly orientFullscreen: boolean;
   private pausedAt: number = 0;
@@ -50,9 +49,6 @@ export class StarwardVideoViewerState {
     finished?: (ended: boolean) => void, playbackReady?: () => Promise<boolean>,
     poster?: QuestionImageResult, pausedAt: number = 0): boolean {
     if (this.visible || this.closing || source.length === 0 || !ownerCurrent()) { return false; }
-    if (!this.embedded) {
-      try { this.lease = ImmersiveSurfaces.acquireDark(); } catch { return false; }
-    }
     this.sessionId++;
     this.source = source;
     this.ownerCurrent = ownerCurrent;
@@ -157,13 +153,21 @@ export class StarwardVideoViewerState {
   }
 
   validateOwner(): void {
-    if (this.visible && !this.ownerCurrent()) { this.close(this.sessionId, true); }
+    if ((this.visible || (this.closing && this.attempt !== null)) && !this.ownerCurrent()) { this.close(this.sessionId, true); }
   }
 
   close(sessionId: number, immediate: boolean = false): void {
     if (sessionId !== this.sessionId || (!this.visible && !this.closing)) { return; }
     this.visible = false;
     this.closing = !immediate;
+    // 退场期间保留已暂停的画面。失效、内嵌和未就绪视频仍立即释放。
+    if (!immediate && !this.embedded && this.phase === 'ready' && !this.fullscreen &&
+      this.attempt !== null && this.ownerCurrent()) {
+      try {
+        this.attempt.controller.pause();
+        return;
+      } catch { /* 播放器已失效时直接清理。 */ }
+    }
     this.clearAttempt();
     this.loader = null;
     const poster: QuestionImageResult | undefined = this.poster;
@@ -178,7 +182,6 @@ export class StarwardVideoViewerState {
     if (immediate) {
       this.finished = undefined;
       this.endedNaturally = false;
-      this.releaseLease();
     }
   }
 
@@ -187,7 +190,6 @@ export class StarwardVideoViewerState {
     const finished = this.finished;
     const ended: boolean = this.endedNaturally;
     this.close(sessionId, true);
-    this.releaseLease();
     finished?.(ended);
   }
 
@@ -203,12 +205,6 @@ export class StarwardVideoViewerState {
     if (this.orientFullscreen && attempt !== null) { VideoFullscreenOrientation.end(attempt); }
     attempt?.release();
     this.attempt = null;
-  }
-
-  private releaseLease(): void {
-    const lease: number = this.lease;
-    this.lease = 0;
-    if (lease > 0) { ImmersiveSurfaces.releaseDark(lease); }
   }
 }
 
@@ -253,19 +249,11 @@ export struct StarwardInlineVideo {
         Image(this.model.poster.pixels).width('100%').height('100%').objectFit(ImageFit.Contain)
           .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       }
-      if (this.model.phase === 'loading') {
-        LoadingProgress().id(`${this.nodeId}-loading`).width(28).height(28).color($r('app.color.accent'))
-          .enableLoading(!this.reducedMotion).accessibilityText('正在载入视频')
-      } else if (this.model.phase === 'failed') {
-        Column({ space: 4 }) {
-          Text('视频加载失败').id(`${this.nodeId}-error`).fontSize(13).fontColor($r('app.color.muted'))
-          Button('重新加载', { type: ButtonType.Capsule }).id(`${this.nodeId}-retry`)
-            .constraintSize({ minHeight: 44, minWidth: 88 }).fontSize(13).fontColor($r('app.color.accent_text'))
-            .backgroundColor(Color.Transparent).onClick(() => this.model.retry(this.sessionId))
-        }
+      if (this.model.phase === 'loading' || this.model.phase === 'failed') {
+        StarwardMediaFeedback({ prefix: this.nodeId, failed: this.model.phase === 'failed',
+          reducedMotion: this.reducedMotion, retry: () => this.model.retry(this.sessionId) })
       }
-    }.width('100%').height('100%').backgroundColor($r('app.color.media_surface'))
-      .border({ width: 1, color: $r('app.color.border_strong') }).clip(true)
+    }.width('100%').height('100%').backgroundColor($r('app.color.media_cinema'))
   }
 }
 
@@ -301,10 +289,7 @@ export struct StarwardVideoViewer {
   }
 
   private availableHeight(): number { return this.windowSize.height - this.safeTop() - this.safeBottom(); }
-  private panelWidth(): number {
-    const width: number = this.availableWidth();
-    return Math.max(1, Math.min(1100, width - (width <= 620 ? 28 : 56)));
-  }
+  private panelWidth(): number { return mediaPanelWidth(this.availableWidth()); }
 
   private aspect(): number {
     const file: ClueVideoFile | null | undefined = this.model.attempt?.file;
@@ -313,7 +298,7 @@ export struct StarwardVideoViewer {
 
   private stageWidth(): number {
     const natural: number = this.model.attempt?.file?.width || this.panelWidth();
-    return Math.max(1, Math.min(this.panelWidth(), natural, Math.max(1, this.availableHeight() - 130) * this.aspect()));
+    return Math.max(1, Math.min(this.panelWidth(), natural, mediaStageLimit(this.availableHeight(), 0) * this.aspect()));
   }
 
   private stageHeight(): number { return this.stageWidth() / this.aspect(); }
@@ -331,52 +316,31 @@ export struct StarwardVideoViewer {
           StarwardNativeVideo({ model: this.model, sessionId: this.sessionId, attempt: this.model.attempt,
             nodeId: 'gameplay-video-player', muted: this.muted })
         }.width('100%').height('100%')
-          .opacity(this.awaitingReveal ? 0 : 1).translate({ y: this.awaitingReveal ? 24 : 0 })
-          .scale({ x: this.awaitingReveal ? 0.9 : 1, y: this.awaitingReveal ? 0.9 : 1 })
+          .opacity(this.awaitingReveal ? 0 : 1).translate({ y: this.awaitingReveal ? 10 : 0 })
+          .scale({ x: this.awaitingReveal ? 0.97 : 1, y: this.awaitingReveal ? 0.97 : 1 })
           .animation({ duration: this.motionEnabled && !this.reducedMotion ? STARWARD_PAGE_TRANSITION_MS : 0,
             curve: curves.cubicBezierCurve(0.16, 1, 0.3, 1) })
       }
-      if (this.model.phase === 'loading') {
-        LoadingProgress().id('gameplay-video-loading').width(28).height(28).color($r('app.color.media_viewer_accent'))
-          .enableLoading(!this.reducedMotion).accessibilityText('正在载入视频')
-      } else if (this.model.phase === 'failed') {
-        Column({ space: 4 }) {
-          Text('视频加载失败').id('gameplay-video-error').fontSize(13).lineHeight('22.1fp').fontColor('#b8b7ae')
-          Button('重新加载', { type: ButtonType.Capsule }).id('gameplay-video-retry')
-            .constraintSize({ minHeight: 44, minWidth: 88 }).fontSize(13).fontColor('#f0ecdf')
-            .backgroundColor(Color.Transparent).onClick(() => this.model.retry(this.sessionId))
-        }
+      if (this.model.phase === 'loading' || this.model.phase === 'failed') {
+        StarwardMediaFeedback({ prefix: 'gameplay-video', failed: this.model.phase === 'failed',
+          reducedMotion: this.reducedMotion, retry: () => this.model.retry(this.sessionId) })
       }
-      Column().width('100%').height('100%').border({ width: 1, color: '#29ffebb3' })
-        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-      if (this.model.phase === 'ready') {
-        StarwardMediaFrame({ stageWidth: this.stageWidth(), stageHeight: this.stageHeight(),
-          reducedMotion: this.reducedMotion })
-      }
-    }.id('gameplay-video-stage').width(this.stageWidth()).height(this.stageHeight())
-      .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+    }.width('100%').height('100%')
   }
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      Button('', { type: ButtonType.Normal }).id('gameplay-video-mask').width('100%').height('100%')
-        .backgroundColor('#f0050605').accessibilityLevel('no').onClick(() => this.model.close(this.sessionId))
-      StarwardMediaAmbient({
-        diameter: Math.min(1180, this.availableWidth() * 1.5), motionEnabled: this.motionEnabled
-      }).position({ x: this.safeLeft() + (this.availableWidth() - Math.min(1180, this.availableWidth() * 1.5)) / 2,
-        y: this.safeTop() + (this.availableHeight() - Math.min(1180, this.availableWidth() * 1.5)) / 2 })
-      Stack({ alignContent: Alignment.Center }) {
-        this.stage()
-        Button('×', { type: ButtonType.Circle }).id('gameplay-video-close').width(46).height(46)
-          .fontSize(28).fontWeight(600).fontColor('#f0ecdf').backgroundColor('#d110110e')
-          .border({ width: 1, color: '#55574f' }).position({ x: Math.max(0, this.panelWidth() - 46), y: 0 })
-          .defaultFocus(true)
-          .accessibilityText('关闭媒体预览').onClick(() => this.model.close(this.sessionId))
-      }.width(this.panelWidth()).height(Math.max(46, this.stageHeight()))
-        .position({ x: this.safeLeft() + (this.availableWidth() - this.panelWidth()) / 2,
-          y: this.safeTop() + Math.max(0, (this.availableHeight() - Math.max(46, this.stageHeight())) / 2) })
+      StarwardMediaChrome({ prefix: 'gameplay-video', left: this.safeLeft() + (this.availableWidth() - this.panelWidth()) / 2,
+        topInset: this.safeTop(), panelWidth: this.panelWidth(), reducedMotion: this.reducedMotion,
+        close: () => this.model.close(this.sessionId) })
+      StarwardVideoStage({ stageWidth: this.stageWidth(), stageHeight: this.stageHeight(),
+        content: (): void => { this.stage() } })
+        .position({ x: this.safeLeft() + (this.availableWidth() - this.stageWidth()) / 2,
+          y: this.safeTop() + mediaPanelTop(this.availableHeight(), this.stageHeight()) })
     }.id('gameplay-video-viewer').width('100%').height('100%')
-    .backgroundColor($r('app.color.media_viewer_background'))
-      .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]).accessibilityText('视频播放器')
+      .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT],
+        [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END]).accessibilityText('视频播放器')
+      .transition(this.reducedMotion ? TransitionEffect.IDENTITY :
+        TransitionEffect.opacity(0).combine(TransitionEffect.scale({ x: 1.025, y: 1.025 })))
   }
 }
