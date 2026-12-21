@@ -61,6 +61,7 @@ export class GameplayClueFlow {
   }
 
   dismissFinalDestination(): void {
+    if (this.gate.imageCoverVisible()) { return; }
     this.clearHandoff();
     this.play.dismissFinaleDestination(this.play.completionRevision);
   }
@@ -100,12 +101,13 @@ export class GameplayClueFlow {
     const snapshot: GameplaySnapshot | null = this.play.snapshot;
     if (!this.inputs.foreground || this.inputs.narrativeCovered || this.inputs.playerId.length === 0 ||
       snapshot?.detail.player !== this.inputs.playerId || !this.play.visible || this.play.error.length > 0 ||
-      !this.gate.questionInteractionReady() || this.play.automaticClue !== null || this.play.finaleStage !== 'idle' ||
+      !this.gate.questionPresentationReady() || this.play.automaticClue !== null || this.play.finaleStage !== 'idle' ||
       this.inputs.viewportWidth - this.inputs.leftInset - this.inputs.rightInset < 250 || this.inputs.viewportHeight <= 0) { return null; }
     return nextNarrativeAttention(snapshot, this.play.currentLevel(), this.openedNarrativeIds);
   }
 
   openPendingNarrative(id: string): void {
+    if (!this.gate.questionInteractionReady()) { return; }
     const pending: GameplayClue | null = this.attentionClue();
     if (pending?.id === id) { this.openGrantedNarrative(pending, true); }
   }
@@ -237,6 +239,7 @@ export class GameplayClueFlow {
   }
 
   openFinalDestination(): void {
+    if (this.gate.imageCoverVisible()) { return; }
     const target: GameplayCompletionTarget | null = this.finalDestination();
     if (target === null) { return; }
     if (target.kind === 'narrative') {

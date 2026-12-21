@@ -503,6 +503,9 @@
     { "name": "home_letter_on_invitation_button", "value": "#FBF6EE" },
     { "name": "media_backdrop", "value": "#A6EEF3FB" },
     { "name": "media_backdrop_fallback", "value": "#EBEEF4FB" },
+    { "name": "media_frost", "value": "#55DDEEFF" },
+    { "name": "media_rim", "value": "#C2FFFFFF" },
+    { "name": "media_reset", "value": "#70F8FCFF" },
     { "name": "media_cinema", "value": "#080E1C" }
   ]
 }

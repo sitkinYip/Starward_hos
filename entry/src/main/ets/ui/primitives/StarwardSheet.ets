@@ -1,6 +1,6 @@
 import { LengthMetrics } from '@kit.ArkUI';
 import { StarwardMaterial } from '../core/StarwardMaterial';
-import { STARWARD_RADIUS_PANEL } from '../core/StarwardRadii';
+import { STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../core/StarwardRadii';
 
 /** Native semi-modal surface shared by the app's bottom drawers. */
 export class StarwardSheetStyle {
@@ -26,16 +26,30 @@ export struct StarwardSheetHeader {
   @Param closeLabel: string = '关闭';
   @Param dismissible: boolean = true;
   @Param compact: boolean = false;
+  @Param highlighted: boolean = false;
   @Param leftInset: number = 0;
   @Param rightInset: number = 0;
   @Event close: () => void = () => {};
 
   build() {
     Row({ space: 12 }) {
-      Text(this.title).id(this.titleId).layoutWeight(1).fontSize(this.compact ? 12 : 16)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(this.compact ? $r('app.color.muted') : $r('app.color.strong'))
-        .wordBreak(WordBreak.BREAK_WORD)
+      if (this.highlighted) {
+        Row() {
+          Row({ space: 6 }) {
+            Circle().width(6).height(6).flexShrink(0).fill($r('app.color.accent')).accessibilityLevel('no')
+            Text(this.title).id(this.titleId).accessibilityLevel('yes')
+              .fontSize(12).fontWeight(FontWeight.Medium).fontColor($r('app.color.accent_text'))
+              .wordBreak(WordBreak.BREAK_WORD).flexShrink(1)
+          }.width(LayoutPolicy.wrapContent).padding({ left: 10, right: 10, top: 4, bottom: 4 })
+            .backgroundColor($r('app.color.accent_soft'))
+            .border({ width: 1, radius: STARWARD_RADIUS_ROUND, color: $r('app.color.accent_border') })
+        }.layoutWeight(1)
+      } else {
+        Text(this.title).id(this.titleId).layoutWeight(1).fontSize(this.compact ? 12 : 16)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.compact ? $r('app.color.muted') : $r('app.color.strong'))
+          .wordBreak(WordBreak.BREAK_WORD)
+      }
       if (this.dismissible) {
         Button({ type: ButtonType.Circle }) {
           Image($r('app.media.icon_close_bold')).width(15).height(15)

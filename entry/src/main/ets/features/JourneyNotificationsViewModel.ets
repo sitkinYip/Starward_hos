@@ -40,6 +40,7 @@ export class JourneyNotificationsViewModel implements AccountScoped {
   private timer: number = -1;
   private questDelayTimer: number = -1;
   private questPolling: boolean = false;
+  private questPollingPaused: boolean = false;
   private questDelayReady: boolean = false;
   private questReadReady: boolean = false;
   private inboxPolling: boolean = false;
@@ -97,6 +98,7 @@ export class JourneyNotificationsViewModel implements AccountScoped {
     if (owner === this.owner) { return; }
     this.owner = owner;
     this.generation++;
+    this.questPollingPaused = false;
     this.suspend();
     this.entries = [];
     this.error = '';
@@ -179,15 +181,22 @@ export class JourneyNotificationsViewModel implements AccountScoped {
     this.newUnreadCount = 0;
   }
 
+  // 图片短暂覆盖不代表已离开场次。打断读取，保留已就绪的浮标和未读基线。
+  setQuestPollingPaused(paused: boolean): void {
+    if (this.questPollingPaused === paused) { return; }
+    this.questPollingPaused = paused;
+    this.updatePolling();
+  }
+
   private updatePolling(): void {
-    if ((this.questPolling || (this.inboxPolling && !this.homeFeedActive)) && this.owner.length > 0) {
+    if (((this.questPolling && !this.questPollingPaused) || (this.inboxPolling && !this.homeFeedActive)) &&
+      this.owner.length > 0) {
       if (this.timer === -1) {
         this.timer = setInterval(() => { void this.load(false); }, POLL_MS);
       }
     } else if (this.timer !== -1) {
       clearInterval(this.timer);
       this.timer = -1;
-      this.gameplayReady = false;
       this.cancelRead();
     }
   }

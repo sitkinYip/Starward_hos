@@ -278,6 +278,40 @@ export default function journeyNotificationsViewModelTests(): void {
       expect(model.unreadClearedRevision).assertEqual(1);
     });
 
+    it('pausesOnlyQuestReadsWhilePreservingReadyMailAndDiscardingLateResults', 0, async () => {
+      const repository = new NotificationRepository();
+      repository.entries = [note('original')];
+      const model = new JourneyNotificationsViewModel(repository, () => {}, 0);
+      model.bindOwner('owner');
+      model.setPolling(true);
+      try {
+        model.setInboxPolling(true);
+        await new Promise<void>((resolve) => { setTimeout(resolve, 10); });
+        model.setInboxPolling(false);
+        expect(model.gameplayReady).assertTrue();
+        repository.holdNextRead = true;
+        const pending = model.refresh();
+        model.setQuestPollingPaused(true);
+        expect(repository.lastCancellation?.cancelled).assertTrue();
+        expect(model.gameplayReady).assertTrue();
+        repository.delayedRead?.([note('late')]);
+        await pending;
+        expect(model.unreadEntries[0].id).assertEqual('original');
+        model.setQuestPollingPaused(false);
+        expect(model.gameplayReady).assertTrue();
+        repository.holdNextRead = true;
+        const resumed = model.refresh();
+        model.setPolling(false);
+        expect(repository.lastCancellation?.cancelled).assertTrue();
+        repository.delayedRead?.([]);
+        await resumed;
+        expect(model.gameplayReady).assertFalse();
+      } finally {
+        model.setInboxPolling(false);
+        model.setPolling(false);
+      }
+    });
+
     it('globalPollingOwnsItsReadWhenTheQuestStopsAndPausesSafely', 0, async () => {
       const repository = new NotificationRepository();
       repository.holdNextRead = true;

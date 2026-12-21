@@ -45,7 +45,7 @@ export function shownAnswer(level: GameplayLevel | null, draft: string): string 
 }
 
 export function buildGameplayComposerView(play: GameplayViewModel, minigame: GameplayMinigameDockView | null,
-  interactionReady: boolean, minigameOwnerReady: boolean): GameplayComposerView {
+  presentationReady: boolean, minigameOwnerReady: boolean): GameplayComposerView {
   const level: GameplayLevel | null = play.currentLevel();
   const answer: string = shownAnswer(level, play.draftAnswer);
   const option: GameplayOption | undefined = currentOption(level, answer);
@@ -54,8 +54,8 @@ export function buildGameplayComposerView(play: GameplayViewModel, minigame: Gam
     play.canMoveTo(play.activeIndex + 1) ? 'next' : 'none' :
     play.retryAnswer && !play.submitting ? 'retry' : 'submit';
   const action: GameplayComposerAction = minigame?.action ?? answerAction;
-  const minigameLaunchEnabled: boolean = minigame?.launchEnabled === true && interactionReady && minigameOwnerReady;
-  let actionEnabled: boolean = interactionReady && action !== 'none';
+  const minigameLaunchEnabled: boolean = minigame?.launchEnabled === true && presentationReady && minigameOwnerReady;
+  let actionEnabled: boolean = presentationReady && action !== 'none';
   if (action === 'submit') { actionEnabled = actionEnabled && play.answerAllowed(); }
   else if (action === 'launch' || action === 'replay') { actionEnabled = minigameLaunchEnabled; }
   else if (action === 'next' && minigame !== null) { actionEnabled = actionEnabled && minigame.nextEnabled; }
@@ -65,7 +65,7 @@ export function buildGameplayComposerView(play: GameplayViewModel, minigame: Gam
     choice: level?.question?.kind === 'choice', choiceKey: option?.key ?? '',
     choiceLabel: option ? option.text || `选项 ${option.key}` : '', answer: answer,
     placeholder: level?.question?.placeholder || '输入你的答案',
-    editable: minigame === null && play.answerEditable(), completed: completed, interactionReady: interactionReady,
+    editable: minigame === null && play.answerEditable(), completed: completed, choiceEnabled: presentationReady,
     action: action, actionEnabled: actionEnabled,
     submitting: play.submitting, advancing: play.advancing
   };
@@ -83,10 +83,10 @@ export function computeSwipeableQuestionIds(levels: GameplayLevel[], current: nu
   return levels.slice(first, last + 1).map((level: GameplayLevel) => level.id);
 }
 
-export function buildQuestionNavigationItems(play: GameplayViewModel, interactionReady: boolean): GameplayProgressItem[] {
+export function buildQuestionNavigationItems(play: GameplayViewModel, presentationReady: boolean): GameplayProgressItem[] {
   return (play.snapshot?.levels ?? []).map((level: GameplayLevel, index: number): GameplayProgressItem => ({
     id: level.id, completed: level.completedAt.length > 0,
-    enabled: interactionReady && play.canMoveTo(index), locked: level.question === null
+    enabled: presentationReady && play.canMoveTo(index), locked: level.question === null
   }));
 }
 
@@ -105,11 +105,13 @@ export function buildQuestionPreviewClues(play: GameplayViewModel, playerId: str
   return clues;
 }
 
-export function choicePopupStatus(level: GameplayLevel | null, draft: string, editable: boolean): string {
+export function choicePopupStatus(level: GameplayLevel | null, draft: string, editable: boolean,
+  prompted: boolean = false): string {
   if (currentCompleted(level)) { return '已作答 · 仅查看选项'; }
   if (!editable) { return '当前仅可查看选项'; }
   const selection: GameplayOption | undefined = currentOption(level, draft);
-  return selection ? `已选 ${selection.key} · 点击选项可更换` : '请选择一个选项';
+  if (selection) { return `已选 ${selection.key} · 点击选项可更换`; }
+  return prompted ? '请先选择一个选项' : '请选择一个选项';
 }
 
 export function blockImages(block: GameplayContentBlock): string[] {

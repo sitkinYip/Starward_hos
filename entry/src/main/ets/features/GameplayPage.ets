@@ -139,6 +139,7 @@ export struct GameplayPage {
   @Computed private get automaticClueReady(): boolean { return this.scene.clues.automaticClueReady(); }
   @Computed private get journeyCandidate(): GameNotification | null { return this.scene.gate.journeyNotificationCandidate(); }
   @Computed private get composerView(): GameplayComposerView { return this.scene.composerView; }
+  @Computed private get imageCovered(): boolean { return this.scene.gate.imageCoverVisible(); }
 
   @Computed private get videoVisible(): boolean { return this.scene.media.videoViewer.visible; }
   @Computed private get videoClosing(): boolean { return this.scene.media.videoViewer.closing; }
@@ -160,7 +161,7 @@ export struct GameplayPage {
 
   @Computed
   private get recoveryReady(): boolean {
-    return !this.play.submitting && !this.play.loading && !this.scene.media.viewer.visible && !this.scene.media.viewer.closing;
+    return !this.play.submitting && !this.play.loading && !this.imageCovered;
   }
 
   @Monitor('scenePlayerId', 'play.visible', 'play.snapshot', 'play.activeIndex', 'play.error')
@@ -178,7 +179,10 @@ export struct GameplayPage {
   private revealTitleForInput(): void { if (this.readingNeedsTitle) { this.scene.scroll.revealTitle(); } }
 
   @Monitor('profilePollingReady')
-  private profilePollingReadyChanged(): void { this.scene.updateProfilePolling(); }
+  private profilePollingReadyChanged(): void { if (this.appeared) { this.scene.updateProfilePolling(); } }
+
+  @Monitor('imageCovered')
+  private imageCoverChanged(): void { if (this.appeared) { this.scene.updateQuestionPolling(); } }
 
   @Monitor('minigameReady', 'play.minigame.session')
   private minigameChanged(): void { this.scene.minigameChanged(); }
@@ -210,7 +214,7 @@ export struct GameplayPage {
   @Monitor('completionReady', 'play.completionRevision')
   private completionChanged(): void { this.scene.dialogs.completionChanged(); }
 
-  @Monitor('play.finaleStage', 'play.snapshot', 'foreground')
+  @Monitor('play.finaleStage', 'play.snapshot', 'foreground', 'imageCovered')
   private finaleAdvanced(): void { this.scene.dialogs.finaleAdvanced(); }
 
   @Monitor('rankReady', 'activeRankCurrent', 'play.rankUp', 'journeyCandidate')
@@ -289,10 +293,8 @@ export struct GameplayPage {
   @Builder
   private gameplayContent() {
     Stack() {
-      StarwardRefresh({ refreshEnabled: this.play.canRefresh(), request: () => this.scene.refreshQuestion(),
+      StarwardRefresh({ refreshEnabled: !this.imageCovered && this.play.canRefresh(), request: () => this.scene.refreshQuestion(),
         content: () => { this.gameplayScroll(); } })
-      StarwardMediaCover({ model: this.scene.media.viewer, active: this.foreground, reducedMotion: this.reducedMotion,
-        acceptsPresentation: this.scene.dialogs.textClue === null && this.scene.dialogs.sheet === null })
       StarwardMediaCover({ model: this.scene.media.videoViewer, active: this.foreground, reducedMotion: this.reducedMotion,
         acceptsPresentation: this.scene.dialogs.textClue === null && this.scene.dialogs.sheet === null })
       GameplayFloatingLayer({ scene: this.scene, play: this.play, journey: this.journey, atmosphere: this.atmosphere,
@@ -344,12 +346,14 @@ export struct GameplayPage {
         reducedMotion: this.reducedMotion, revealOnMount: owner === this.scene.scroll.composerRevealOwner,
         choicesOpen: this.scene.dialogs.sheet === 'choice' && this.scene.dialogs.sheetVisible,
         choiceRevision: this.scene.dialogs.sheetRevision,
-        choiceStatus: choicePopupStatus(this.play.currentLevel(), this.play.draftAnswer, this.play.answerEditable()),
+        choiceStatus: choicePopupStatus(this.play.currentLevel(), this.play.draftAnswer, this.play.answerEditable(),
+          this.scene.dialogs.choicePrompted),
+        choicePrompted: this.scene.dialogs.choicePrompted,
         popupWidth: layout.value.popupWidth, popupAnchorLeft: layout.value.popupAnchorLeft,
         choiceMaxHeight: Math.max(112, Math.min(620, this.inputs.viewportHeight - foregroundTopInset(this.inputs) -
           this.scene.composerClearance() - 10)),
         choicesContent: () => { this.choicePopupContent() }, openChoices: () => {
-          if (!this.scene.composerOwnerCurrent(owner)) { return; }
+          if (this.scene.gate.imageCoverVisible() || !this.scene.composerOwnerCurrent(owner)) { return; }
           if (this.scene.dialogs.sheet === 'choice' && this.scene.dialogs.sheetVisible) {
             this.scene.dialogs.dismissChoicePopup(this.scene.dialogs.sheetRevision);
           } else {
@@ -358,12 +362,11 @@ export struct GameplayPage {
         }, closeChoices: (revision: number) => this.scene.dialogs.dismissChoicePopup(revision),
         replay: () => { if (this.scene.composerOwnerCurrent(owner)) { this.scene.performComposerAction('replay'); } },
         choiceStateChanged: (revision: number, visible: boolean) => this.scene.dialogs.choicePopupStateChanged(revision, visible),
-        changeAnswer: (value: string) => {
-          if (this.scene.composerOwnerCurrent(owner)) { this.play.editAnswer(value); }
-        }, focusChanged: (focused: boolean) => {
-          if (this.scene.composerOwnerCurrent(owner)) { this.scene.answerFocused = focused; }
+        changeAnswer: (value: string) => this.scene.editAnswer(owner, value),
+        focusChanged: (focused: boolean) => {
+          if ((!focused || !this.imageCovered) && this.scene.composerOwnerCurrent(owner)) { this.scene.answerFocused = focused; }
         }, editingChanged: (editing: boolean) => {
-          if (this.scene.composerOwnerCurrent(owner)) { this.scene.answerEditing = editing; }
+          if ((!editing || !this.imageCovered) && this.scene.composerOwnerCurrent(owner)) { this.scene.answerEditing = editing; }
         }, heightChanged: (height: number) => {
           if (this.scene.composerOwnerCurrent(owner) && height !== this.scene.composerHeight) {
             this.scene.composerHeight = height;
@@ -393,7 +396,7 @@ export struct GameplayPage {
         fullWidthAction: this.composerView.buttonOnly && !this.composerView.replayInField &&
           this.composerView.action !== 'replay', actionEnabled: this.composerView.actionEnabled,
         placementLocked: this.scene.answerFocused || this.keyboardVisible || this.scene.dialogs.sheet !== null || this.titleCovered ||
-          this.play.submitting || this.play.advancing,
+          this.imageCovered || this.play.submitting || this.play.advancing,
         editing: this.scene.answerEditing && this.composerView.editable, reducedMotion: this.reducedMotion,
         viewportWidth: this.inputs.viewportWidth, leftMargin: Math.max(GAMEPLAY_COMPOSER_SIDE_GUTTER, this.leftInset),
         rightMargin: Math.max(GAMEPLAY_COMPOSER_SIDE_GUTTER, this.rightInset), bottomMargin: this.scene.dockBottomMargin(),
@@ -402,7 +405,9 @@ export struct GameplayPage {
         action: (layout: Binding<StarwardAnswerDockLayout>) => { this.answerAction(layout) } })
     }.width('100%').height(LayoutPolicy.matchParent).alignContent(Alignment.Top)
       .ignoreLayoutSafeArea([LayoutSafeAreaType.SYSTEM], [LayoutSafeAreaEdge.TOP])
-      .accessibilityLevel(this.titleCovered ? 'no-hide-descendants' : 'auto')
+      .hitTestBehavior(this.imageCovered ? HitTestMode.Block : HitTestMode.Default)
+      .focusable(!this.imageCovered)
+      .accessibilityLevel(this.titleCovered || this.imageCovered ? 'no-hide-descendants' : 'auto')
       .bindSheet(this.scene.dialogs.sheet === 'hint' && this.scene.dialogs.sheetVisible, this.hintSheet,
         this.scene.dialogs.gameplaySheetOptions())
   }
@@ -418,7 +423,7 @@ export struct GameplayPage {
       Column({ space: 8 }) {
         ForEach(this.answerToast === null ? [] : [this.answerToast], (toast: GameplayAnswerToastMessage) => {
           StarwardAnswerToast({ toast: toast, maxWidth: this.feedbackMaxWidth(), reducedMotion: this.reducedMotion,
-            dismiss: (id: number) => this.play.answerToast.dismiss(id) })
+            dismiss: (id: number) => { if (!this.scene.gate.imageCoverVisible()) { this.play.answerToast.dismiss(id); } } })
         }, (toast: GameplayAnswerToastMessage) => toast.id.toString())
         if (this.floatingPenalty !== null) {
           StarwardPenaltyPill({ notice: this.floatingPenalty, maxWidth: this.feedbackMaxWidth(),
@@ -426,7 +431,9 @@ export struct GameplayPage {
         }
       }.width('100%').alignItems(HorizontalAlign.Center).position({ left: 0, top: 0 })
         .padding({ top: this.scene.topFeedbackInset(), left: this.leftInset, right: this.rightInset })
-        .hitTestBehavior(HitTestMode.Transparent)
+        .hitTestBehavior(this.imageCovered ? HitTestMode.Block : HitTestMode.Transparent)
+        .focusable(!this.imageCovered)
+        .accessibilityLevel(this.imageCovered ? 'no-hide-descendants' : 'auto')
     }
   }
 
@@ -468,6 +475,9 @@ export struct GameplayPage {
           }, (burst: GameplayAnswerBurst) => burst.id.toString())
         }.width('100%').height('100%')
       }
+      // 题图模态独立于浮动作答栏的焦点、命中和读屏隔离。弹窗和抽屉仍使用各自宿主。
+      StarwardMediaCover({ model: this.scene.media.viewer, active: this.foreground, reducedMotion: this.reducedMotion,
+        acceptsPresentation: this.scene.dialogs.textClue === null && this.scene.dialogs.sheet === null })
       Column() {}.width(0).height(0)
         .bindContentCover(this.play.minigame.session !== null && this.minigameReady,
           this.minigameHostCover(), this.minigameHostCoverOptions())

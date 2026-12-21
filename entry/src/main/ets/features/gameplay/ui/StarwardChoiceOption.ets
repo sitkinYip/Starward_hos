@@ -106,14 +106,11 @@ export struct StarwardChoiceOption {
       if (this.image.value !== undefined && this.image.state === 'ready') {
         // Keep photo pixels outside the native Button's disabled-opacity layer.
         // The sibling Button still owns the entire thumbnail's interaction.
-        if (this.origins.transitionId(0)) {
-          Image(this.image.value.pixels).width('100%').height(129).objectFit(ImageFit.Cover)
-            .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-            .transition(TransitionEffect.IDENTITY)
-        }
         Image(this.image.value.pixels).id(this.imageId + '-pixels').width('100%').height(129)
           .objectFit(ImageFit.Cover)
-          .geometryTransition(this.reducedMotion ? '' : this.origins.transitionId(0), { follow: true })
+          .opacity(this.origins.opacity(0, this.reducedMotion))
+          .animation(this.origins.handoff(0, this.reducedMotion))
+          .onAreaChange((_old: Area, area: Area) => this.origins.measure(0, area))
           .transition(this.reducedMotion ? TransitionEffect.IDENTITY : TransitionEffect.OPACITY)
           .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
         Button({ type: ButtonType.Normal }) {

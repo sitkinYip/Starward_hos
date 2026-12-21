@@ -109,6 +109,7 @@ export class GameplayDialogHost implements GameplayDialogExposure {
   @Trace sheet: GameplaySheet | null = null;
   @Trace sheetVisible: boolean = false;
   @Trace sheetRevision: number = 0;
+  @Trace choicePrompted: boolean = false;
   @Trace private clueDialog: ClueDialogRequest | null = null;
   private combinationQueue: GameplayClue[] = [];
   private combinationOwner: string = '';
@@ -172,7 +173,7 @@ export class GameplayDialogHost implements GameplayDialogExposure {
       this.play.currentLevel()?.question?.kind === 'choice' : hasHints(this.play.snapshot, readableQuestionId(this.play)));
   }
 
-  openGameplaySheet(kind: GameplaySheet): void {
+  openGameplaySheet(kind: GameplaySheet, prompted: boolean = false): void {
     if (!this.inputs.foreground || this.inputs.accountCovered || !this.gate.questionInteractionReady(true) ||
       this.play.automaticClue !== null || this.bindings.positionKey().length === 0 || (kind === 'hint' &&
       !hasHints(this.play.snapshot, readableQuestionId(this.play)))) { return; }
@@ -181,6 +182,7 @@ export class GameplayDialogHost implements GameplayDialogExposure {
     this.sheetOwner = this.bindings.positionKey();
     this.sheetRevision++;
     this.sheet = kind;
+    this.choicePrompted = kind === 'choice' && prompted;
     this.sheetVisible = true;
   }
 
@@ -195,6 +197,7 @@ export class GameplayDialogHost implements GameplayDialogExposure {
     }
     this.media.stopInlineVideo();
     this.sheetVisible = false;
+    this.choicePrompted = false;
     if (invalidOwner || !this.sheetMounted) { this.finishGameplaySheet(this.sheetRevision); }
   }
 
@@ -205,6 +208,7 @@ export class GameplayDialogHost implements GameplayDialogExposure {
     this.sheetOwner = '';
     this.sheet = null;
     this.sheetVisible = false;
+    this.choicePrompted = false;
   }
 
   gameplaySheetOptions(): SheetOptions {
@@ -223,6 +227,12 @@ export class GameplayDialogHost implements GameplayDialogExposure {
         action.dismiss();
       },
       onDisappear: () => this.finishGameplaySheet(revision) });
+  }
+
+  chooseOption(key: string): void {
+    if (!this.gate.questionMediaReady('choice') || !this.play.answerEditable() || !this.media.currentOption(key)) { return; }
+    this.play.editAnswer(key);
+    this.closeGameplaySheet();
   }
 
   dismissChoicePopup(revision: number): boolean {
@@ -251,7 +261,7 @@ export class GameplayDialogHost implements GameplayDialogExposure {
 
   openLatestCombination(): void {
     const clues: GameplayClue[] = this.currentCombinations();
-    if (!this.gate.showCombinationLauncher(clues.length > 0) || this.clueDialog !== null) { return; }
+    if (!this.gate.questionInteractionReady() || !this.gate.showCombinationLauncher(clues.length > 0) || this.clueDialog !== null) { return; }
     const clue: GameplayClue | undefined = clues[clues.length - 1];
     if (clue !== undefined) { this.openClueDialog(clue, this.play.imageOwnerKey(), true); }
   }
@@ -461,7 +471,8 @@ export class GameplayDialogHost implements GameplayDialogExposure {
 
   completionReady(): boolean {
     const snapshot: GameplaySnapshot | null = this.play.snapshot;
-    if (!this.inputs.foreground || !this.play.visible || snapshot === null || snapshot.detail.status !== 'completed' ||
+    if (this.gate.imageCoverVisible() || !this.inputs.foreground || !this.play.visible ||
+      snapshot === null || snapshot.detail.status !== 'completed' ||
       this.sheet !== null) { return false; }
     const needsNotice: boolean = this.play.finaleStage === 'notice' ||
       (snapshot.presentation.completionStyle !== 'finale' && snapshot.detail.totalLevels > 1);
@@ -470,6 +481,9 @@ export class GameplayDialogHost implements GameplayDialogExposure {
 
   validateSheetOwner(): void {
     if (this.sheet !== null && !this.gameplaySheetOwnerCurrent()) { this.closeGameplaySheet(true); }
+    if (this.choicePrompted && (!this.play.answerEditable() || this.media.currentOption(this.play.draftAnswer))) {
+      this.choicePrompted = false;
+    }
   }
 
   validateDialogOwners(): void {
@@ -512,7 +526,7 @@ export class GameplayDialogHost implements GameplayDialogExposure {
   }
 
   finaleAdvanced(): void {
-    if (!this.inputs.foreground || !this.play.visible || this.play.error.length > 0 ||
+    if (this.gate.imageCoverVisible() || !this.inputs.foreground || !this.play.visible || this.play.error.length > 0 ||
       this.play.snapshot?.detail.status !== 'completed') { return; }
     const revision: number = this.play.completionRevision;
     if (this.play.finaleStage === 'destination' && resolveFinalDestination(this.play.finaleStage, this.play.visible,

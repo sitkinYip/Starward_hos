@@ -14,7 +14,7 @@ import { clueDialogHeight } from '../main/ets/features/gameplay/GameplayScrollCo
 import { FinaleStage, GameplayRankUp } from '../main/ets/features/gameplay/GameplayTypes';
 import { StarwardCelebrationTone } from '../main/ets/ui/primitives/StarwardCelebrationBackdrop';
 import { StarwardModalBackdropState } from '../main/ets/ui/primitives/StarwardGlassBackdrop';
-import { GAMEPLAY_COMPLETED_JSON } from './fixtures/GameplayFixture';
+import { GAMEPLAY_CHOICE_JSON, GAMEPLAY_COMPLETED_JSON } from './fixtures/GameplayFixture';
 
 class RecordingDialogAction implements GameplayDialogAction {
   readonly openings: promptAction.CustomDialogOptions[] = [];
@@ -33,6 +33,7 @@ class DialogFixture {
   readonly inputs: GameplayPageInputs = new GameplayPageInputs();
   readonly action: RecordingDialogAction = new RecordingDialogAction();
   readonly dialogs: GameplayDialogHost;
+  readonly media: GameplayMediaController;
   readonly play: GameplayViewModel;
   readonly tones: StarwardCelebrationTone[] = [];
   builtNotice: CompletionNoticeRequest | null = null;
@@ -63,7 +64,7 @@ class DialogFixture {
     const sources: GameplayPageSources = {
       play: () => play, journey: () => journey,
       atmosphere: (): AssignmentAtmosphereState => { throw new Error('本用例不使用场次氛围'); },
-      uiContext: (): UIContext => { throw new Error('本用例不打开原生窗口'); },
+      uiContext: () => new UIContext(),
       modalBackdrop: () => backdrop, openNarrative: () => {}, openNarrativeClue: () => false,
       openJourneyLink: () => false, celebrationBackdropChanged: (tone: StarwardCelebrationTone) => {
         this.tones.push(tone);
@@ -73,6 +74,7 @@ class DialogFixture {
       uiContext: sources.uiContext, questionMediaReady: () => false, sheetCurrent: () => false,
       setVideo: () => {}, whenQuiet: () => Promise.resolve(true)
     });
+    this.media = media;
     const gate = new GameplayOverlayGate(this.inputs, sources.play, sources.journey, () => this.dialogs, media);
     this.dialogs = new GameplayDialogHost(this.inputs, sources, gate, media, {
       clue: () => {}, rank: (request: RankDialogRequest, ...dimensions: number[]) => {
@@ -83,13 +85,24 @@ class DialogFixture {
         this.builderDimensionCount = dimensions.length;
       }
     }, {
-      positionKey: () => '', isClueCurrent: () => false, onClueReleased: () => {}
+      positionKey: () => media.imageOwner(), isClueCurrent: () => false, onClueReleased: () => {}
     }, () => this.action);
   }
 
   prepareRank(): void {
     this.play.rankUp = new GameplayRankUp(3, '星穹守望者');
     this.dialogs.seenCompletionRevision = this.play.completionRevision;
+  }
+
+  promptChoice(): number {
+    this.play.snapshot = decodeGameplay(GAMEPLAY_CHOICE_JSON);
+    this.play.activeIndex = 1;
+    this.inputs.keyboardVisible = false;
+    this.dialogs.openGameplaySheet('choice', true);
+    const revision = this.dialogs.sheetRevision;
+    this.dialogs.choicePopupStateChanged(revision, true);
+    expect(this.dialogs.choicePrompted).assertTrue();
+    return revision;
   }
 }
 
@@ -139,6 +152,72 @@ function verifyNoticeWaitsForKeyboard(f: DialogFixture, finale: boolean): void {
 
 export default function gameplayDialogHostTests(): void {
   describe('GameplayDialogHost', () => {
+    it('clearsThePromptOnDismissAndIgnoresStalePopupCallbacks', 0, () => {
+      const f = new DialogFixture('normal', 'idle');
+      const old = f.promptChoice();
+      expect(f.dialogs.dismissChoicePopup(old)).assertTrue();
+      expect(f.dialogs.choicePrompted).assertFalse();
+      f.dialogs.choicePopupStateChanged(old, false);
+      const current = f.promptChoice();
+      f.dialogs.choicePopupStateChanged(old, false);
+      expect(f.dialogs.dismissChoicePopup(old)).assertFalse();
+      expect(f.dialogs.choicePrompted).assertTrue();
+      f.dialogs.choicePopupStateChanged(current, false);
+      expect(f.dialogs.choicePrompted).assertFalse();
+      expect(f.dialogs.sheet).assertNull();
+    });
+
+    it('dropsThePromptWhenRefreshedReadOnlyOrWhenTheOwnerChanges', 0, () => {
+      const f = new DialogFixture('normal', 'idle');
+      f.promptChoice();
+      const level = f.play.currentLevel();
+      if (!level) { throw new Error('缺少选择测试题'); }
+      level.locked = true;
+      f.dialogs.validateSheetOwner();
+      expect(f.dialogs.choicePrompted).assertFalse();
+      expect(f.dialogs.sheetVisible).assertTrue();
+      f.dialogs.closeGameplaySheet(true);
+      f.promptChoice();
+      f.play.activeIndex = 0;
+      f.dialogs.validateSheetOwner();
+      expect(f.dialogs.choicePrompted).assertFalse();
+      expect(f.dialogs.sheet).assertNull();
+      f.promptChoice();
+      f.play.snapshot = null;
+      f.dialogs.validateSheetOwner();
+      expect(f.dialogs.choicePrompted).assertFalse();
+      expect(f.dialogs.sheet).assertNull();
+      f.promptChoice();
+      f.dialogs.closeGameplaySheet(true);
+      expect(f.dialogs.choicePrompted).assertFalse();
+      expect(f.dialogs.sheet).assertNull();
+    });
+
+    it('doesNotConsumeCompletionOrOpenRankUntilTheImageDisappears', 0, () => {
+      const f = new DialogFixture('finale', 'idle');
+      f.inputs.keyboardVisible = false;
+      const rank = new DialogFixture('finale', 'idle');
+      rank.inputs.keyboardVisible = false;
+      rank.prepareRank();
+      expect(f.dialogs.completionReady()).assertTrue();
+      expect(rank.dialogs.rankReady()).assertTrue();
+      for (const closing of [false, true]) {
+        f.media.viewer.visible = rank.media.viewer.visible = !closing;
+        f.media.viewer.closing = rank.media.viewer.closing = closing;
+        f.dialogs.completionChanged();
+        rank.dialogs.rankChanged();
+        expect(f.dialogs.completionReady()).assertFalse();
+        expect(f.dialogs.seenCompletionRevision).assertEqual(0);
+        expect(rank.dialogs.rankReady()).assertFalse();
+        expect(rank.action.openings.length).assertEqual(0);
+      }
+      f.media.viewer.closing = false;
+      rank.media.viewer.closing = false;
+      f.dialogs.completionChanged();
+      expect(f.dialogs.seenCompletionRevision).assertEqual(1);
+      expect(rank.dialogs.rankReady()).assertTrue();
+    });
+
     it('waitsForTheKeyboardBeforeOpeningTheFinaleAtFullWindowHeight', 0, () => {
       verifyNoticeWaitsForKeyboard(new DialogFixture('finale', 'notice'), true);
     });

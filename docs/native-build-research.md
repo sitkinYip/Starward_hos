@@ -1,5 +1,90 @@
 # 本机原生构建与测试入口核验
 
+## 2026-12-21 选择题未选提交引导
+
+DevEco Studio 26.0.0.851、SDK 26.0.0.105、CLI 1.3.0-stable。使用本机已有的私有预览工程和调试签名，构建前同步本轮工作树，保留私有隔离端点和 CA。主工程执行 CodeLinter 和 Hypium。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/choice-prompt-20261221"
+export DEVECO_CLI_STUDIO_PATH=/Applications/DevEco-Studio.app
+export NODE_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/tools/node" JAVA_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/jbr/Contents/Home"
+export DEVECO_SDK_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/sdk"
+export PATH="$NODE_HOME/bin:$JAVA_HOME/bin:$DEVECO_CLI_STUDIO_PATH/Contents/tools/ohpm/bin:$PATH"
+(cd "$STARWARD_VALIDATION_DIR/preview" && devecocli build clean && scripts/hm.sh build)
+scripts/hm.sh lint && scripts/hm.sh test
+python3 "$STARWARD_VALIDATION_DIR/verify.py" fixed
+python3 artifacts/private/ui-polish-20261221/phase9/digest.py
+```
+
+- **构建与测试。** `base-build.log`、`stable-trial-build.log` 和 `final-build.log` 均构建成功，32 条 ArkTS 警告按源文件、内容和次数比对一致。`lint.json` 为 0 错误、0 警告、2 项已有的模糊性能建议。`final-result.txt` 归档自 `entry/.test/default/intermediates/test/coverage_data/test_result.txt`，820 项全部通过，0 失败、错误或忽略。新增 7 项。私有副本反转有效选项判断时，`scripts/hm.sh test GameplayPageCoordinator` 4 项中 2 项按预期失败，见 `mutation/results.txt`。实验版本未装机。
+- **签名与安装。** `stable-check.log` 与 `final-check.log` 核对了 475 份源码和资源、独立 CA、端点、签名、Profile 及唯一在线 USB。两包 `ets/modules.abc` 的 SHA-256 一致。固定包安装前重验并比对 `final-preinstall.log`，随后在私有预览工程执行 `scripts/hm.sh run --skip-build`，见 `final-install.log`。设备记录 `com.sitkin.starward.preview` 更新时间为 16:46:11，HAP SHA-256 为 `a33dbc8c2777f1d699fd3fb6d0bfe808502074f97ab958f38b5a1a46e25d23a2`。根签名配置摘要一致。
+- **直板机。** 固定账号只有一道已答选择题，实拍改用一次性 PocketBase、独立账号和 CA。用 UiTest 在未选时点提交，检查 `gameplay-choice-status`、四个未选 Radio 和无顶部校验，再分别关闭、手动重开、回填。四份 `final-0*.png` 与同名控件树对应。DevEco 投屏的 `final-light-close` 和 `final-dark-close` 分别保留 55、52 个有效采样帧，复核了标题随面板退出。详见[逐状态结果](feature-acceptance-matrix.md#2026-12-21-选择题未选提交引导)。
+- **网络与交还。** `guard.log` 中无入场或作答请求。恢复固定账号后，关闭首页信产生的 3 次回执均由本机代理拦截，未到达后端。临时库 `trial-before.sha` 与 `trial-stopped.sha` 一致，作答表始终 0 行。固定库 `before.sha`、`guarded-after.sha` 与恢复原 USB 映射后的 `after.sha` 七表全行摘要一致。已核对固定账号和雾白待赴，移除一次性容器、库与临时密钥。未向生产环境发起请求。
+
+## 2026-12-21 答题页图片关闭闪烁
+
+本轮只在私有预览工程构建签名包。主工程执行静态检查和 Hypium，根签名配置及正式包保持原状。固定 DevEco Studio 26.0.0.851、SDK 26.0.0.105、CLI 1.3.0-stable。复核使用已准备的私有工程、固定调试签名和配套运行时。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/close-flash-20261221"
+export DEVECO_CLI_STUDIO_PATH=/Applications/DevEco-Studio.app
+export NODE_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/tools/node" JAVA_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/jbr/Contents/Home"
+export DEVECO_SDK_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/sdk"
+export PATH="$NODE_HOME/bin:$JAVA_HOME/bin:$DEVECO_CLI_STUDIO_PATH/Contents/tools/ohpm/bin:$PATH"
+(cd "$STARWARD_VALIDATION_DIR/preview" && devecocli build clean && scripts/hm.sh build)
+scripts/hm.sh lint && scripts/hm.sh test
+python3 artifacts/private/ui-polish-20261221/phase9/digest.py
+```
+
+工作目录下 `base-build.log` 和 `approved-build.log` 为原包源码与交付源码各自 clean 后的全量构建。交付包 0 错误，32 条 ArkTS 警告按文件及内容比对无新增。`lint.json` 0 错误、0 警告、2 条原有模糊建议。`approved-results.txt` 归档自 `entry/.test/default/intermediates/test/coverage_data/test_result.txt`，813 项通过，0 失败、0 忽略。临时去掉编辑守卫后 `scripts/hm.sh test GameplayOverlayGate` 12 项中草稿保护用例按预期失败，恢复后重跑全量。变异版本没有安装。
+
+安装前核对 475 份源码和资源、`com.sitkin.starward.preview`、签名归属、CA、隔离端点及唯一在线 USB。私有预览目录执行 `scripts/hm.sh run --skip-build` 安装启动成功，见 `approved-check.log`、`approved-install.log`。HAP SHA-256 为 `3658fd5987ff37b90d6e53bc89da60693f3eeb4d365f44c4da0075ff5311879d`。系统安装更新时间 16:12:49，已核对固定账号、雾白待赴和原 USB 映射。只读代理拦截首页信写入，`before.sha`、`guarded-after.sha` 与复原后 `final.sha` 七表按 id 排序的全行摘要一致。
+
+同一台 1260×2720 直板机，UiTest 操作第 4 题与组合线索，DevEco 投屏采集原始 JPEG。以设备完成回调为零点，用首包时间和单调接收时间估计帧位置。主录像有效约 9–12 fps。保留每个样本，未补帧。时钟、星轨光晕和背景动效照常运行。脚本 `probe.py`、`evidence.py`、`strips.py`、`layout.py`、`proof.py` 及原始流保存在工作目录。私有交付目录 `scratch/previews/media-v8/` 下 `frames/<场景>/` 含时间、区域、相邻差分、完成和静置对照，`checks/` 含全尺寸图、控件边界和模糊对照。雾白与深空各两次单图关闭，开始至完成回调 273–291 ms，继续 4–7 ms 到消失。未发现底栏恢复亮度或独立的整屏色温跳变。不能由投屏推断 RenderService 内部执行次数。未测生产环境。业务与视觉范围见[验收对照](feature-acceptance-matrix.md#2026-12-21-答题页看图前后保持底页原貌)。
+
+## 2026-12-21 媒体磨砂与安全保存
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/ui-polish-20261221/phase10"
+scripts/hm.sh build && scripts/hm.sh lint && scripts/hm.sh test
+(cd artifacts/private/ui-polish-20261221/preview && scripts/hm.sh build)
+python3 artifacts/private/ui-polish-20261221/phase9/verify.py
+(cd artifacts/private/ui-polish-20261221/preview && scripts/hm.sh run --skip-build)
+```
+
+DevEco Studio 26.0.0.851、SDK 26.0.0.105、CLI 1.3.0-stable。另执行 `devecocli build clean` 后重跑根构建，`build-clean.log` 的 32 条警告与第七轮同位置同内容，含 3 条首页信重复 ID。预览 `preview-build.log` 的 29 条与第九轮相同。编译器把 createAsset 标为常驻权限接口，对该行按 SDK 明示的 SaveButton 例外做局部标注，不增加应用权限。Lint `lint.json` 为 0 错误、0 警告、2 条性能建议，涉及既有信纸和本轮图片色彩背板。Hypium `hypium-result.txt` 与 `local-test-summary.json` 为 806/806，失败、错误、忽略均 0。反转保存锁后单测如期失败，已恢复并运行全量。
+
+私有预览包 `com.sitkin.starward.preview` 的 475 份源码和资源、签名、Profile、隔离配置、CA、唯一在线 USB 核验通过，安装启动成功。HAP SHA-256 为 `6cce9d51522ef437cf3159df236b8f9829718b81c2d92f8fd038a87f31b39d63`。实拍与原始树保留于上述私有目录。`save.log` 记录取消、授权成功、相册文件关闭及校验长度 127850 字节，不记录路径。`snow`、`space` 为 DevEco 投屏插件连续帧，`close.log` 中 6 次模态消失为 286–314 ms。`guard.py` 在验收期间拒绝业务写入，结束后还原固定映射。第九轮只读 `digest.py` 的七表结果 `before.sha`、`guarded-after.sha`、`after.sha` 与 `final.sha` 相同。见[逐状态结果](feature-acceptance-matrix.md#2026-12-21-媒体磨砂控制与保存图片)。
+
+## 2026-12-21 看图关闭计时与逐帧核验
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/ui-polish-20261221/phase9"
+scripts/hm.sh build && scripts/hm.sh lint && scripts/hm.sh test
+(cd artifacts/private/ui-polish-20261221/preview && scripts/hm.sh build)
+python3 "$STARWARD_VALIDATION_DIR/verify.py"
+(cd artifacts/private/ui-polish-20261221/preview && scripts/hm.sh run --skip-build)
+```
+
+根工程与私有预览各 29 条既有 ArkTS 警告，按路径、行列和内容与第八轮比较一致。Lint 0 错误、0 警告，原信纸模糊建议 1 条。一次测试明细少 1 条，保留为 `incomplete.txt` 且判无效。原样重跑后 `hypium-result.txt` 和 `local-test-summary.json` 一致，802/802，失败、错误、忽略均为 0。私有预览 474 份源码与资源一致，包名、签名、Profile、调试模式、隔离地址、CA 和唯一在线 USB 设备核对通过。仅覆盖安装启动 `com.sitkin.starward.preview`，HAP SHA-256 为 `9853f104bcce793cd098d94aa7bdc320cb1a47b5eda6ab18a9efa08d8d7d353f`。
+
+私有目录中 `guard.py` 在固定 USB 映射上阻止业务写入，`digest.py` 对七表按 id 排序的全行取摘要。已复原映射。沿用第八轮 `Frames.java` 和 DevEco 投屏插件请求 60 fps。运行 `inspect_frames.py` 解码原流，`export.py`、`multi_export.py` 导出，`check.py` 校验原像素和视频时间。雾白 `snow` 149 帧，深空 `space` 147 帧，组合图 `multi` 64 帧，平均 13.96、13.59、9.89 fps。无补帧。胶片以首个选中样本为零点，视频时间取主机接收时间。设备仅在隔离环境通过 `hdc shell hilog -x -T StarwardImageClose` 核验关闭动画入口、完成回调与模态消失耗时，记录见 `close.log`。单击识别等待、渲染及投屏延迟另计，不以胶片推算触摸响应时间。见[逐状态结果](feature-acceptance-matrix.md#2026-12-21-看图器关闭与源图交接)。
+
+## 2026-12-21 图片裁切与共享阴影
+
+根目录复核使用固定工具链，原始报告保留在以下私有目录。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/ui-polish-20261221/phase8"
+scripts/hm.sh build && scripts/hm.sh lint && scripts/hm.sh test
+```
+
+根工程 Debug 和私有预览均成功，各 29 条 ArkTS 警告。按相对路径、行列与第七轮比较，无新增。Lint 为 0 错误、0 警告，另有原信纸模糊建议 1 条。中间一次 Hypium 报告混入系统日志，记录数不匹配，保留为 `incomplete.txt` 并判无效。最终版本 `local-test-summary.json` 与 `hypium-result.txt` 均为 799/799，失败、错误、忽略均为 0。新增缩放代次、捏合与阴影透明度断言，扩展共享配对检查。
+
+同步私有工程的变更源码，保留本机隔离配置、CA 与签名。运行 `artifacts/private/ui-polish-20261221/preview/scripts/hm.sh build`。沿用上轮 `verify.py`，设备列表过滤 Offline 后与普通列表核对，确认唯一在线 USB 真机。474 项源码、HAP 签名、Profile、包名、隔离端点及 CA 一致。仅私有工程执行 `scripts/hm.sh run --skip-build`。安装启动的 `com.sitkin.starward.preview` SHA-256 为 `99064a31dc6865e2e613d98566a5b340eab5d680f9141ab30ce9ed48a778b4ea`。
+
+DevEco Studio 投屏插件视频通道缺类，改以 `Frames.java` 请求 60 fps 的连续图像流，按接收时间导出可变帧率视频。最终雾白 `snow` 140 帧、深空 `space` 153 帧，实际全段约 13.6 fps。横图为 `widezoom`、`nightwide`，捏合后拖动为 `pan3`。各自保留 `.raw`、`.frames`、JPEG 与毫秒索引。`measurements.txt` 为相对落定图的拟合估计，非系统动画回调。胶片逐格比对原始解码图，视频解码帧数相同且时间戳误差低于 0.5 ms。取证不能代替逐刷新帧原生分辨率测量。[逐状态结果](feature-acceptance-matrix.md#2026-12-21-图片缩放裁切与共享画框)
+
 ## 2026-12-21 媒体开合防闪
 
 在仓库根目录运行以下命令，保留真实报告和编译日志。

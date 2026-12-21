@@ -4,15 +4,30 @@ import { STARWARD_SHEET_HEADER_MIN_HEIGHT, StarwardSheetHeader } from '../ui/pri
 
 @ComponentV2
 export struct GameplayChoicePopup {
+  @Require @Param open: boolean;
   @Require @Param status: string;
+  @Param highlighted: boolean = false;
   @Require @Param maxHeight: number;
   @Require @Param surface: StarwardPopupSurface;
   @BuilderParam content: () => void;
   @Event close: () => void = () => {};
+  @Local private headerTitle: string = '';
+  @Local private headerHighlighted: boolean = false;
+
+  aboutToAppear(): void { this.syncHeader(); }
+
+  @Monitor('open', 'status', 'highlighted')
+  private syncHeader(): void {
+    // 关闭时业务标记立即复位，退场中的原生浮层保留最后显示的标题。
+    if (!this.open) { return; }
+    this.headerTitle = this.status;
+    this.headerHighlighted = this.highlighted;
+  }
 
   build() {
     Column() {
-      StarwardSheetHeader({ title: this.status, compact: true, closeId: 'gameplay-sheet-close',
+      StarwardSheetHeader({ title: this.headerTitle, titleId: 'gameplay-choice-status', compact: true,
+        highlighted: this.headerHighlighted, closeId: 'gameplay-sheet-close',
         closeLabel: '收起选项', close: () => this.close() })
       Scroll() {
         Column() {

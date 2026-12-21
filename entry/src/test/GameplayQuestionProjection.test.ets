@@ -78,6 +78,19 @@ export default function gameplayQuestionProjectionTests(): void {
       expect(choicePopupStatus(current, 'B', false)).assertEqual('已作答 · 仅查看选项');
     });
 
+    it('promptsOnlyForAnEditableChoiceWithoutAValidSelection', 0, () => {
+      const current = gameplay(GAMEPLAY_CHOICE_JSON, 1).currentLevel();
+      if (!current) { throw new Error('缺少选择测试题'); }
+      for (const draft of ['', '失效选项']) {
+        expect(choicePopupStatus(current, draft, true, true)).assertEqual('请先选择一个选项');
+        expect(choicePopupStatus(current, draft, true, false)).assertEqual('请选择一个选项');
+        expect(choicePopupStatus(current, draft, false, true)).assertEqual('当前仅可查看选项');
+      }
+      expect(choicePopupStatus(current, 'A', true, true)).assertEqual('已选 A · 点击选项可更换');
+      current.completedAt = '2026-10-27T00:00:02Z';
+      expect(choicePopupStatus(current, '', false, true)).assertEqual('已作答 · 仅查看选项');
+    });
+
     it('projectsLaunchCooldownReplayAndMinigameOwnerGate', 0, () => {
       const play: GameplayViewModel = gameplay(MINIGAME_ACTIVE, 1);
       expect(view(play).buttonOnly).assertTrue();

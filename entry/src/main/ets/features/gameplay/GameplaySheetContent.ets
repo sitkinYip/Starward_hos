@@ -40,15 +40,11 @@ export struct GameplayChoiceOptionsContent {
           selected: shownAnswer(this.play.currentLevel(), this.play.draftAnswer) === key, editable: this.play.answerEditable(),
           imageSource: this.media.optionImage(key), ownerKey: this.media.optionOwner(key),
           videoSource: this.media.optionVideo(key), videoId: `gameplay-option-video-${index}`,
-          mediaEnabled: this.gate.questionMediaReady('choice'), videoPlayable: this.gate.questionMediaReady('choice'),
+          mediaEnabled: this.gate.questionMediaPresentationReady('choice'),
+          videoPlayable: this.gate.questionMediaPresentationReady('choice'),
           ownerIsCurrent: (owner: string) => this.media.choiceMediaCurrent(owner, key),
           imageCache: this.media.imageCache,
-          reducedMotion: this.inputs.reducedMotion, chosen: () => {
-            if (this.gate.questionMediaReady('choice') && this.play.answerEditable() && this.media.currentOption(key)) {
-              this.play.editAnswer(key);
-              this.dialogs.closeGameplaySheet();
-            }
-          },
+          reducedMotion: this.inputs.reducedMotion, chosen: () => this.dialogs.chooseOption(key),
           opened: (origins: StarwardImageOrigins) => this.media.openOptionImage(key, origins), videoOpened: () => this.media.openOptionVideo(key) })
       }, (key: string) => key)
     }.id('gameplay-choice-options').width('100%')

@@ -22,7 +22,7 @@ export interface GameplayComposerView {
   placeholder: string;
   editable: boolean;
   completed: boolean;
-  interactionReady: boolean;
+  choiceEnabled: boolean;
   action: GameplayComposerAction;
   actionEnabled: boolean;
   submitting: boolean;
@@ -39,6 +39,7 @@ export struct GameplayAnswerComposer {
   @Param choicesOpen: boolean = false;
   @Param choiceRevision: number = 0;
   @Param choiceStatus: string = '';
+  @Param choicePrompted: boolean = false;
   @Param choiceMaxHeight: number = 620;
   @Param popupWidth: number = 0;
   @Param popupAnchorLeft: number = 0;
@@ -81,7 +82,8 @@ export struct GameplayAnswerComposer {
 
   @Builder
   private choicePopup(surface: StarwardPopupSurface) {
-    GameplayChoicePopup({ status: this.choiceStatus, maxHeight: this.choiceMaxHeight,
+    GameplayChoicePopup({ open: this.choicesOpen, status: this.choiceStatus, maxHeight: this.choiceMaxHeight,
+      highlighted: this.choicePrompted && this.view.editable && this.view.choiceKey.length === 0,
       surface: surface,
       content: () => { this.choicesContent() }, close: () => { this.closeChoices(this.choiceRevision); } })
   }
@@ -115,7 +117,7 @@ export struct GameplayAnswerComposer {
         .border({ width: this.nativeDock && !this.choicesOpen ? 0 : 1, radius: 999, color: this.choiceBorder() })
         .outline({ width: this.choicesOpen ? 3 : 0, radius: STARWARD_RADIUS_ROUND, color: $r('app.color.accent_soft') })
         .accessibilityText(this.choiceAccessibilityText()).accessibilityStateDescription(this.choicesOpen ? '已展开' : '')
-        .enabled(this.view.interactionReady || this.choicesOpen).onClick(() => this.openChoices())
+        .enabled(this.view.choiceEnabled || this.choicesOpen).onClick(() => this.openChoices())
     }.layoutWeight(1).height(50)
   }
 

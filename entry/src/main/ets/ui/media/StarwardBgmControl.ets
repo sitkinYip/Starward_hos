@@ -36,6 +36,7 @@ export struct StarwardBgmControl {
   @Param bottomInset: number = 0;
   @Param savedX: number = 1;
   @Param savedY: number = 1;
+  @Param interactionBlocked: boolean = false;
   @Param reducedMotion: boolean = true;
   @Event toggle: () => void = () => {};
   @Event positionCommitted: (owner: string, x: number, y: number) => void = () => {};
@@ -67,6 +68,11 @@ export struct StarwardBgmControl {
     if (!this.dragging) { this.restorePosition(); }
   }
 
+  @Monitor('interactionBlocked')
+  private interruptDrag(): void {
+    if (this.interactionBlocked && this.dragOwner.length > 0) { this.geometryChanged(); }
+  }
+
   private restorePosition(): void {
     const x: number = questBgmRatio(this.savedX);
     const y: number = questBgmRatio(this.savedY);
@@ -75,7 +81,7 @@ export struct StarwardBgmControl {
   }
 
   private startDrag(event: GestureEvent): void {
-    if (this.ownerKey.length === 0) { return; }
+    if (this.interactionBlocked || this.ownerKey.length === 0) { return; }
     this.startX = this.x;
     this.startY = this.y;
     this.dragOwner = this.ownerKey;
@@ -84,7 +90,7 @@ export struct StarwardBgmControl {
   }
 
   private followDrag(event: GestureEvent): void {
-    if (!this.dragging || this.dragOwner !== this.ownerKey) { return; }
+    if (this.interactionBlocked || !this.dragging || this.dragOwner !== this.ownerKey) { return; }
     const travelX: number = questBgmTravel(this.viewportWidth, this.leftInset, this.rightInset);
     const travelY: number = questBgmTravel(this.viewportHeight, this.topInset, this.bottomInset);
     this.x = travelX > 0 ? questBgmRatio(this.startX + event.offsetX / travelX, this.startX) : this.startX;
@@ -94,7 +100,7 @@ export struct StarwardBgmControl {
   private finishDrag(cancelled: boolean): void {
     if (!this.dragging) { return; }
     const owner: string = this.dragOwner;
-    const commit: boolean = !cancelled && owner === this.ownerKey;
+    const commit: boolean = !this.interactionBlocked && !cancelled && owner === this.ownerKey;
     this.dragOwner = '';
     this.suppressPointerClickUntil = Date.now() + 150;
     const x: number = commit ? (this.x < 0.5 ? 0 : 1) : questBgmRatio(this.savedX);
@@ -120,7 +126,9 @@ export struct StarwardBgmControl {
 
   private click(event: ClickEvent): void {
     const pointer: boolean = event.source === SourceType.TouchScreen || event.source === SourceType.Mouse;
-    if (!this.dragging && (!pointer || Date.now() >= this.suppressPointerClickUntil)) { this.toggle(); }
+    if (!this.interactionBlocked && !this.dragging && (!pointer || Date.now() >= this.suppressPointerClickUntil)) {
+      this.toggle();
+    }
   }
 
   private label(): string {

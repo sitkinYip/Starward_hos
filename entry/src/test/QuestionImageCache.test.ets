@@ -36,12 +36,82 @@ async function remember(cache: QuestionImageCache, source: string, image: CacheT
 
 export default function questionImageCacheTests(): void {
   describe('QuestionImageCacheTests', () => {
+    it('serializesGalleryWritesAndAllowsRetryAfterFailure', 0, async () => {
+      const cache = new QuestionImageCache(() => 'owner');
+      const image = new CacheTestImage();
+      await remember(cache, SOURCE_A, image);
+      const viewer = new StarwardImageViewerState(cache);
+      viewer.open([SOURCE_A], 0, () => true);
+      const session = viewer.sessionId;
+      let writes = 0;
+      const write = async (value: QuestionImageResult): Promise<void> => {
+        expect(value === image.result).assertTrue();
+        writes++;
+      };
+      expect(await viewer.saveCurrent(session, () => true, async () => { throw new Error('write'); })).assertFalse();
+      const first = viewer.saveCurrent(session, () => true, write);
+      expect(await viewer.saveCurrent(session, () => true, write)).assertUndefined();
+      expect(await first).assertTrue();
+      expect(await viewer.saveCurrent(session, () => true, write)).assertUndefined();
+      expect(writes).assertEqual(1);
+      viewer.disappeared(session);
+      cache.clear();
+      expect(image.releaseCalls).assertEqual(1);
+    });
+
+    it('retainsPixelsUntilEncodingEndsAndSuppressesStaleGalleryResults', 0, async () => {
+      const cache = new QuestionImageCache(() => 'owner');
+      const image = new CacheTestImage();
+      await remember(cache, SOURCE_A, image);
+      const viewer = new StarwardImageViewerState(cache);
+      let owner = true;
+      viewer.open([SOURCE_A], 0, () => owner);
+      const session = viewer.sessionId;
+      let writes = 0;
+      const write = async (_value: QuestionImageResult, current: () => boolean): Promise<void> => {
+        writes++;
+        owner = false;
+        expect(current()).assertFalse();
+        viewer.validateOwner();
+        cache.clear();
+        expect(image.releaseCalls).assertEqual(0);
+      };
+      expect(await viewer.saveCurrent(session - 1, () => true, write)).assertUndefined();
+      expect(await viewer.saveCurrent(session, () => false, write)).assertUndefined();
+      expect(writes).assertEqual(0);
+      expect(await viewer.saveCurrent(session, () => true, write)).assertUndefined();
+      expect(writes).assertEqual(1);
+      expect(image.releaseCalls).assertEqual(1);
+    });
+
+    it('savesOnlyTheSelectedPageAndDropsFeedbackAfterPaging', 0, async () => {
+      const cache = new QuestionImageCache(() => 'owner');
+      const first = new CacheTestImage();
+      const second = new CacheTestImage();
+      await remember(cache, SOURCE_A, first);
+      await remember(cache, SOURCE_B, second);
+      const viewer = new StarwardImageViewerState(cache);
+      viewer.open([SOURCE_A, SOURCE_B], 1, () => true);
+      const session = viewer.sessionId;
+      let selected: QuestionImageResult | undefined = undefined;
+      const saved = await viewer.saveCurrent(session, () => true, async (value: QuestionImageResult) => {
+        selected = value;
+        viewer.select(0, session);
+      });
+      expect(selected === second.result).assertTrue();
+      expect(saved).assertUndefined();
+      viewer.disappeared(session);
+      cache.clear();
+      expect(second.releaseCalls).assertEqual(1);
+    });
+
     it('retainsTheSharedFrameUntilDismissalAndIgnoresStaleCompletion', 0, async () => {
       const cache = new QuestionImageCache(() => 'owner');
       const image = new CacheTestImage();
       await remember(cache, SOURCE_A, image);
       const viewer = new StarwardImageViewerState(cache);
       const origins = new StarwardImageOrigins();
+      origins.measure(0, { width: 120, height: 80, position: { x: 0, y: 0 }, globalPosition: { x: 12, y: 100 } });
       origins.update(0, 1);
       let closed = 0;
       expect(viewer.open([SOURCE_A], 0, () => true, () => { closed++; }, origins)).assertTrue();
@@ -56,6 +126,7 @@ export default function questionImageCacheTests(): void {
       expect(closed).assertEqual(0);
       viewer.disappeared(session);
       expect(closed).assertEqual(1);
+      expect(origins.opacity(0, false)).assertEqual(1);
       expect(viewer.open([SOURCE_A], 0, () => true, undefined, origins)).assertTrue();
       const reopened = viewer.beginTransition();
       returned?.();
@@ -75,14 +146,19 @@ export default function questionImageCacheTests(): void {
       await remember(cache, SOURCE_A, image);
       const viewer = new StarwardImageViewerState(cache);
       const origins = new StarwardImageOrigins();
+      origins.measure(0, { width: 120, height: 80, position: { x: 0, y: 0 }, globalPosition: { x: 12, y: 100 } });
       origins.update(0, 1);
+      origins.measure(1, { width: 120, height: 80, position: { x: 0, y: 0 }, globalPosition: { x: 12, y: 200 } });
       origins.update(1, 1);
       let current = true;
       expect(viewer.open([SOURCE_A, SOURCE_A], 0, () => current, undefined, origins)).assertTrue();
       const session = viewer.sessionId;
       const finishOpen = viewer.beginTransition();
       expect(viewer.transitionId(0)).assertEqual(origins.id(0));
+      expect(origins.opacity(0, false)).assertEqual(0);
       viewer.select(1, session);
+      expect(origins.opacity(0, false)).assertEqual(1);
+      expect(origins.opacity(1, false)).assertEqual(0);
       expect(viewer.transitionId(0)).assertEqual('');
       viewer.zoom = 2;
       expect(viewer.beginTransition()).assertUndefined();
@@ -90,8 +166,11 @@ export default function questionImageCacheTests(): void {
       const finishReturn = viewer.beginTransition();
       finishOpen?.();
       expect(viewer.transitionId(1)).assertEqual(origins.id(1));
+      expect(viewer.sharedFrame?.top).assertEqual(200);
       current = false;
       viewer.validateOwner();
+      expect(origins.opacity(1, false)).assertEqual(1);
+      expect(viewer.sharedFrame).assertUndefined();
       finishReturn?.();
       expect(viewer.transitionId(1)).assertEqual('');
       expect(viewer.images.length).assertEqual(0);

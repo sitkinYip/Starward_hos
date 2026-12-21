@@ -66,15 +66,24 @@ export class GameplayOverlayGate {
   }
 
   gameplayOverlayReady(allowsKeyboard: boolean = false, allowsSheet: boolean = false): boolean {
+    return !this.imageCoverVisible() && this.overlayBaseReady(allowsKeyboard, allowsSheet);
+  }
+
+  // 图片只是覆盖底页。绘制仍反映视频、业务禁用和其它弹层，操作另查图片的完整生命周期。
+  private overlayBaseReady(allowsKeyboard: boolean = false, allowsSheet: boolean = false): boolean {
     return !this.inputs.accountCovered && !this.inputs.narrativeCovered && this.interactionReady() &&
       (allowsKeyboard || !this.inputs.keyboardVisible) && !this.recoveryVisible &&
       this.play.answerBurst === null && this.incorrectAnswer === null &&
-      (allowsSheet || this.dialogs.sheet === null) && this.dialogs.textClue === null && !this.mediaCoverVisible() &&
+      (allowsSheet || this.dialogs.sheet === null) && this.dialogs.textClue === null && !this.videoCoverVisible() &&
       !this.dialogs.combinationSequenceActive && this.dialogs.completionNotice === null && this.dialogs.rankNotice === null;
   }
 
+  questionPresentationReady(allowsKeyboard: boolean = false): boolean {
+    return this.overlayBaseReady(allowsKeyboard) && this.eligibleJourneyNotification() === null;
+  }
+
   questionInteractionReady(allowsKeyboard: boolean = false): boolean {
-    return this.gameplayOverlayReady(allowsKeyboard) && this.displayedJourneyNotification() === null;
+    return this.gameplayOverlayReady(allowsKeyboard) && this.eligibleJourneyNotification() === null;
   }
 
   gameplayOwnerCurrent(): boolean {
@@ -88,10 +97,14 @@ export class GameplayOverlayGate {
       !this.inputs.narrativeCovered && this.gameplayOwnerCurrent();
   }
 
-  questionMediaReady(fromSheet: GameplaySheet | null = null): boolean {
+  questionMediaPresentationReady(fromSheet: GameplaySheet | null = null): boolean {
     return this.inputs.foreground && !this.inputs.accountCovered && this.play.automaticClue === null &&
-      (fromSheet === null ? this.questionInteractionReady(true) : this.dialogs.sheet === fromSheet &&
-      this.dialogs.sheetVisible && this.dialogs.gameplaySheetOwnerCurrent() && this.gameplayOverlayReady(true, true));
+      (fromSheet === null ? this.questionPresentationReady(true) : this.dialogs.sheet === fromSheet &&
+      this.dialogs.sheetVisible && this.dialogs.gameplaySheetOwnerCurrent() && this.overlayBaseReady(true, true));
+  }
+
+  questionMediaReady(fromSheet: GameplaySheet | null = null): boolean {
+    return !this.imageCoverVisible() && this.questionMediaPresentationReady(fromSheet);
   }
 
   isAnswerJudgmentCurrent(judgment: GameplayAnswerJudgment): boolean {
@@ -123,8 +136,12 @@ export class GameplayOverlayGate {
   }
 
   journeyPresentationReady(): boolean {
+    return !this.imageCoverVisible() && this.journeyBaseReady();
+  }
+
+  private journeyBaseReady(): boolean {
     return this.inputs.journeyPollingAllowed && this.inputs.foreground && !this.inputs.accountCovered &&
-      this.journey.gameplayReady && this.gameplayOwnerCurrent() && this.gameplayOverlayReady() &&
+      this.journey.gameplayReady && this.gameplayOwnerCurrent() && this.overlayBaseReady() &&
       !this.play.advancing && this.play.automaticClue === null && this.play.finaleStage === 'idle' &&
       this.play.rankUp === null && this.dialogs.seenCompletionRevision === this.play.completionRevision &&
       this.inputs.viewportWidth - this.inputs.leftInset - this.inputs.rightInset >= 160 &&
@@ -140,8 +157,12 @@ export class GameplayOverlayGate {
       this.journey.automaticUnreadOnRoute(this.play.snapshot?.detail.id ?? '') : null;
   }
 
+  private eligibleJourneyNotification(): GameNotification | null {
+    return this.journeyBaseReady() ? this.journeyNotificationCandidate() : null;
+  }
+
   displayedJourneyNotification(): GameNotification | null {
-    return this.journeyPresentationReady() ? this.journeyNotificationCandidate() : null;
+    return this.imageCoverVisible() ? null : this.eligibleJourneyNotification();
   }
 
   answerMotionEnabled(): boolean {
@@ -154,33 +175,34 @@ export class GameplayOverlayGate {
   showBgmControl(hasBgm: boolean, layoutBottom: number): boolean {
     const minimum: number = QUEST_BGM_SIZE + 2 * QUEST_BGM_MARGIN;
     return this.inputs.foreground && this.dialogs.sheet === null && !this.inputs.keyboardVisible &&
-      !this.mediaCoverVisible() && !this.media.inlineVideo.visible && hasBgm &&
+      !this.videoCoverVisible() && !this.media.inlineVideo.visible && hasBgm &&
       this.inputs.viewportWidth - this.inputs.leftInset - this.inputs.rightInset >= minimum &&
       this.inputs.viewportHeight - foregroundTopInset(this.inputs) - layoutBottom >= minimum;
   }
 
   showCombinationLauncher(hasCombinations: boolean): boolean {
     return this.inputs.foreground && this.play.finaleStage !== 'notice' && this.play.finaleStage !== 'combination' &&
-      this.play.automaticClue === null && this.questionInteractionReady() &&
+      this.play.automaticClue === null && this.questionPresentationReady() &&
       clueDialogWidth(this.inputs) >= 160 && clueDialogHeight(this.inputs) >= 120 && hasCombinations;
   }
 
   showJourneyLauncher(layoutBottom: number): boolean {
-    return this.journeyPresentationReady() && this.journey.unreadCount > 0 &&
-      this.displayedJourneyNotification() === null &&
+    return this.journeyBaseReady() && this.journey.unreadCount > 0 &&
+      this.journeyNotificationCandidate() === null &&
       this.inputs.viewportHeight - foregroundTopInset(this.inputs) - layoutBottom >= JOURNEY_LAUNCHER_SIZE + 24;
   }
 
   inlineVideoBlocked(): boolean {
     return this.inputs.accountCovered || this.inputs.narrativeCovered || this.recoveryVisible ||
-      this.media.viewer.visible || this.media.viewer.closing || this.dialogs.completionNotice !== null ||
+      this.imageCoverVisible() || this.dialogs.completionNotice !== null ||
       this.dialogs.rankNotice !== null || this.displayedJourneyNotification() !== null;
   }
 
-  private mediaCoverVisible(): boolean {
-    return this.media.viewer.visible || this.media.viewer.closing ||
-      this.media.videoViewer.visible || this.media.videoViewer.closing;
-  }
+  imageCoverVisible(): boolean { return this.media.viewer.visible || this.media.viewer.closing; }
+
+  private videoCoverVisible(): boolean { return this.media.videoViewer.visible || this.media.videoViewer.closing; }
+
+  private mediaCoverVisible(): boolean { return this.imageCoverVisible() || this.videoCoverVisible(); }
 
   handleBack(actions: GameplayBackActions): boolean {
     if (actions.requestMinigameExit()) { return true; }

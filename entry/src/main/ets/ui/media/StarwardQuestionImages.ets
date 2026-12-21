@@ -80,18 +80,10 @@ struct QuestionImageCell {
       if (this.image.value !== undefined && this.image.state === 'ready') {
         Button({ type: ButtonType.Normal }) {
           Stack({ alignContent: this.previewHint.length > 0 ? Alignment.BottomEnd : Alignment.Center }) {
-            // follow 转场会临时移走原图。复用同一 PixelMap，保持磨砂层下方的取样连续。
-            if (this.origins.transitionId(this.ordinal)) {
-              Image(this.image.value.pixels).width(this.frameWidth() - 2).height(this.frameHeight() - 2)
-                .objectFit(ImageFit.Contain).borderRadius(STARWARD_RADIUS_CONTROL - 1).clip(true)
-                .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-                .transition(TransitionEffect.IDENTITY)
-            }
             Image(this.image.value.pixels).id(this.imageId + '-pixels')
               .width(this.frameWidth() - 2).height(this.frameHeight() - 2).objectFit(ImageFit.Contain)
               .draggable(false).accessibilityText(this.imageLabel)
               .borderRadius(STARWARD_RADIUS_CONTROL - 1).clip(true)
-              .geometryTransition(this.reducedMotion ? '' : this.origins.transitionId(this.ordinal), { follow: true })
               .transition(this.reducedMotion ? TransitionEffect.IDENTITY : TransitionEffect.OPACITY)
             if (this.previewHint.length > 0) {
               Text(this.previewHint).fontSize(11).fontColor(Color.White).maxLines(1)
@@ -100,6 +92,9 @@ struct QuestionImageCell {
                 .accessibilityLevel('no').hitTestBehavior(HitTestMode.None)
             }
           }.id(this.imageId + '-frame').width(this.frameWidth()).height(this.frameHeight())
+            .opacity(this.origins.opacity(this.ordinal, this.reducedMotion))
+            .animation(this.origins.handoff(this.ordinal, this.reducedMotion))
+            .onAreaChange((_old: Area, area: Area) => this.origins.measure(this.ordinal, area))
             .onVisibleAreaChange([0], (_visible: boolean, ratio: number) => this.origins.update(this.ordinal, ratio))
             .border({ width: 1, color: $r('app.color.border_strong'), radius: STARWARD_RADIUS_CONTROL }).clip(true)
         }.id(this.imageId + '-open').padding(0).borderRadius(STARWARD_RADIUS_CONTROL).backgroundColor(Color.Transparent)

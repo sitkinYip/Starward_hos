@@ -1,4 +1,4 @@
-import { StarwardImageOrigins } from './StarwardImageOrigins';
+import { ImageOriginFrame, StarwardImageOrigins } from './StarwardImageOrigins';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { AppEnvironment } from '../../platform/AppEnvironment';
 import { QuestionImageCache } from '../../platform/media/QuestionImageCache';
@@ -59,6 +59,8 @@ export class StarwardViewerImage {
   }
 }
 
+type GalleryWrite = (value: QuestionImageResult, current: () => boolean) => Promise<void>;
+
 /** Owns the view session and retains display references for the current and adjacent pages. */
 @ObservedV2
 export class StarwardImageViewerState {
@@ -70,11 +72,16 @@ export class StarwardImageViewerState {
   @Trace zoom: number = 1;
   @Trace x: number = 0;
   @Trace y: number = 0;
+  @Trace sharedFrame?: ImageOriginFrame = undefined;
+  private sharing: boolean = false;
   private origins?: StarwardImageOrigins;
   private readonly imageCache: QuestionImageCache;
   private retained: Set<StarwardViewerImage> = new Set<StarwardViewerImage>();
   private ownerCurrent: () => boolean = () => false;
   private onClosed?: () => void;
+  private saving: boolean = false;
+  private lastSaved?: StarwardViewerImage;
+  private savedAt: number = 0;
 
   constructor(imageCache: QuestionImageCache) { this.imageCache = imageCache; }
 
@@ -104,7 +111,12 @@ export class StarwardImageViewerState {
 
   beginTransition(): (() => void) | undefined {
     if (this.zoom !== 1 || this.images[this.index]?.value === undefined) { return undefined; }
-    return this.origins?.begin(this.index);
+    const origins = this.origins;
+    const frame = origins?.frame(this.index);
+    if (origins === undefined || frame === undefined) { return undefined; }
+    this.sharing = true;
+    this.sharedFrame = frame;
+    return origins.begin(this.index);
   }
 
   transitionId(index: number): string {
@@ -112,6 +124,29 @@ export class StarwardImageViewerState {
   }
 
   active(): boolean { return this.visible && !this.closing && this.ownerCurrent(); }
+
+  async saveCurrent(session: number, mounted: () => boolean, persistImage: GalleryWrite): Promise<boolean | undefined> {
+    const page = this.images[this.index];
+    const value: QuestionImageResult | undefined = page?.value;
+    const current = (): boolean => mounted() && session === this.sessionId && this.active() &&
+      this.images[this.index] === page && page.value === value;
+    if (this.saving || value === undefined || !current() ||
+      (this.lastSaved === page && Date.now() - this.savedAt < 800)) { return undefined; }
+    this.saving = true;
+    value.retain();
+    try {
+      await Promise.resolve(persistImage(value, current));
+      if (!current()) { return undefined; }
+      this.lastSaved = page;
+      this.savedAt = Date.now();
+      return true;
+    } catch {
+      return current() ? false : undefined;
+    } finally {
+      this.saving = false;
+      await value.release();
+    }
+  }
 
   validateOwner(): void {
     if ((this.visible || this.closing) && !this.ownerCurrent()) { this.close(this.sessionId, true); }
@@ -135,14 +170,26 @@ export class StarwardImageViewerState {
   }
 
   private clearContent(): void {
+    this.lastSaved = undefined;
     this.images = [];
     this.index = 0;
     this.ownerCurrent = () => false;
     this.onClosed = undefined;
+    this.endSharing();
     this.origins = undefined;
     this.reset();
     this.retained.forEach((image: StarwardViewerImage) => image.release());
     this.retained.clear();
+  }
+
+  land(): void {
+    if (this.sharing && this.transitionId(this.index)) { this.origins?.land(); }
+  }
+
+  endSharing(): void {
+    if (this.sharing) { this.origins?.release(); }
+    this.sharing = false;
+    this.sharedFrame = undefined;
   }
 
   reset(): void { this.zoom = 1; this.x = 0; this.y = 0; }
@@ -155,6 +202,10 @@ export class StarwardImageViewerState {
     this.reset();
     this.index = index;
     this.preparePages();
+    if (this.sharing) {
+      this.sharedFrame = this.images[index]?.value !== undefined ? this.origins?.frame(index) : undefined;
+      this.origins?.cover(this.sharedFrame === undefined ? -1 : index);
+    }
   }
 
   retry(sessionId: number): void {

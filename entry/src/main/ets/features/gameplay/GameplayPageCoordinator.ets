@@ -19,7 +19,7 @@ import { GameplayDialogBuilders, GameplayDialogHost } from './GameplayDialogHost
 import { GameplayMediaController } from './GameplayMediaController';
 import { GameplayOverlayGate } from './GameplayOverlayGate';
 import { GameplayPageInputs, GameplayPageSources, GameplaySheet } from './GameplayPageInputs';
-import { buildGameplayComposerView, GameplayQuestionSeal, questionBlockNotice, questionSeal, readableQuestionId } from
+import { buildGameplayComposerView, currentOption, GameplayQuestionSeal, questionBlockNotice, questionSeal, readableQuestionId } from
   './GameplayQuestionProjection';
 import { bgmLayoutBottomInset, composerClearance, dockBottomMargin, foregroundTopInset, GameplayFloatingClearance,
   GameplayScrollCoordinator, readingTopInset, scrollBottomClearance, titleTopInset } from './GameplayScrollCoordinator';
@@ -81,7 +81,7 @@ export class GameplayPageCoordinator {
   start(): void {
     this.trackQuestionPosition();
     AppLifecycle.subscribe(this.clueLifecycle);
-    this.play.setPollingActive(this.inputs.foreground && !this.inputs.narrativeCovered);
+    this.updateQuestionPolling();
     this.updateProfilePolling();
     this.media.updateBgm();
   }
@@ -96,6 +96,7 @@ export class GameplayPageCoordinator {
     this.dialogs.closeGameplaySheet(true);
     releaseBackHandler();
     this.play.setPollingActive(false);
+    this.journey.setQuestPollingPaused(false);
     this.sources.profilePollingChanged(false);
     this.media.resetForDisappear(() => {
       this.play.cancelAutomaticClues();
@@ -131,7 +132,7 @@ export class GameplayPageCoordinator {
     }
     this.media.validateOwners(false);
     if (foreground) {
-      if (this.play.visible && !this.inputs.narrativeCovered) {
+      if (this.play.visible && !this.inputs.narrativeCovered && !this.gate.imageCoverVisible()) {
         if (handoff.keepHandoff) {
           this.play.refresh(handoff.keepReading ? this.dialogs.textClue ?? undefined : undefined);
           if (handoff.failed) { this.clues.showClueLinkFailure(); }
@@ -142,7 +143,7 @@ export class GameplayPageCoordinator {
           if (this.play.retryAnswer) { this.play.reload(); }
         }
       }
-      this.play.setPollingActive(!this.inputs.narrativeCovered);
+      this.updateQuestionPolling();
     } else if (!handoff.keepHandoff) {
       this.dialogs.cancelCompletionNotice();
       this.dialogs.interruptCombinationSequence();
@@ -164,7 +165,7 @@ export class GameplayPageCoordinator {
   }
 
   async refreshQuestion(): Promise<void> {
-    if (!this.play.canRefresh()) { return; }
+    if (this.gate.imageCoverVisible() || !this.play.canRefresh()) { return; }
     this.media.stopInlineVideo();
     const owner: string = this.media.imageCacheOwner();
     await this.play.refresh();
@@ -174,7 +175,7 @@ export class GameplayPageCoordinator {
   }
 
   narrativeCoverChanged(): void {
-    this.play.setPollingActive(this.inputs.foreground && !this.inputs.narrativeCovered);
+    this.updateQuestionPolling();
     this.media.updateBgm();
     if (!this.inputs.narrativeCovered) {
       this.dialogs.rankChanged();
@@ -182,8 +183,17 @@ export class GameplayPageCoordinator {
     }
   }
 
+  questionPollingReady(): boolean {
+    return this.inputs.foreground && !this.inputs.narrativeCovered && !this.gate.imageCoverVisible();
+  }
+
+  updateQuestionPolling(): void {
+    this.play.setPollingActive(this.questionPollingReady());
+    this.journey.setQuestPollingPaused(this.gate.imageCoverVisible());
+  }
+
   profilePollingReady(): boolean {
-    return this.inputs.journeyPollingAllowed && this.inputs.foreground && !this.inputs.narrativeCovered &&
+    return this.inputs.journeyPollingAllowed && this.questionPollingReady() &&
       this.play.visible && !this.play.refreshing && !this.play.loading && !this.play.starting && this.play.error.length === 0;
   }
 
@@ -243,7 +253,7 @@ export class GameplayPageCoordinator {
 
   get composerView(): GameplayComposerView {
     const minigame = this.play.minigameDock();
-    return buildGameplayComposerView(this.play, minigame, this.gate.questionInteractionReady(minigame === null),
+    return buildGameplayComposerView(this.play, minigame, this.gate.questionPresentationReady(minigame === null),
       this.gate.minigameOwnerReady());
   }
 
@@ -318,7 +328,7 @@ export class GameplayPageCoordinator {
 
   private topFeedbackReady(): boolean {
     return this.inputs.foreground && this.inputs.viewportWidth > 40 &&
-      this.gate.gameplayOwnerCurrent() && this.gate.questionInteractionReady(true);
+      this.gate.gameplayOwnerCurrent() && this.gate.questionPresentationReady(true);
   }
 
   visibleAnswerToast(): GameplayAnswerToastMessage | null {
@@ -354,6 +364,7 @@ export class GameplayPageCoordinator {
   }
 
   returnToPenalty(): void {
+    if (!this.gate.questionInteractionReady(true)) { return; }
     const kind: GameplayQuestionSeal | null = questionSeal(this.visibleFloatingPenalty());
     if (kind !== null) {
       this.scroll.returnToQuestionTop(this.positionKey(), kind, this.inputs.viewportTop + this.readingTopInset(),
@@ -385,28 +396,36 @@ export class GameplayPageCoordinator {
       this.gate.recoveryVisible = false;
       this.recoveryDismissed = false;
     } else if (!this.recoveryDismissed && !this.play.submitting && !this.play.loading &&
-      !this.media.viewer.visible && !this.media.viewer.closing) {
+      !this.gate.imageCoverVisible()) {
       this.dismissEditingKeyboard();
       this.gate.recoveryVisible = true;
     }
   }
 
   showRecovery(): void {
-    if (this.play.retryAnswer && this.gate.interactionReady() && !this.media.viewer.visible && !this.media.viewer.closing) {
+    if (this.play.retryAnswer && this.gate.questionInteractionReady(true)) {
       this.recoveryDismissed = false;
       this.gate.recoveryVisible = true;
     }
   }
 
   stayOnQuestion(): void {
-    if (!this.play.submitting) {
+    if (!this.play.submitting && !this.gate.imageCoverVisible()) {
       this.recoveryDismissed = true;
       this.gate.recoveryVisible = false;
     }
   }
 
+  editAnswer(owner: string, value: string): void {
+    if (this.composerOwnerCurrent(owner) && this.gate.questionInteractionReady(true)) {
+      this.play.editAnswer(value);
+    }
+  }
+
   performComposerAction(action: GameplayComposerAction): void {
+    // 视觉投影在图片下保留可用样式，不能用它授权提交、切题或小游戏启动。
     const view = this.composerView;
+    if (!this.gate.gameplayOwnerCurrent() || !this.gate.questionInteractionReady(!view.buttonOnly)) { return; }
     if (action === 'replay' && view.replayInField) {
       if (view.minigameLaunchEnabled) { void this.play.startMinigame('replay', this.autoNextDelay()); }
       return;
@@ -415,6 +434,13 @@ export class GameplayPageCoordinator {
     if (action === 'launch' || action === 'replay') {
       void this.play.startMinigame(action === 'launch' ? 'play' : 'replay', this.autoNextDelay());
     } else if (action === 'submit') {
+      const level = this.play.currentLevel();
+      if (level?.question?.kind === 'choice' && this.play.answerAllowed() &&
+        currentOption(level, this.play.draftAnswer) === undefined) {
+        this.play.answerToast.clear();
+        this.dialogs.openGameplaySheet('choice', true);
+        return;
+      }
       void this.play.submitAnswer(this.autoNextDelay());
     } else if (action === 'retry') {
       this.showRecovery();
@@ -429,6 +455,7 @@ export class GameplayPageCoordinator {
   }
 
   retryAnswer(): void {
+    if (!this.gate.recoveryVisible || this.gate.imageCoverVisible() || !this.gate.gameplayOwnerCurrent()) { return; }
     StarwardKeyboard.dismiss(this.sources.uiContext());
     this.play.retrySubmission(this.autoNextDelay());
   }
@@ -449,7 +476,7 @@ export class GameplayPageCoordinator {
   }
 
   openManualJourney(id: string): void {
-    if (this.showJourneyLauncher()) {
+    if (this.gate.journeyPresentationReady() && this.showJourneyLauncher()) {
       this.media.stopInlineVideo();
       this.journey.openRouteArchive(this.play.snapshot?.detail.id ?? '', id);
     }

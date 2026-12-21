@@ -124,16 +124,13 @@ export struct StarwardHomeLetterHero {
     } else if (this.stageVisible()) {
       Stack() {
         if (this.poster.value !== undefined && this.motion.state !== 'ready') {
-          if (this.origins.transitionId(0)) {
-            Image(this.poster.value.pixels).width('100%').height('100%')
-              .objectFit(this.immersive() ? ImageFit.Contain : ImageFit.Cover)
-              .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-              .transition(TransitionEffect.IDENTITY)
-          }
           Image(this.poster.value.pixels).id('home-letter-poster').width('100%').height('100%')
             .objectFit(this.immersive() || this.letter.heroType === 'lottie' ? ImageFit.Contain : ImageFit.Cover)
             .draggable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-            .geometryTransition(this.reducedMotion || this.letter.heroType !== 'image' ? '' : this.origins.transitionId(0), { follow: true })
+            .opacity(this.origins.opacity(0, this.reducedMotion || this.letter.heroType !== 'image'))
+            .animation(this.origins.handoff(0, this.reducedMotion || this.letter.heroType !== 'image'))
+            .onAreaChange((_old: Area, area: Area) => this.origins.measure(0, area,
+              this.letter.template === 'welcome' ? STARWARD_RADIUS_CONTROL : 0))
             .transition(this.reducedMotion ? TransitionEffect.IDENTITY : TransitionEffect.OPACITY)
         } else if (this.motion.showsRing()) {
           this.loading()

@@ -51,7 +51,7 @@ export struct GameplayLegacyQuestionBody {
       textSize: this.hint ? 15 : (this.inputs.viewportWidth <= 620 ? 17 : 18), textWeight: 400,
       lineHeight: this.hint ? '26.25fp' : (this.inputs.viewportWidth <= 620 ? '28fp' : '30fp'),
       active: this.levelId === readableQuestionId(this.play),
-      interactive: this.gate.questionMediaReady(this.hint ? 'hint' : null),
+      interactive: this.gate.questionMediaPresentationReady(this.hint ? 'hint' : null),
       showMedia: showsQuestionImages(this.play, this.inputs.foreground, this.levelId),
       availableWidth: this.hint ? 0 : this.questionContentWidth, reserveImageSpace: !this.hint,
       maxMediaHeight: this.inputs.viewportWidth <= 620 ? (this.hint ? 340 : 300) : 420,
@@ -121,7 +121,7 @@ export struct GameplayQuestionCard {
   @Builder
   private questionNavigation() {
     Column() {
-      GameplayProgress({ items: buildQuestionNavigationItems(this.play, this.gate.questionInteractionReady(true)),
+      GameplayProgress({ items: buildQuestionNavigationItems(this.play, this.gate.questionPresentationReady(true)),
         activeIndex: this.play.activeIndex,
         reducedMotion: this.inputs.reducedMotion,
         active: this.inputs.foreground && !this.titleCovered && !this.inputs.narrativeCovered && !this.inputs.accountCovered,
@@ -161,7 +161,7 @@ export struct GameplayQuestionCard {
       GameplayQuestionHeading({ questionNumber: this.levelById(levelId)?.position || 0,
         active: levelId === this.activeQuestionId, hasHint: hasHints(this.play.snapshot, levelId),
         hintExpanded: levelId === this.activeQuestionId && this.dialogs.sheet === 'hint' && this.dialogs.sheetVisible,
-        hintEnabled: this.gate.questionMediaReady(), openHint: () => this.dialogs.openGameplaySheet('hint') })
+        hintEnabled: this.gate.questionMediaPresentationReady(), openHint: () => this.dialogs.openGameplaySheet('hint') })
       this.blockNotice(levelId)
       GameplayQuestionTitle({
         title: titleVisible(this.play.snapshot, levelId) ? this.levelById(levelId)?.question?.title ?? '' : '',
@@ -169,7 +169,7 @@ export struct GameplayQuestionCard {
       if (isCompletedMinigame(this.levelById(levelId))) {
         StarwardMinigameRecord({ meta: this.levelById(levelId)?.lastSubmissionMeta ?? null,
           active: levelId === this.activeQuestionId, reducedMotion: this.inputs.reducedMotion,
-          motionEnabled: this.gate.minigameOwnerReady() && this.gate.questionInteractionReady(true) })
+          motionEnabled: this.gate.minigameOwnerReady() && this.gate.questionPresentationReady(true) })
           .margin({ top: 16 })
         this.minigameNotice(levelId)
       }
@@ -194,7 +194,7 @@ export struct GameplayQuestionCard {
                   nodeId: levelId === this.activeQuestionId ? `gameplay-question-video-${index}` :
                     `question-video-preview-${this.levelById(levelId)?.position || 0}-${index}`,
                   playLabel: `播放题目视频 ${index + 1}`, maxHeight: this.questionMediaHeight(),
-                  playable: this.gate.questionMediaReady(),
+                  playable: this.gate.questionMediaPresentationReady(),
                   play: () => this.media.openQuestionVideo(levelId, index) }).borderRadius(STARWARD_RADIUS_CONTROL).clip(true)
               } else if (blockImages(block).length > 0) {
                 StarwardQuestionImages({ sources: blockImages(block), ownerKey: this.media.questionImageOwner(levelId),
@@ -313,21 +313,25 @@ export struct GameplayQuestionCard {
           motionEnabled: this.inputs.foreground && !this.inputs.reducedMotion &&
             !this.inputs.narrativeCovered && !this.inputs.accountCovered,
           retryable: this.gate.interactionReady(),
-          retry: () => this.play.reload(), returnHome: () => this.leave() })
+          retry: () => this.retryQuestion(), returnHome: () => { if (!this.gate.imageCoverVisible()) { this.leave(); } } })
       } else if (this.play.snapshot !== null && this.play.snapshot.detail.status === 'cancelled') {
         Text('本次场次已撤回').id('gameplay-cancelled').width('100%').fontFamily(this.inputs.displayFont)
           .fontSize(26).lineHeight('37.7fp').fontColor($r('app.color.strong'))
         Text('如需继续，请联系游戏管理员重新安排。').width('100%').fontSize(14).lineHeight('25.2fp')
           .fontColor($r('app.color.muted'))
         SecondaryAction({ label: '回到首页', nodeId: 'gameplay-leave', reducedMotion: this.inputs.reducedMotion,
-          action: () => this.leave() })
+          action: () => { if (!this.gate.imageCoverVisible()) { this.leave(); } } })
       } else {
         Text('尚未读取题目，请重新尝试。').id('gameplay-empty').width('100%')
           .fontSize(14).lineHeight('25.2fp').fontColor($r('app.color.muted'))
         PrimaryAction({ label: '重新尝试', reducedMotion: this.inputs.reducedMotion, letterSpacing: 0.96,
-          actionEnabled: this.gate.interactionReady(), action: () => this.play.reload() })
+          actionEnabled: this.gate.interactionReady(), action: () => this.retryQuestion() })
       }
     }.width('100%').padding(readingSidePadding(this.inputs)).alignItems(HorizontalAlign.Start)
+  }
+
+  private retryQuestion(): void {
+    if (!this.gate.imageCoverVisible() && this.gate.interactionReady()) { this.play.reload(); }
   }
 
   build() {

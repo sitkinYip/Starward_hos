@@ -1,4 +1,4 @@
-import { starwardPress, starwardShadow, StarwardTopEdgeHighlight } from '../core/StarwardLighting';
+import { starwardPress, starwardShadow } from '../core/StarwardLighting';
 import { StarwardMaterial } from '../core/StarwardMaterial';
 import { STARWARD_RADIUS_PANEL, STARWARD_RADIUS_ROUND } from '../core/StarwardRadii';
 import { SecondaryAction } from '../primitives/SecondaryAction';
@@ -9,14 +9,6 @@ export function mediaControlTransition(reducedMotion: boolean): TransitionEffect
   return TransitionEffect.asymmetric(
     TransitionEffect.opacity(0).animation({ delay: 70, duration: 180, curve: Curve.EaseOut }),
     TransitionEffect.opacity(0).animation({ duration: 120, curve: Curve.EaseInOut }));
-}
-
-@Extend(Stack)
-function mediaGlass(blur: boolean, radius: number) {
-  .backgroundColor(blur ? $r('app.color.glass_floating') : $r('app.color.raised'))
-  .backgroundBlurStyle(blur ? BlurStyle.COMPONENT_THIN : BlurStyle.NONE)
-  .border({ width: 1, radius, color: $r('app.color.border_strong') })
-  .clip(true)
 }
 
 @ComponentV2
@@ -38,23 +30,20 @@ export struct StarwardMediaChrome {
         .accessibilityText('关闭媒体预览').onClick(() => this.close())
       Row() {
         if (this.pageCount > 1) {
-          Stack() {
+          StarwardMediaIsland({ islandHeight: 36 }) {
             Text(`${this.pageNumber} / ${this.pageCount}`).id('image-viewer-index').fontFeature("'tnum' 1")
               .fontSize(14).fontWeight(500).fontColor($r('app.color.strong')).maxLines(1)
               .margin({ left: 16, right: 16 })
-          }.height(36).mediaGlass(StarwardMaterial.backgroundBlurAllowed(), STARWARD_RADIUS_ROUND)
-            .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+          }
         }
         Blank()
-        Button({ type: ButtonType.Circle }) {
-          Image($r('app.media.icon_close')).width(22).height(22).fillColor($r('app.color.strong')).accessibilityLevel('no')
-        }.id(`${this.prefix}-close`).width(MEDIA_CLOSE_SIZE).height(MEDIA_CLOSE_SIZE).padding(0)
-          .backgroundColor(StarwardMaterial.backgroundBlurAllowed() ? $r('app.color.glass_floating') : $r('app.color.raised'))
-          .backgroundBlurStyle(StarwardMaterial.backgroundBlurAllowed() ? BlurStyle.COMPONENT_THIN : BlurStyle.NONE)
-          .border({ width: 1, radius: MEDIA_CLOSE_SIZE / 2, color: $r('app.color.border_strong') })
-          .shadow(starwardShadow(this.getUIContext(), { radiusVp: 12, offsetYVp: 4, color: $r('app.color.shadow') }))
-          .clickEffect(starwardPress(this.reducedMotion)).defaultFocus(true)
-          .accessibilityText('关闭媒体预览').onClick(() => this.close())
+        StarwardMediaIsland({ islandWidth: MEDIA_CLOSE_SIZE, islandHeight: MEDIA_CLOSE_SIZE }) {
+          Button({ type: ButtonType.Circle }) {
+            Image($r('app.media.icon_close')).width(22).height(22).fillColor($r('app.color.strong')).accessibilityLevel('no')
+          }.id(`${this.prefix}-close`).width(MEDIA_CLOSE_SIZE).height(MEDIA_CLOSE_SIZE).padding(0)
+            .backgroundColor(Color.Transparent).clickEffect(starwardPress(this.reducedMotion)).defaultFocus(true)
+            .accessibilityText('关闭媒体预览').onClick(() => this.close())
+        }
       }.width(this.panelWidth).height(MEDIA_CLOSE_SIZE).position({ x: this.left, y: this.topInset + MEDIA_HEADER_TOP })
         .transition(mediaControlTransition(this.reducedMotion))
     }.width('100%').height('100%').transition(TransitionEffect.IDENTITY)
@@ -70,7 +59,6 @@ export struct StarwardVideoStage {
   build() {
     Stack({ alignContent: Alignment.Top }) {
       this.content()
-      StarwardTopEdgeHighlight()
     }.id('gameplay-video-stage')
       .width(this.stageWidth).height(this.stageHeight)
       .backgroundColor($r('app.color.media_cinema'))
@@ -82,18 +70,27 @@ export struct StarwardVideoStage {
 
 @ComponentV2
 export struct StarwardMediaIsland {
-  @Require @Param islandWidth: number;
-  @Require @Param islandHeight: number;
+  @Param islandWidth: number | LayoutPolicy = LayoutPolicy.wrapContent;
+  @Param islandHeight: number | LayoutPolicy = LayoutPolicy.wrapContent;
+  @Param radius: number = STARWARD_RADIUS_ROUND;
+  @Param saveControl: boolean = false;
+  @Param loading: boolean = false;
+  @Consumer('mediaBlurAllowed') private blurAllowed: boolean = StarwardMaterial.backgroundBlurAllowed();
   @BuilderParam content: () => void;
 
   build() {
-    Stack({ alignContent: Alignment.Top }) {
+    Stack() {
       this.content()
-      StarwardTopEdgeHighlight({ radius: 0, lineWidth: this.islandWidth - this.islandHeight - 8 })
-    }.width(this.islandWidth).height(this.islandHeight)
-      .mediaGlass(StarwardMaterial.backgroundBlurAllowed(), STARWARD_RADIUS_ROUND)
-      .shadow(starwardShadow(this.getUIContext(), { radiusVp: 16, offsetYVp: 5, color: $r('app.color.shadow') }))
-      .hitTestBehavior(HitTestMode.BLOCK_HIERARCHY)
+    }.id(this.saveControl ? 'image-viewer-save' : '').width(this.islandWidth).height(this.islandHeight)
+      .accessibilityText(this.saveControl ? '保存图片到相册' : '')
+      .backgroundColor(this.blurAllowed ? Color.Transparent : $r('app.color.raised'))
+      .backgroundEffect(this.blurAllowed ? {
+        radius: 24, saturation: 1.35, brightness: 1,
+        color: this.saveControl ? Color.Transparent : $r('app.color.media_frost')
+      } : undefined)
+      .border({ width: 1, radius: this.radius, color: $r('app.color.media_rim') })
+      .shadow(starwardShadow(this.getUIContext(), { radiusVp: 14, offsetYVp: 4, color: $r('app.color.shadow') }))
+      .hitTestBehavior(this.loading ? HitTestMode.None : HitTestMode.BLOCK_HIERARCHY)
   }
 }
 
@@ -106,20 +103,19 @@ export struct StarwardMediaFeedback {
 
   build() {
     if (this.failed) {
-      Stack() {
+      StarwardMediaIsland({ radius: STARWARD_RADIUS_PANEL }) {
         Column({ space: 6 }) {
           Text(this.prefix === 'image-viewer' ? '图片加载失败' : '视频加载失败').id(`${this.prefix}-error`)
             .fontSize(14).lineHeight(20).fontColor($r('app.color.strong'))
           SecondaryAction({ label: '重新加载', nodeId: `${this.prefix}-retry`, tone: 'soft', minWidth: 96,
             reducedMotion: this.reducedMotion, action: () => this.retry() })
         }.padding({ top: 10, bottom: 10, left: 18, right: 18 })
-      }.mediaGlass(StarwardMaterial.backgroundBlurAllowed(), STARWARD_RADIUS_PANEL)
+      }
     } else {
-      Stack() {
+      StarwardMediaIsland({ islandWidth: 52, islandHeight: 52, loading: true }) {
         LoadingProgress().id(`${this.prefix}-loading`).width(28).height(28).color($r('app.color.accent'))
           .enableLoading(!this.reducedMotion).accessibilityText(this.prefix === 'image-viewer' ? '正在载入题图' : '正在载入视频')
-      }.width(52).height(52).mediaGlass(StarwardMaterial.backgroundBlurAllowed(), STARWARD_RADIUS_ROUND)
-        .hitTestBehavior(HitTestMode.None)
+      }
     }
   }
 }

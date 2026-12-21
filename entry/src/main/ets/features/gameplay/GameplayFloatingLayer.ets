@@ -71,13 +71,14 @@ export struct GameplayFloatingLayer {
       }
       if (this.scene.showBgmControl()) {
         StarwardBgmControl({ state: this.atmosphere.state, reducedMotion: this.inputs.reducedMotion,
+          interactionBlocked: this.scene.gate.imageCoverVisible(),
           viewportWidth: this.inputs.viewportWidth, viewportHeight: this.inputs.viewportHeight,
           topInset: foregroundTopInset(this.inputs), leftInset: this.inputs.leftInset, rightInset: this.inputs.rightInset,
           bottomInset: this.scene.bgmLayoutBottomInset(), savedX: this.atmosphere.position.x, savedY: this.atmosphere.position.y,
           ownerKey: this.inputs.atmosphereOwner, positionCommitted: (owner: string, x: number, y: number) => {
-            if (this.scene.showBgmControl()) { this.atmosphere.rememberPosition(owner, x, y); }
+            if (!this.scene.gate.imageCoverVisible() && this.scene.showBgmControl()) { this.atmosphere.rememberPosition(owner, x, y); }
           }, toggle: () => {
-            if (this.scene.showBgmControl()) { this.atmosphere.toggle(this.inputs.atmosphereOwner); }
+            if (!this.scene.gate.imageCoverVisible() && this.scene.showBgmControl()) { this.atmosphere.toggle(this.inputs.atmosphereOwner); }
           } })
       }
       if (this.scene.showJourneyLauncher()) {
@@ -88,7 +89,7 @@ export struct GameplayFloatingLayer {
           bgmLeft: this.scene.showBgmControl() ? this.bgmLeft() : -1, bgmTop: this.scene.showBgmControl() ? this.bgmTop() : -1,
           combinationDock: this.scene.showCombinationLauncher() ? this.combinationDock : null,
           reducedMotion: this.inputs.reducedMotion, select: (id: string) => this.scene.openManualJourney(id),
-          openInbox: () => this.openInbox() })
+          openInbox: () => { if (!this.scene.gate.imageCoverVisible()) { this.openInbox(); } } })
       }
       if (this.scene.clues.attentionClue() !== null) {
         Column() {
@@ -133,7 +134,8 @@ export struct GameplayFloatingLayer {
         Column() {
           StarwardSyncNotice({ reducedMotion: this.inputs.reducedMotion, retryMessage: this.play.refreshError,
             retryNodePrefix: 'gameplay-refresh', retryEnabled: this.play.canRefresh(),
-            retry: () => { this.scene.refreshQuestion(); }, dismiss: () => this.play.dismissSyncNotice() })
+            retry: () => { this.scene.refreshQuestion(); },
+            dismiss: () => { if (!this.scene.gate.imageCoverVisible()) { this.play.dismissSyncNotice(); } } })
         }.width('100%').align(Alignment.Top).alignItems(HorizontalAlign.Center)
           .padding({ top: this.scene.readingTopInset(),
             left: 16 + this.inputs.leftInset, right: 16 + this.inputs.rightInset })

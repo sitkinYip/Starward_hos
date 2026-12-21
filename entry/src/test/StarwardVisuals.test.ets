@@ -3,13 +3,30 @@ import { dialogInnerPadding, dialogInnerSize, STARWARD_DIALOG_BORDER, STARWARD_D
   STARWARD_DIALOG_FRAME_OFFSET, STARWARD_DIALOG_INNER_RADIUS, STARWARD_RADIUS_PANEL } from '../main/ets/ui/core/StarwardRadii';
 import { popupSurface, videoPosterFit } from '../main/ets/ui/core/StarwardSurfacePolicy';
 import { StarwardImageOrigins } from '../main/ets/ui/media/StarwardImageOrigins';
-import { imageFrameRadius, imagePanLimit, imageStageHeight, mediaPanelTop, mediaPanelWidth, mediaStageLimit,
-  MEDIA_CONTROLS_HEIGHT, MEDIA_HEADER_SPACE } from '../main/ets/ui/media/StarwardMediaLayout';
+import { canReleaseImageClip, imageFrameRadius, imagePanLimit, imageShadowOpacity, imageStageHeight,
+  mediaPanelTop, mediaPanelWidth, mediaStageLimit,
+  imageIslandWidth, IMAGE_SAVE_GAP, MEDIA_ISLAND_HEIGHT, MEDIA_CONTROLS_HEIGHT, MEDIA_HEADER_SPACE } from '../main/ets/ui/media/StarwardMediaLayout';
 import { progressRailOffset, ringTextWidth, ringValueWidth, STARWARD_PROGRESS_STEP,
   STARWARD_PROGRESS_CURRENT_SLOT } from '../main/ets/ui/core/StarwardProgressLayout';
 
 export default function starwardVisualsTests(): void {
   describe('StarwardVisualsTests', () => {
+    it('releasesOnlyTheCurrentSettledZoomOutsideAPinch', 0, () => {
+      expect(canReleaseImageClip(1, 2, 1, false)).assertFalse();
+      expect(canReleaseImageClip(2, 2, 1, true)).assertFalse();
+      expect(canReleaseImageClip(2, 2, 1.001, false)).assertFalse();
+      expect(canReleaseImageClip(2, 2, 3, false)).assertFalse();
+      expect(canReleaseImageClip(2, 2, 1, false)).assertTrue();
+    });
+
+    it('keepsFullShadowAtHandoffAndFadesItAsTheImageGrows', 0, () => {
+      expect(imageShadowOpacity(1)).assertEqual(1);
+      expect(imageShadowOpacity(1.25)).assertEqual(0.75);
+      expect(imageShadowOpacity(1.75)).assertEqual(0.25);
+      expect(imageShadowOpacity(2)).assertEqual(0);
+      expect(imageShadowOpacity(4)).assertEqual(0);
+    });
+
     it('limitsPanningToOverflowOfEachFittedAxis', 0, () => {
       expect(imagePanLimit(360, 360, 1)).assertEqual(0);
       expect(imagePanLimit(270, 360, 1.2)).assertEqual(0);
@@ -30,6 +47,7 @@ export default function starwardVisualsTests(): void {
       const other = new StarwardImageOrigins();
       expect(group.transitionId(1)).assertEqual('');
       group.update(1, 0.6);
+      group.measure(1, { width: 120, height: 80, position: { x: 0, y: 0 }, globalPosition: { x: 12, y: 200 } });
       const finishOpen = group.begin(1);
       const finishClose = group.begin(1);
       finishOpen();
@@ -43,21 +61,70 @@ export default function starwardVisualsTests(): void {
       expect(group.transitionId(1)).assertEqual('');
     });
 
+    it('requiresMeasuredVisiblePixelsAndRestoresTheSlotWithoutChangingItsBounds', 0, () => {
+      const group = new StarwardImageOrigins();
+      group.update(0, 1);
+      group.begin(0);
+      expect(group.opacity(0, false)).assertEqual(1);
+      group.measure(0, { width: 120, height: 80, position: { x: 0, y: 0 }, globalPosition: { x: 12, y: 100 } });
+      const frame = group.frame(0);
+      expect(frame?.radius).assertEqual(16);
+      const finish = group.begin(0);
+      expect(group.opacity(0, true)).assertEqual(1);
+      expect(group.opacity(0, false)).assertEqual(0);
+      expect(group.opacity(1, false)).assertEqual(1);
+      finish();
+      expect(group.opacity(0, false)).assertEqual(0);
+      group.release();
+      expect(group.frame(0) === frame).assertTrue();
+      expect(group.opacity(0, false)).assertEqual(1);
+      group.update(0, 0);
+      group.begin(0);
+      expect(group.opacity(0, false)).assertEqual(1);
+    });
+
+    it('handsOffOnlyTheCurrentThumbnailDuringTheLastPartOfTheReturn', 0, () => {
+      const group = new StarwardImageOrigins();
+      group.measure(0, { width: 120, height: 80, position: { x: 0, y: 0 }, globalPosition: { x: 12, y: 100 } });
+      group.update(0, 1);
+      const finish = group.begin(0);
+      expect(group.handoff(0, false)).assertUndefined();
+      group.land();
+      expect(group.handoff(0, false)?.delay).assertEqual(180);
+      expect(group.handoff(1, false)).assertUndefined();
+      expect(group.handoff(0, true)).assertUndefined();
+      group.release();
+      expect(group.handoff(0, false)).assertUndefined();
+      group.begin(0);
+      finish();
+      expect(group.opacity(0, false)).assertEqual(0);
+      expect(group.transitionId(0)).assertEqual(group.id(0));
+    });
+
     it('fitsSquareImagesToTheFrameAndCentersTheControlsWithIt', 0, () => {
       const width: number = mediaPanelWidth(376);
       expect(width).assertEqual(344);
       expect(imageStageHeight(760, width, 1)).assertEqual(344);
-      expect(mediaPanelTop(760, width + MEDIA_CONTROLS_HEIGHT)).assertEqual(158);
+      expect(mediaPanelTop(760, width + MEDIA_CONTROLS_HEIGHT)).assertEqual(160);
       expect(mediaPanelWidth(1400)).assertEqual(1100);
+    });
+
+    it('centersTheSaveButtonAndControlsWithinThePhonePanel', 0, () => {
+      const extra = IMAGE_SAVE_GAP + MEDIA_ISLAND_HEIGHT;
+      expect(MEDIA_ISLAND_HEIGHT).assertEqual(52);
+      expect(imageIslandWidth(false) + extra).assertEqual(226);
+      expect(imageIslandWidth(true) + extra).assertEqual(326);
+      expect((mediaPanelWidth(376) - imageIslandWidth(true) - extra) / 2).assertEqual(9);
+      expect(mediaPanelWidth(360) >= imageIslandWidth(true) + extra).assertTrue();
     });
 
     it('keepsTallImagesAndLandscapeVideoClearOfTheHeaderAndInsets', 0, () => {
       const height: number = imageStageHeight(320, 700, 0.5);
-      expect(height).assertEqual(142);
+      expect(height).assertEqual(146);
       expect(mediaPanelTop(320, height + MEDIA_CONTROLS_HEIGHT)).assertEqual(MEDIA_HEADER_SPACE);
       expect(mediaStageLimit(320, 0)).assertEqual(242);
       expect(mediaStageLimit(0, MEDIA_CONTROLS_HEIGHT)).assertEqual(1);
-      expect(imageStageHeight(740, 344, 0.4)).assertEqual(562);
+      expect(imageStageHeight(740, 344, 0.4)).assertEqual(566);
     });
 
     it('keepsTheFrameConcentricInsideThePanelStroke', 0, () => {

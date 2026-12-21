@@ -2,6 +2,11 @@ import { unifiedDataChannel, uniformTypeDescriptor } from '@kit.ArkData';
 import { visionImageAnalyzer } from '@kit.VisionKit';
 import { QuestionImageResult } from '../../platform/media/QuestionImageLoader';
 
+// 两端都由 Image 自身绘制描边，避免父容器的内边距在小数密度下产生不同的像素舍入。
+export function viewerImageBorder(radius: number): BorderOptions {
+  return { width: 1, color: $r('app.color.border_strong'), radius: radius };
+}
+
 // 每个已解码页面独占控制器。只观察系统选区是否存在，不保留文字和抠图结果。
 @ComponentV2
 export struct StarwardAnalyzedImage {
@@ -9,6 +14,7 @@ export struct StarwardAnalyzedImage {
   @Require @Param ordinal: number;
   @Require @Param current: boolean;
   @Require @Param eligible: boolean;
+  @Require @Param frameRadius: number;
   @Event selection: (active: boolean) => void = () => {};
   @Local private supported: boolean = false;
   private controller?: visionImageAnalyzer.VisionImageAnalyzerController;
@@ -113,6 +119,7 @@ export struct StarwardAnalyzedImage {
   build() {
     Image(this.value.pixels, this.options).id(this.current ? 'image-viewer-pixels' : '')
       .width('100%').height('100%').objectFit(ImageFit.Fill).accessibilityText(`预览图片 ${this.ordinal + 1}`)
+      .border(viewerImageBorder(this.frameRadius)).clip(true)
       .onAppear(() => this.connected())
       .enableAnalyzer(this.eligible && this.supported)
       .draggable(this.eligible && canIUse('SystemCapability.DistributedDataManager.UDMF.Core'))
