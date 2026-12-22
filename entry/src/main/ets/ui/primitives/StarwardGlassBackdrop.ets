@@ -6,7 +6,14 @@ const BLUR_RADIUS: number = 9;
 export class StarwardModalBackdropState {
   @Trace visible: boolean = false;
   @Trace priorityVisible: boolean = false;
+  @Trace mediaVisible: boolean = false;
+  private readonly media: Set<Object> = new Set();
   private readonly owners: Map<Object, boolean> = new Map();
+
+  setMedia(owner: Object, visible: boolean): void {
+    if (visible) { this.media.add(owner); } else { this.media.delete(owner); }
+    this.mediaVisible = this.media.size > 0;
+  }
 
   show(owner: Object, lowerPriority: boolean = false): void {
     this.owners.set(owner, lowerPriority);

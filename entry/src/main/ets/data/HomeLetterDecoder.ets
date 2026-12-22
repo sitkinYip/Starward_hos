@@ -1,5 +1,6 @@
 import { HOME_LETTER_LIMIT, HomeLetter, HomeLetterAckCommand, HomeLetterAckResult, HomeLetterAction,
-  hasHomeLetterMessage, HomeLetterHeroType, HomeLetterTemplate, HomeLetterThemeMode, isHomeLetterId } from '../business/HomeLetter';
+  hasHomeLetterMessage, HomeLetterHeroType, HomeLetterTemplate, HomeLetterThemeMode, isHomeLetterId,
+  HomeLetterScope, HomeLetterTrigger, ResolvedInvitation } from '../business/HomeLetter';
 import { GameFailure } from '../business/Models';
 import { JsonReader } from './JsonReader';
 
@@ -27,12 +28,41 @@ function decodeLetter(value: Object): HomeLetter {
   letter.heroUrl = reader.text(source['heroUrl'], letter.heroType !== 'none', 2000);
   letter.heroPosterUrl = reader.text(source['heroPosterUrl'], false, 2000);
   letter.heroLoop = reader.bool(source['heroLoop']);
+  letter.deliveryScope = reader.oneOf(source['deliveryScope'] ?? 'lobby', ['lobby', 'global']) as HomeLetterScope;
+  letter.triggerMode = reader.oneOf(source['triggerMode'] ?? 'auto', ['auto', 'direct']) as HomeLetterTrigger;
+  letter.bgmUrl = reader.text(source['bgmUrl'] ?? '', false, 2000);
+  letter.bgmLoop = letter.bgmUrl.length > 0 && (reader.optionalBool(source['bgmLoop']) ?? true);
+  letter.heroMuted = letter.bgmUrl.length > 0 || (reader.optionalBool(source['heroMuted']) ?? letter.template === 'immersive');
   letter.content = reader.text(source['content'], false, 16000);
   letter.buttonText = reader.text(source['buttonText'], false, 40);
   letter.actionUrl = reader.text(source['actionUrl'], false, 2000);
   letter.dismissible = reader.bool(source['dismissible']);
   if (!hasHomeLetterMessage(letter) && (letter.heroType === 'none' || !letter.heroUrl.trim())) { throw contractFailure(); }
   return letter;
+}
+
+export function decodeInvitation(body: string, code: string): ResolvedInvitation {
+  const source: Record<string, Object> = reader.parse(body);
+  const account: string = reader.text(source['account'], false, 32);
+  const assignmentId: string = reader.text(source['assignmentId'], false, 100);
+  const letterId: string = reader.text(source['letterId'] ?? '', false, 100);
+  if (reader.text(source['code'], true) !== code || (account && !/^[a-z0-9][a-z0-9._-]{2,31}$/.test(account)) ||
+    (assignmentId && !isHomeLetterId(assignmentId)) || (letterId && !isHomeLetterId(letterId))) {
+    throw contractFailure();
+  }
+  return { account, assignmentId, letterId };
+}
+
+export function decodeDirectLetter(body: string, id: string): HomeLetter {
+  const letter: HomeLetter = decodeLetter(reader.parse(body));
+  if (letter.id !== id) { throw contractFailure(); }
+  return letter;
+}
+
+export function decodeGlobalLetters(body: string): HomeLetter[] {
+  const source: Record<string, Object> = reader.parse(body);
+  reader.array(source['items']);
+  return decodeHomeLetters(source).filter((item: HomeLetter) => item.deliveryScope === 'global');
 }
 
 export function decodeHomeLetters(value: Object | undefined): HomeLetter[] {
@@ -47,6 +77,7 @@ export function decodeHomeLetters(value: Object | undefined): HomeLetter[] {
   for (const item of items) {
     try {
       const letter: HomeLetter = decodeLetter(item);
+      if (letter.triggerMode === 'direct') { continue; }
       if (letters.some((queued: HomeLetter) => queued.id === letter.id)) { continue; }
       letters.push(letter);
       if (letters.length === HOME_LETTER_LIMIT) { break; }

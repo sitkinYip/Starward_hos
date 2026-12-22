@@ -88,7 +88,7 @@ export class LobbySyncCoordinator {
     this.state.listError = '';
   }
 
-  async refreshHome(recheckPlayer: boolean): Promise<void> {
+  async refreshHome(recheckPlayer: boolean, includeAssignments: boolean = true): Promise<void> {
     if (this.state.gate !== 'home' || this.state.listBusy || this.state.profileBusy || this.state.securityBusy || this.state.securityUnconfirmed) {
       return;
     }
@@ -96,7 +96,7 @@ export class LobbySyncCoordinator {
     const profileRevision: number = this.actions.profileRevision();
     this.interruptReads();
     this.state.listBusy = true;
-    this.state.listError = '';
+    if (includeAssignments) { this.state.listError = ''; }
     this.state.tick();
     let readingPlayer: boolean = recheckPlayer;
     try {
@@ -105,7 +105,8 @@ export class LobbySyncCoordinator {
         readingPlayer = false;
         if (generation !== this.actions.generation() || profileRevision !== this.actions.profileRevision()) { return; }
         this.actions.acceptPlayer(player);
-        if (this.state.gate !== 'home') { return; }
+        // A stacked page rechecks the account, then resumes its own light reads.
+        if (this.state.gate !== 'home' || !includeAssignments) { return; }
         this.setLobbyReadFailed(true, false);
       }
       const items: AssignmentSummary[] = await this.fetchLobbyAssignments(() =>

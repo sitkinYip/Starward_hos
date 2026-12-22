@@ -1,11 +1,19 @@
 import { GameRepository } from '../business/GameRepository';
+import { ReadCancellation } from '../business/ReadCancellation';
 import { canAcknowledgeHomeLetter, HomeLetter, HomeLetterAckCommand, HomeLetterAction,
   pendingHomeLetters } from '../business/HomeLetter';
-import { isPlayerSessionFailure, isTransientReadFailure } from '../business/Models';
+import { GameFailure, isPlayerSessionFailure, isTransientReadFailure } from '../business/Models';
 import { HomeLetterLottieCache } from '../platform/media/HomeLetterLottieCache';
 import { createRequestIdentity } from '../platform/network/RequestIdentity';
 import { HomeLetterMotion, letterMotionSource } from './HomeLetterMotion';
 import { AccountScoped } from './session/AccountScoped';
+
+interface DirectLetter {
+  letter: HomeLetter;
+  assignment: string;
+}
+
+export type LetterDelivery = 'direct' | 'global' | 'lobby' | 'none';
 
 class PendingHomeLetterAck {
   readonly command: HomeLetterAckCommand;
@@ -29,6 +37,17 @@ export class HomeLettersViewModel implements AccountScoped {
   private covered: boolean = false;
   private readonly cache: HomeLetterLottieCache;
   private queued: HomeLetter[] = [];
+  private direct: DirectLetter[] = [];
+  private directSeen: Set<string> = new Set();
+  private directRead?: ReadCancellation;
+  private globalRead?: ReadCancellation;
+  private pollTimer: number = -1;
+  private polling: boolean = false;
+  private lobby: boolean = true;
+  @Trace private directCurrent: boolean = false;
+  private followUp: string = '';
+  private pendingAssignment: string = '';
+  onPresentationSettled: (assignmentId: string) => void = () => {};
   private readonly seen: Set<string> = new Set();
   private readonly receipts: Map<string, PendingHomeLetterAck> = new Map();
   private readonly repository: GameRepository;
@@ -50,6 +69,13 @@ export class HomeLettersViewModel implements AccountScoped {
     this.resetMotion();
     this.cache.clear();
     this.queued = [];
+    this.cancelDirect();
+    this.setGlobalPolling(false);
+    this.direct = [];
+    this.directSeen.clear();
+    this.directCurrent = false;
+    this.followUp = '';
+    this.pendingAssignment = '';
     this.seen.clear();
     this.receipts.clear();
     this.current = null;
@@ -59,8 +85,9 @@ export class HomeLettersViewModel implements AccountScoped {
     this.owner = owner;
   }
 
-  setEligible(eligible: boolean): void {
-    if (eligible === this.eligible) { return; }
+  setEligible(eligible: boolean, lobby: boolean = true): void {
+    if (eligible === this.eligible && this.lobby === lobby) { return; }
+    this.lobby = lobby;
     this.eligible = eligible;
     if (!eligible) { this.covered = false; this.resetMotion(); this.cache.cancelExcept(); return; }
     this.advance();
@@ -75,9 +102,102 @@ export class HomeLettersViewModel implements AccountScoped {
 
   acceptHomeEntries(letters: HomeLetter[]): void {
     if (this.owner.length === 0) { return; }
-    this.queued = pendingHomeLetters(letters, this.seen);
+    this.queued = letters.filter((letter: HomeLetter) => !this.directSeen.has(letter.id));
     this.advance();
     this.receipts.forEach((receipt: PendingHomeLetterAck, id: string) => { void this.send(id, receipt); });
+  }
+
+  private automaticCandidates(): HomeLetter[] {
+    // 保留大厅候选供返回时使用，只有当前页面能展示的信才参与三封上限计算。
+    const available = this.lobby ? this.queued : this.queued.filter((item: HomeLetter) => item.deliveryScope === 'global');
+    return pendingHomeLetters(available, this.seen);
+  }
+
+  private nextLetter(): HomeLetter | undefined {
+    return this.direct[0]?.letter ?? this.automaticCandidates()[0];
+  }
+
+  nextScope(): LetterDelivery {
+    if (this.current) { return this.directCurrent ? 'direct' : this.current.deliveryScope; }
+    if (this.direct.length > 0) { return 'direct'; }
+    return this.nextLetter()?.deliveryScope ?? 'none';
+  }
+
+  setGlobalPolling(enabled: boolean): void {
+    const poll: boolean = enabled && this.owner.length > 0;
+    if (poll === this.polling) { return; }
+    this.polling = poll;
+    if (this.pollTimer >= 0) { clearTimeout(this.pollTimer); this.pollTimer = -1; }
+    this.globalRead?.cancel();
+    this.globalRead = undefined;
+    if (poll) { void this.pollGlobal(); }
+  }
+
+  private async pollGlobal(): Promise<void> {
+    if (!this.polling || this.globalRead) { return; }
+    const read: ReadCancellation = new ReadCancellation();
+    this.globalRead = read;
+    try {
+      const items: HomeLetter[] = await this.repository.globalHomeLetters(read);
+      if (this.globalRead === read) {
+        this.acceptHomeEntries(items.filter((item: HomeLetter) => item.deliveryScope === 'global'));
+      }
+    } catch (error) {
+      if (this.globalRead === read && isPlayerSessionFailure(error as Object)) { this.rejectSession(error as Object); }
+    } finally {
+      if (this.globalRead === read) {
+        this.globalRead = undefined;
+        this.pollTimer = setTimeout(() => { void this.pollGlobal(); }, 8000);
+      }
+    }
+  }
+
+  cancelDirect(): void {
+    this.directRead?.cancel();
+    this.directRead = undefined;
+    this.pendingAssignment = '';
+  }
+
+  async requestDirect(id: string, assignment: string, feedback: (message: string) => void,
+    source: 'invite' | 'push'): Promise<void> {
+    if (!this.owner) { return; }
+    this.cancelDirect();
+    if (this.current?.id === id) {
+      if (assignment && !this.closing) { this.followUp = assignment; }
+      return;
+    }
+    const read: ReadCancellation = new ReadCancellation();
+    this.directRead = read;
+    if (!this.current) { this.resetMotion(); }
+    try {
+      const letter: HomeLetter = await this.repository.getHomeLetter(id, read);
+      if (this.directRead === read) { this.presentDirect(letter, assignment); }
+    } catch (error) {
+      if (this.directRead !== read) { return; }
+      if (error instanceof GameFailure && error.status === 404) {
+        this.pendingAssignment = assignment;
+        if (!assignment && source === 'invite') { feedback('这封信已读完或暂未开放'); }
+      } else if (isPlayerSessionFailure(error as Object)) {
+        this.rejectSession(error as Object);
+      } else {
+        feedback('暂时无法读取信件，请联网后重试');
+      }
+    } finally {
+      if (this.directRead === read) { this.directRead = undefined; this.advance(); }
+    }
+  }
+
+  presentDirect(letter: HomeLetter, assignment: string): void {
+    if (!this.owner || this.current?.id === letter.id) { return; }
+    const queued: DirectLetter | undefined = this.direct.find((item: DirectLetter) => item.letter.id === letter.id);
+    if (queued) {
+      if (assignment) { queued.assignment = assignment; }
+      return;
+    }
+    this.directSeen.add(letter.id);
+    this.queued = this.queued.filter((item: HomeLetter) => item.id !== letter.id);
+    this.direct.unshift({ letter, assignment });
+    this.advance();
   }
 
   isCurrent(presentationId: number): boolean {
@@ -118,6 +238,9 @@ export class HomeLettersViewModel implements AccountScoped {
 
   finishPresentation(presentationId: number): void {
     if (this.current === null || presentationId !== this.presentationId) { return; }
+    if (this.closing && !this.current.actionUrl && this.followUp) { this.pendingAssignment = this.followUp; }
+    this.followUp = '';
+    this.directCurrent = false;
     this.current = null;
     this.closing = false;
     this.covered = false;
@@ -132,7 +255,8 @@ export class HomeLettersViewModel implements AccountScoped {
   }
 
   private nextMotion(): string {
-    for (const letter of this.queued) {
+    const direct: HomeLetter[] = this.direct.map((item: DirectLetter) => item.letter);
+    for (const letter of direct.concat(this.automaticCandidates())) {
       const source: string = letterMotionSource(letter);
       if (source) { return source; }
     }
@@ -147,7 +271,14 @@ export class HomeLettersViewModel implements AccountScoped {
 
   private advance(): void {
     if (!this.eligible || this.covered || !this.owner || this.closing) { return; }
-    const letter: HomeLetter | undefined = this.current ?? this.queued[0];
+    if (!this.current && this.directRead) { return; }
+    if (!this.current && this.pendingAssignment) {
+      const target: string = this.pendingAssignment;
+      this.pendingAssignment = '';
+      this.onPresentationSettled(target);
+      return;
+    }
+    const letter: HomeLetter | undefined = this.current ?? this.nextLetter();
     if (!letter) { this.resetMotion(); this.cache.clear(); return; }
     const source: string = letterMotionSource(letter);
     if (this.motion.letterId === letter.id && this.motion.source === source) {
@@ -163,11 +294,20 @@ export class HomeLettersViewModel implements AccountScoped {
       if (motion !== this.motion || !this.eligible || this.covered || this.closing) { return; }
       if (!this.current) {
         // 静默期的同一封信可能已被首页轮询刷新，展示最新快照。
-        this.current = this.queued[0];
-        this.queued = this.queued.slice(1);
-        this.seen.add(letter.id);
-        this.queueIndex = this.seen.size;
-        this.queueTotal = this.queueIndex + this.queued.length;
+        const next: HomeLetter | undefined = this.nextLetter();
+        if (!next || next.id !== letter.id) { return; }
+        this.current = next;
+        const direct: DirectLetter | undefined = this.direct.shift();
+        this.directCurrent = direct !== undefined;
+        this.followUp = direct?.assignment ?? '';
+        if (direct) {
+          this.queueIndex = 1;
+          this.queueTotal = 1;
+        } else {
+          this.seen.add(next.id);
+          this.queueIndex = this.seen.size;
+          this.queueTotal = this.queueIndex + this.automaticCandidates().length;
+        }
         this.presentationId++;
       }
       this.warmNext();

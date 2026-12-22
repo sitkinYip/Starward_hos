@@ -1,4 +1,5 @@
 import { GameRepository } from '../business/GameRepository';
+import { HomeLetter, ResolvedInvitation } from '../business/HomeLetter';
 import { GameNotification } from '../business/GameNotification';
 import { GameReward } from '../business/GameReward';
 import { GameplayAnswerResult, GameplayContentBlock, GameplayLevel, GameplayMinigameConfig,
@@ -160,6 +161,21 @@ export class MockGameRepository implements GameRepository {
     if (generation !== this.generation) {
       throw new GameFailure('CANCELLED', '账号已切换，本次请求已取消。');
     }
+  }
+
+  async resolveInvitation(code: string, cancellation?: ReadCancellation): Promise<ResolvedInvitation> {
+    await this.pause('resolveInvitation', this.generation, cancellation);
+    throw new GameFailure('INVITATION_NOT_FOUND', '模拟环境未配置邀请卡。', 404);
+  }
+
+  async getHomeLetter(id: string, cancellation?: ReadCancellation): Promise<HomeLetter> {
+    await this.pause('getHomeLetter', this.requireSession(), cancellation);
+    throw new GameFailure('NOT_FOUND', '模拟环境未配置首页信。', 404);
+  }
+
+  async globalHomeLetters(cancellation?: ReadCancellation): Promise<HomeLetter[]> {
+    await this.pause('globalHomeLetters', this.requireSession(), cancellation);
+    return [];
   }
 
   private requireSession(): number {

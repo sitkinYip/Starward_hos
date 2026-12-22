@@ -5,9 +5,26 @@ export type HomeLetterThemeMode = 'auto' | 'dark' | 'light';
 export type HomeLetterHeroType = 'none' | 'image' | 'video' | 'lottie';
 export type HomeLetterAction = 'cta' | 'dismiss';
 export type HomeLetterLinkKind = 'none' | 'internal' | 'external' | 'invalid';
+export type HomeLetterScope = 'lobby' | 'global';
+export type HomeLetterTrigger = 'auto' | 'direct';
+
+export interface ResolvedInvitation {
+  account: string;
+  assignmentId: string;
+  letterId: string;
+}
+
+export function isInvitationCode(code: string): boolean {
+  return /^[A-Za-z0-9_-]{6,32}$/.test(code);
+}
 
 export class HomeLetter {
   id: string = '';
+  deliveryScope: HomeLetterScope = 'lobby';
+  triggerMode: HomeLetterTrigger = 'auto';
+  bgmUrl: string = '';
+  bgmLoop: boolean = false;
+  heroMuted: boolean = true;
   template: HomeLetterTemplate = 'welcome';
   hideTitle: boolean = false;
   themeMode: HomeLetterThemeMode = 'auto';
@@ -59,7 +76,7 @@ export function pendingHomeLetters(items: HomeLetter[], seen: Set<string>): Home
   const remaining: number = HOME_LETTER_LIMIT - seen.size;
   for (const letter of items) {
     if (queued.length >= remaining) { break; }
-    if (queuedIds.has(letter.id)) { continue; }
+    if (letter.triggerMode === 'direct' || queuedIds.has(letter.id)) { continue; }
     queued.push(letter);
     queuedIds.add(letter.id);
   }

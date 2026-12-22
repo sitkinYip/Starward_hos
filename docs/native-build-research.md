@@ -1,5 +1,52 @@
 # 本机原生构建与测试入口核验
 
+## 2026-12-22 云端邀请、全局首页信和音频
+
+本地基线为鸿蒙 `88ec5d2`、PocketBase 和管理端 `23f8fdc`、运营页 `2789544`、玩家 Web `cd7bcd0`，均含本次工作树增量。使用 API 26、DevEco Studio 26.0.0.851 及配套运行时。下列构建命令依赖本机私有预览配置、签名和 USB 设备，工作目录为鸿蒙仓库根。一次性库和服务端私钥已清理，重做隔离联调须重新准备相应库及 CA。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/letter-delivery-20261222"
+export DEVECO_CLI_STUDIO_PATH=/Applications/DevEco-Studio.app
+export NODE_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/tools/node" JAVA_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/jbr/Contents/Home"
+export DEVECO_SDK_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/sdk"
+export PATH="$NODE_HOME/bin:$JAVA_HOME/bin:$DEVECO_CLI_STUDIO_PATH/Contents/tools/ohpm/bin:$DEVECO_SDK_HOME/default/openharmony/toolchains:$PATH"
+scripts/hm.sh lint
+scripts/hm.sh test
+for mode in trial release fixed; do
+  python3 "$STARWARD_VALIDATION_DIR/packages/preview.py" "$mode" "$mode-final" stage build
+  python3 "$STARWARD_VALIDATION_DIR/verify.py" "$mode"
+done
+python3 "$STARWARD_VALIDATION_DIR/packages/preview.py" fixed fixed-final install
+```
+
+- **宿主机。** `final-lint.log`、`lint.json` 为 0 错误、0 警告及 2 项原有模糊性能建议。`final-test.log` 和 `local-test-summary.json` 对照 Hypium 的 `entry/.test/default/intermediates/test/coverage_data/test_result.txt`，830 项全过，0 忽略。测试编译的 29 条 ArkTS 警告与本轮首份日志按文件、消息和次数比对一致。另见 `slot-test-before.log`，在收藏页只剩一个自动展示名额时，大厅候选曾挡住全局信。修复前新增用例单独失败，按页面先筛选后计数，最终全量通过。
+- **编译与验签。** 两个 Debug 预览工程用 `scripts/hm.sh build`，预览 Release 用配套 Hvigor 的 `buildMode=release assembleHap`。见 `packages/{trial,release,fixed}-final-build.json` 与 `{trial,release,fixed}-verify.log`。三份 HAP 均核对包名、端点、CA、475 份源码资源和 SDK 工具 `verify-app`、`verify-profile`。两份最终 Debug 的 `ets/modules.abc` 摘要一致。Release 仅构建和验签，未安装，未生成正式发布包。
+- **安装与恢复。** 独立调试包用本地设备替身模拟通知身份，日志为 `packages/push-device-double-*.json`。固定预览从当前原始工作树重建，已确认移除替身。核对唯一在线 USB 和已安装的 `com.sitkin.starward.preview` 后执行 `scripts/hm.sh run --skip-build`。`packages/fixed-final-install.json` 记录安装和拉起，`return-check.json` 记录固定预览账号、HTTPS、USB 映射和系统动效恢复。保留固定库原有来信待查看。
+- **网络和交互。** 真实隔离 PocketBase 采用一次性容器、内存库及专用账号。用系统启动 URI、通知操作、UiTest 及系统音频状态核验。`events.jsonl` 记录 8 次成功和 1 次失效的匿名邀请读取，9 次认证定向取信含 2 次预期的 404，全局列表 32 次成功。10 封信的回执均为 200，10 个不同请求标识均与返回值匹配。隔离账号入场一次，未提交答案。测试替身退出时另有一次未匹配的匿名 POST 返回 404，未验证真实推送解绑。真机图在 `shots/`，几何数据在同级目录的 `*-geometry.json`。见[逐状态结果](feature-acceptance-matrix.md#2026-12-22-云端邀请全局首页信和音频)。
+
+### 跨仓库联测
+
+在各自仓库执行。浏览器使用本机 Chromium，管理后台使用 `docs/live-editor-preview.md` 的双端开发服务。运营页的 `EXPECTED_STORE_URL` 来自构建所用的固定应用市场地址，截图只保存在本机。
+
+```sh
+# sitkin-pb-backend-management
+PB_PUSH_VALIDATE_OPENSSL=1 STARWARD_PROGRESS_NATIVE_CHECKOUT="$PWD/../starward_hm" PB_DOCKER_IMAGE=questions-pocketbase:0.40.1-minigame-arm64 pnpm test:backend
+pnpm check:contracts && pnpm test:admin && pnpm build
+uv run --offline --no-project --with playwright==1.64.0 python tests/home-letter-preview-browser.py
+# starward_operations
+pnpm test && pnpm typecheck && pnpm build && pnpm check:dist
+# 在另一个终端启动 pnpm preview 后，使用本机邀请测试配置
+export EXPECTED_STORE_URL="$(node --env-file=.env.local --input-type=module -e 'process.stdout.write(new URL(process.env.VITE_INVITE_TEST_URL).href)')"
+uv run --offline --no-project --with playwright==1.64.0 python tests/capture-deeplinks.py "$STARWARD_VALIDATION_DIR/operations" --test-invite
+# questions-web
+HOME_LETTER_SHOTS="$STARWARD_VALIDATION_DIR/web-verified-shots" caffeinate -i pnpm verify:release
+```
+
+- 后端 224 项、管理端 224 项均通过且无跳过，契约和后台构建通过。三份前向迁移仅在隔离环境执行。核对云端制卡、受众限制、改绑前后二维码、频次、推送去重和出队复验。推送只允许已订阅个人旅途通知且符合条件的指定玩家。预览跨端 7 个场景通过，另测模拟推送权限、取消和确认入队计数。日志见 `/tmp/starward-letter-backend4.log`、`/tmp/starward-letter-admin6.log`、`/tmp/starward-letter-admin-browser3.log`。
+- 运营页 39 项测试、类型检查、构建和产物检查通过。22 个浏览器用例涵盖旧卡、纯短码、短链、微信引导、超时和隐私。另在私有副本反转短码输出条件，16 项中 11 项按预期失败，恢复后通过。日志见 `/tmp/starward-letter-ops2.log` 和 `/tmp/starward-letter-ops-browser2.log`。
+- **Web 完整验证通过。** 云壳放行后，用 Node 24.13.0 和 pnpm 10.28.2 重跑 `pnpm verify:release`，退出码为 0。格式、样式、动效、lint、预览与正式构建及产物核对均通过。83 组 558 项单测、Chromium 199 项、移动 WebKit 41 项全部通过。浏览器回归使用模拟业务响应。保留既有 `network-preview.tsx` 热更新提示。日志为 `web-release-after-allow.log`，截图见 `web-verified-shots/`。
+- **线上只读探测和开发域名复测。** 放行前曾遇到证书链错误及云壳 403，使用开发页来源也未解决。放行后原脚本按默认配置请求 `https://api.sitkin.top/api/questions/v1/me`，匿名 GET 如期返回 401。从 `http://local.sitkin.top:5173` 打开的 Chromium 页面返回 200，跨域匿名请求同样可读取 401，未重定向。详见 `web-origin-after-allow.log`。未修改 API 地址、证书校验或状态码断言。本次未做线上登录业务验收、远端 CI 或部署。
+
 ## 2026-12-21 选择题未选提交引导
 
 DevEco Studio 26.0.0.851、SDK 26.0.0.105、CLI 1.3.0-stable。使用本机已有的私有预览工程和调试签名，构建前同步本轮工作树，保留私有隔离端点和 CA。主工程执行 CodeLinter 和 Hypium。

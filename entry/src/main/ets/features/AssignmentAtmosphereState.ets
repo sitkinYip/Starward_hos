@@ -23,6 +23,7 @@ export class AssignmentAtmosphereState {
   private briefVideo: boolean = false;
   private gameplayVideo: boolean = false;
   private minigamePaused: boolean = false;
+  private homeLetter: number = 0;
   private backgroundPlayback: boolean = false;
 
   constructor() {
@@ -80,6 +81,14 @@ export class AssignmentAtmosphereState {
     this.updatePlayer();
   }
 
+  setHomeLetter(presentation: number, active: boolean): void {
+    if (!active && this.homeLetter !== presentation) { return; }
+    const next: number = active ? presentation : 0;
+    if (next === this.homeLetter) { return; }
+    this.homeLetter = next;
+    if (this.owner) { this.updatePlayer(); }
+  }
+
   whenQuiet(owner: string): Promise<boolean> {
     return this.owns(owner) ? this.player.whenQuiet() : Promise.resolve(false);
   }
@@ -122,6 +131,6 @@ export class AssignmentAtmosphereState {
   private updatePlayer(keepPlaying: boolean = true): void {
     this.player.configureBackground(this.context, this.backgroundPlayback && keepPlaying);
     this.player.update(this.owner, this.source, this.foreground,
-      this.briefVideo || this.gameplayVideo || this.minigamePaused, this.musicEnabled);
+      this.briefVideo || this.gameplayVideo || this.minigamePaused || this.homeLetter > 0, this.musicEnabled);
   }
 }

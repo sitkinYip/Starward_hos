@@ -5,7 +5,7 @@ import { QUEST_BGM_SIZE, questBgmCoordinate, questBgmRatio, questBgmTravel } fro
 const DRAG_THRESHOLD: number = 5;
 
 @ComponentV2
-struct StarwardBgmWave {
+export struct StarwardBgmWave {
   @Require @Param barHeight: number;
   @Require @Param phaseDelay: number;
   @Param animated: boolean = false;

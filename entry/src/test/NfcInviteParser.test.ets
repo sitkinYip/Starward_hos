@@ -2,10 +2,16 @@ import { describe, expect, it } from '@ohos/hypium';
 import { INVITE_ORIGINS, NfcInvite, parseNfcInvite } from '../main/ets/platform/routing/NfcInviteParser';
 import vectors from './fixtures/nfc-entry-v1.fixtures.json';
 
+interface LegacyFields {
+  account: string;
+  initialPassword: string;
+  assignmentId: string;
+}
+
 interface ValidVector {
   id: string;
   url: string;
-  fields: NfcInvite;
+  fields: LegacyFields;
 }
 
 interface InvalidVector {
@@ -15,6 +21,17 @@ interface InvalidVector {
 
 export default function nfcInviteParserTests(): void {
   describe('NfcInviteParser', () => {
+    it('validatesCloudAndLetterFieldsWithoutRelaxingPasswordRules', 0, () => {
+      const uri: string = 'starward://invite?v=1&';
+      const full = parseNfcInvite(uri + 'code=Card_1&account=abc&initialPassword=ExamplePass42&assignmentId=A&letterId=Note-1');
+      expect(full?.code).assertEqual('Card_1');
+      expect(full?.letterId).assertEqual('Note-1');
+      expect(parseNfcInvite(uri + 'code=Card_1&initialPassword=ExamplePass42') !== null).assertTrue();
+      for (const query of ['code=short', 'code=' + 'a'.repeat(33), 'code=Card_1&code=Card_2', 'letterId=bad%2Fpath',
+        'letterId=X&letterId=Y', 'letterId=' + 'x'.repeat(101), 'letterId=A&initialPassword=ExamplePass42']) {
+        expect(parseNfcInvite(uri + query) === null).assertTrue();
+      }
+    });
     const origins: string[] = [vectors.origin];
     const basic: string = vectors.valid[0].url;
     vectors.valid.forEach((vector: ValidVector) => {

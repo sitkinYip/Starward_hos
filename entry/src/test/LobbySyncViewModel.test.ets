@@ -109,6 +109,17 @@ async function enterHome(vm: AppSessionViewModel, repository: LobbyRepository): 
 
 export default function lobbySyncViewModelTests(): void {
   describe('LobbySyncViewModel', () => {
+    it('foregroundOnAStackedPageRechecksTheAccountWithoutDownloadingTheLobby', 0, async () => {
+      const repository = new AggregateLobbyRepository();
+      const vm = new AppSessionViewModel(repository, INTERVAL_MS);
+      await enterHome(vm, repository);
+      const previous = vm.items;
+      await vm.refresh(false);
+      expect(repository.calls.join(',')).assertEqual('me');
+      expect(vm.items === previous).assertTrue();
+      expect(vm.listBusy).assertFalse();
+    });
+
     it('aggregatesThreeSnapshotsOnTheFirstReadAndDuringPolling', 0, async () => {
       const repository: AggregateLobbyRepository = new AggregateLobbyRepository();
       const vm: AppSessionViewModel = new AppSessionViewModel(repository, INTERVAL_MS);

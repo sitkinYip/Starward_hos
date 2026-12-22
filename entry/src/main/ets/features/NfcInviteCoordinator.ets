@@ -1,10 +1,12 @@
 import { isLaunchOnlyInvite, NfcInvite } from '../platform/routing/NfcInviteParser';
 import { HostedPrivacyState } from '../platform/network/HostedPrivacy';
 import { LaunchRoutes } from '../platform/routing/LaunchRoutes';
-import { Player } from '../business/Models';
+import { GameFailure, Player } from '../business/Models';
+import { ResolvedInvitation } from '../business/HomeLetter';
+import { ReadCancellation } from '../business/ReadCancellation';
 import { AppSessionViewModel } from './AppSessionViewModel';
 
-export type InviteStage = 'idle' | 'waitingPrivacy' | 'waitingRestore' | 'switching' |
+export type InviteStage = 'idle' | 'waitingPrivacy' | 'waitingRestore' | 'resolvingCode' | 'switching' |
   'readyToFill' | 'awaitingLogin' | 'awaitingPassword' | 'readyToNavigate';
 
 export interface InviteActions {
@@ -12,6 +14,9 @@ export interface InviteActions {
   fillOldPassword: (password: string) => void;
   signOut: () => void;
   openAssignment: (id: string) => void;
+  openLetter: (id: string, assignmentId: string) => void;
+  resume: () => void;
+  feedback: (message: string) => void;
 }
 
 interface InviteLoginAttempt {
@@ -31,6 +36,10 @@ export class NfcInviteCoordinator {
   @Trace stage: InviteStage = 'idle';
   revision: number = 0;
   private account: string = '';
+  private code: string = '';
+  private resolved: boolean = false;
+  private letterId: string = '';
+  private resolving?: ReadCancellation;
   private assignmentId: string = '';
   private password: string = '';
   private hasInitialPassword: boolean = false;
@@ -44,13 +53,18 @@ export class NfcInviteCoordinator {
     if (isLaunchOnlyInvite(invite)) { return 'accepted'; }
     const hasPassword: boolean = invite.initialPassword.length > 0;
     if (this.active()) {
-      const sameCard: boolean = this.account === invite.account && this.assignmentId === invite.assignmentId &&
+      const sameCard: boolean = this.code === invite.code && (this.resolved || (this.account === invite.account &&
+        this.assignmentId === invite.assignmentId && this.letterId === invite.letterId)) &&
         this.hasInitialPassword === hasPassword && (!this.password || this.password === invite.initialPassword);
-      return sameCard ? 'duplicate' : 'busy';
+      if (sameCard) { return 'duplicate'; }
+      if (this.stage !== 'resolvingCode') { return 'busy'; }
+      this.cancel();
     }
     // A target can wait through authentication. Password-bearing cards require an untouched form.
-    if (invite.account.length > 0 && (authInProgress || (hasDraft && hasPassword))) { return 'busy'; }
+    if ((invite.account || invite.code) && (authInProgress || (hasDraft && (hasPassword || !!invite.code)))) { return 'busy'; }
     this.revision++;
+    this.code = invite.code;
+    this.letterId = invite.letterId;
     this.account = invite.account;
     this.assignmentId = invite.assignmentId;
     this.password = invite.initialPassword;
@@ -61,7 +75,7 @@ export class NfcInviteCoordinator {
 
   active(): boolean { return this.stage !== 'idle'; }
 
-  hasAccount(): boolean { return this.account.length > 0; }
+  hasAccount(): boolean { return (!this.code || this.resolved) && this.account.length > 0; }
 
   receiveLaunch(inProgress: boolean, hasDraft: boolean = false): 'none' | 'accepted' | 'duplicate' | 'busy' {
     const incoming: NfcInvite | null = LaunchRoutes.takeInvite();
@@ -75,6 +89,11 @@ export class NfcInviteCoordinator {
 
   cancel(): void {
     this.revision++;
+    this.resolving?.cancel();
+    this.resolving = undefined;
+    this.code = '';
+    this.letterId = '';
+    this.resolved = false;
     this.stage = 'idle';
     this.account = '';
     this.assignmentId = '';
@@ -88,6 +107,7 @@ export class NfcInviteCoordinator {
   }
 
   editAccount(value: string): boolean {
+    if (this.code && !this.resolved) { this.cancel(); return false; }
     if (!this.hasAccount()) { return false; }
     if (!this.acceptsAccount(value)) {
       this.cancel();
@@ -97,7 +117,10 @@ export class NfcInviteCoordinator {
     return false;
   }
 
-  editForm(): void { if (this.hasAccount()) { this.edited = true; } }
+  editForm(): void {
+    if (this.code && !this.resolved) { this.cancel(); }
+    if (this.hasAccount()) { this.edited = true; }
+  }
 
   isCardPassword(value: string): boolean {
     return this.active() && value.length > 0 && this.password === value;
@@ -119,6 +142,7 @@ export class NfcInviteCoordinator {
   /** Called only by the existing login button. The ticket never contains a secret. */
   async submitLogin(vm: AppSessionViewModel, account: string, password: string, save: () => void): Promise<void> {
     if (vm.busy || vm.gate !== 'login') { return; }
+    if (this.code && !this.resolved) { this.cancel(); }
     const skipAutoSave: boolean = this.isCardPassword(password);
     const attempt: InviteLoginAttempt | null = this.beginLogin(account, password);
     await vm.login(account, password, (player: Player) => {
@@ -162,6 +186,8 @@ export class NfcInviteCoordinator {
 
   pauseForPrivacy(): void {
     if (!this.active()) { return; }
+    this.resolving?.cancel();
+    this.resolving = undefined;
     this.revision++;
     this.submitting = null;
     this.submittedPassword = '';
@@ -169,6 +195,42 @@ export class NfcInviteCoordinator {
     this.loginFilled = false;
     this.edited = false;
     this.stage = 'waitingPrivacy';
+  }
+
+  pauseResolution(): void {
+    if (!this.resolving) { return; }
+    this.revision++;
+    this.resolving.cancel();
+    this.resolving = undefined;
+    this.stage = 'waitingPrivacy';
+  }
+
+  private async resolveCode(vm: AppSessionViewModel, actions: InviteActions): Promise<void> {
+    const revision: number = this.revision;
+    const read: ReadCancellation = new ReadCancellation();
+    this.resolving = read;
+    this.stage = 'resolvingCode';
+    try {
+      const target: ResolvedInvitation = await vm.resolveInvitation(this.code, read);
+      if (read.cancelled || this.revision !== revision) { return; }
+      if (!target.account || (this.account && this.account !== target.account)) {
+        this.password = '';
+        this.hasInitialPassword = false;
+      }
+      this.account = target.account;
+      this.assignmentId = target.assignmentId;
+      this.letterId = target.letterId;
+      this.resolved = true;
+      this.resolving = undefined;
+      this.stage = 'waitingRestore';
+    } catch (error) {
+      if (read.cancelled || this.revision !== revision) { return; }
+      this.cancel();
+      actions.feedback(error instanceof GameFailure && error.status === 404 ? '这张邀请卡已失效或已停用' :
+        '暂时无法读取邀请卡，请联网后再碰一次');
+      return;
+    }
+    actions.resume();
   }
 
   private acceptsAccount(account: string): boolean {
@@ -191,14 +253,19 @@ export class NfcInviteCoordinator {
       return;
     }
     if (vm.busy || this.submitting !== null) { return; }
+    if (this.code && !this.resolved) {
+      if (!this.resolving) { void this.resolveCode(vm, actions); }
+      return;
+    }
     if (vm.gate === 'home' && !vm.player.mustChangePassword && this.matchesPlayer(vm)) {
       this.password = '';
-      if (this.assignmentId.length === 0) { this.cancel(); return; }
+      if (!this.assignmentId && !this.letterId) { this.cancel(); return; }
       this.stage = 'readyToNavigate';
       if (!vm.securityBusy && !vm.securityUnconfirmed) {
         const target: string = this.assignmentId;
+        const letter: string = this.letterId;
         this.cancel();
-        actions.openAssignment(target);
+        if (letter) { actions.openLetter(letter, target); } else { actions.openAssignment(target); }
       }
       return;
     }

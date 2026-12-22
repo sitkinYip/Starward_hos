@@ -369,7 +369,10 @@ struct Index {
     JourneyUnreadEvents({ journey: this.shell.vm.journey, arrived: (count: number) => this.shell.journeyArrived(count),
       allRead: () => this.shell.journeyReadCompleted() })
     StarwardHomeLetterDialog({ model: this.shell.vm.homeLetters,
-      eligible: this.shell.homeLettersAvailable() && !this.modalBackdrop.priorityVisible && !this.keyboardOccupiesViewport(),
+      eligible: this.shell.globalHomeLettersAvailable() && !this.modalBackdrop.priorityVisible &&
+        !this.modalBackdrop.mediaVisible && !this.keyboardOccupiesViewport(),
+      lobby: this.shell.navigation.lobbyVisible(), stacked: this.shell.navigation.navigationDepth > 0,
+      atmosphere: this.shell.navigation.assignment.atmosphere,
       widthVp: this.shell.vm.homeLetters.current?.template === 'immersive' ? this.windowSize.width :
         Math.min(480, this.windowSize.width - this.safeLeft() - this.safeRight() - 40),
       maxHeight: this.shell.vm.homeLetters.current?.template === 'immersive' ? this.windowSize.height :

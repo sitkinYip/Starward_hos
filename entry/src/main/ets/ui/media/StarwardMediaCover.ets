@@ -3,6 +3,7 @@ import { AppEnvironment } from '../../platform/AppEnvironment';
 import { imageCoverCurve, IMAGE_CLOSE_MS } from './StarwardImageOrigins';
 import { UIUtils } from '@kit.ArkUI';
 import { StarwardMaterial } from '../core/StarwardMaterial';
+import { StarwardModalBackdropState } from '../primitives/StarwardGlassBackdrop';
 import { StarwardImageForeground } from './StarwardImageViewer';
 import { StarwardImageViewerState } from './StarwardImageViewerState';
 import { StarwardVideoViewer, StarwardVideoViewerState } from './StarwardVideoViewer';
@@ -11,6 +12,9 @@ import { STARWARD_PAGE_TRANSITION_MS } from '../core/StarwardMotion';
 // 模态只承载透明窗口。共享图上下树时，背板已挂载且始终直接采样底页。
 @ComponentV2
 export struct StarwardMediaCover {
+  @Consumer('starwardModalBackdrop') private backdrop: StarwardModalBackdropState = new StarwardModalBackdropState();
+  @Param insideHomeLetter: boolean = false;
+  private readonly mediaOwner: Object = new Object();
   @Require @Param model: StarwardImageViewerState | StarwardVideoViewerState;
   @Param acceptsPresentation: boolean = true;
   @Param active: boolean = true;
@@ -29,6 +33,7 @@ export struct StarwardMediaCover {
   }
 
   aboutToDisappear(): void {
+    this.backdrop.setMedia(this.mediaOwner, false);
     this.mounted = false;
     this.revision++;
     if (this.presented && this.model instanceof StarwardImageViewerState) { this.model.endSharing(); }
@@ -87,6 +92,7 @@ export struct StarwardMediaCover {
   private syncCover(): void {
     this.revision++;
     if (this.requested) {
+      if (!this.insideHomeLetter) { this.backdrop.setMedia(this.mediaOwner, true); }
       this.closingAt = 0;
       this.blurAllowed = StarwardMaterial.backgroundBlurAllowed();
       this.expanded = this.reducedMotion || !this.active;
@@ -111,6 +117,7 @@ export struct StarwardMediaCover {
         this.model.close(session);
       },
       onDisappear: () => {
+        if (!this.requested) { this.backdrop.setMedia(this.mediaOwner, false); }
         this.model.disappeared(session);
         this.traceClose('disappeared');
       }

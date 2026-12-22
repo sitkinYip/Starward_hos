@@ -63,6 +63,7 @@ export class AppShellCoordinator {
 
   constructor(vm: AppSessionViewModel) {
     this.vm = vm;
+    vm.homeLetters.onPresentationSettled = (id: string) => this.inviteActions.openAssignment(id);
     this.narrative = vm.narrative;
     this.privacy = new HostedPrivacyCoordinator(this.invite, {
       isForeground: () => this.foreground,
@@ -145,6 +146,8 @@ export class AppShellCoordinator {
     this.vm.setHomeFeedActive(false);
     this.vm.setLobbyPolling(false);
     this.vm.homeLetters.setEligible(false);
+    this.vm.homeLetters.setGlobalPolling(false);
+    this.vm.homeLetters.cancelDirect();
     this.navigation.assignment.atmosphere.release();
     this.vm.stopBriefingSync();
     this.vm.narrative.close();
@@ -163,7 +166,12 @@ export class AppShellCoordinator {
 
   private readonly onForeground: (foreground: boolean) => void = (foreground: boolean) => {
     this.foreground = foreground;
-    if (!foreground) { this.vm.homeLetters.setEligible(false); }
+    if (!foreground) {
+      this.invite.pauseResolution();
+      this.vm.homeLetters.setEligible(false);
+      this.vm.homeLetters.setGlobalPolling(false);
+      this.vm.homeLetters.cancelDirect();
+    }
     if (foreground && AppEnvironment.hostedPrivacy) { this.privacy.checkHostedPrivacy(); }
     this.lobbyVisibilityChanged();
     if (foreground) {
@@ -173,7 +181,7 @@ export class AppShellCoordinator {
       if (AppEnvironment.pushEnabled && this.privacy.allowed) { this.vm.retryPushRemoval(); }
       if (this.navigation.homeGateActive()) {
         this.syncPushOnArrival();
-        this.vm.refresh();
+        void this.vm.refresh(this.navigation.paths.size() === 0);
         this.vm.refreshCompanionWidget();
         const destinations: string[] = this.navigation.paths.getAllPathName();
         if (destinations[destinations.length - 1] === 'assignment' && this.navigation.assignment.selectedId.length > 0 &&
@@ -200,6 +208,11 @@ export class AppShellCoordinator {
   };
 
   private readonly inviteActions: InviteActions = {
+    resume: () => this.dispatchPendingRoute(),
+    feedback: (message: string) => this.feedback(message),
+    openLetter: (id: string, assignment: string) => {
+      void this.vm.homeLetters.requestDirect(id, assignment, (message: string) => this.feedback(message), 'invite');
+    },
     fillLogin: (account: string, password: string) => this.auth.fillLogin(this.vm, account, password),
     fillOldPassword: (password: string) => this.auth.fillOldPassword(password),
     signOut: (): void => this.signOutAndClear(true),
@@ -218,6 +231,7 @@ export class AppShellCoordinator {
     const authInProgress: boolean = this.vm.securityBusy || ((this.vm.gate === 'login' ||
       this.vm.gate === 'password') && this.vm.busy);
     const result = this.invite.receiveLaunch(authInProgress, this.auth.hasDraft(this.vm.gate));
+    if (result === 'accepted') { this.vm.homeLetters.cancelDirect(); }
     if (result !== 'none') {
       this.auth.showRetapHint = false;
       this.inviteConflict = result === 'busy' || this.inviteConflict;
@@ -319,7 +333,9 @@ export class AppShellCoordinator {
       const matches: boolean = await this.vm.matchesPushProfile(route.profileId).catch(() => false);
       if (!this.foreground || !this.navigation.secureRoutesReady() || this.vm.pushSyncOwner() !== owner ||
         !LaunchRoutes.consumePush(route) || !matches) { return; }
-      if (route.kind === 'inbox') {
+      if (route.kind === 'home_letter') {
+        await this.vm.homeLetters.requestDirect(route.target, '', (message: string) => this.feedback(message), 'push');
+      } else if (route.kind === 'inbox') {
         this.navigation.selectMailboxCategory(0);
         const alreadyOnInbox: boolean = this.navigation.mainIndex === 2;
         this.navigation.goMain(2);
@@ -336,8 +352,12 @@ export class AppShellCoordinator {
     }
   }
 
-  homeLettersAvailable(): boolean {
-    return this.navigation.lobbyVisible() && this.navigation.secureRoutesReady() && this.vm.player.id.length > 0 &&
+  globalHomeLettersAvailable(): boolean {
+    const play = this.vm.play;
+    return this.foreground && !this.navigation.lobbyRouteTransitioning && this.navigation.secureRoutesReady() &&
+      this.vm.player.id.length > 0 && !this.vm.player.mustChangePassword && !play.minigame.busy &&
+      play.minigame.session === null && !play.submitting && !play.starting && !play.advancing &&
+      play.automaticClue === null && play.answerBurst === null && play.rankUp === null && play.finaleStage === 'idle' &&
       this.vm.narrative.route === null && this.vm.journey.activeNotificationId.length === 0 &&
       !this.privacy.busy && !this.avatar.showAvatarCrop && !this.avatar.avatarPicking && !this.invite.active() &&
       this.pushFlow?.busy !== true && this.pushOnboarding?.checking !== true &&
@@ -347,7 +367,7 @@ export class AppShellCoordinator {
   }
 
   async openHomeLetterLink(href: string): Promise<void> {
-    if (!this.homeLettersAvailable()) { return; }
+    if (!this.globalHomeLettersAvailable()) { return; }
     const kind: HomeLetterLinkKind = homeLetterLinkKind(href);
     if (kind === 'none') { return; }
     if (kind === 'internal' && this.navigation.openJourneyLink(href)) { return; }
@@ -424,8 +444,10 @@ export class AppShellCoordinator {
   lobbyVisibilityChanged(): void {
     const root: boolean = isLobbySyncReady(this.privacy.allowed, this.foreground, this.navigation.paths.size(),
       this.navigation.lobbyRouteTransitioning, this.vm.securityBusy, this.vm.securityUnconfirmed);
-    if (!root || this.navigation.mainIndex !== 0) { this.vm.homeLetters.setEligible(false); }
-    if (root) { this.vm.setHomeFeedActive(true); }
+    if (root) {
+      this.vm.homeLetters.setGlobalPolling(false);
+      this.vm.setHomeFeedActive(true);
+    }
     this.rewardsVisibilityChanged();
     if (!root) { this.vm.setHomeFeedActive(false); }
     this.vm.setLobbyPolling(this.navigation.mainTabsReading());

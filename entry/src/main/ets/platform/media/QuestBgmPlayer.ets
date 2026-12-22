@@ -26,9 +26,11 @@ export function isQuestBgmSource(source: string): boolean {
 }
 
 export type QuestBgmState = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
-export type ForegroundAudioRole = 'quest-music' | 'letter-music' | 'letter-voice' | 'bless-music' | 'bless-voice';
+export type ForegroundAudioRole = 'quest-music' | 'letter-music' | 'letter-voice' | 'bless-music' | 'bless-voice' |
+  'home-letter-music';
 
 const AUDIO_LOG_TAGS: Record<ForegroundAudioRole, string> = {
+  'home-letter-music': 'StarwardHomeMusic',
   'quest-music': 'StarwardBgm', 'letter-music': 'StarwardLetterMusic', 'letter-voice': 'StarwardLetterVoice',
   'bless-music': 'StarwardBlessMusic', 'bless-voice': 'StarwardBlessVoice'
 };
@@ -72,6 +74,7 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
   private readonly changed: (state: QuestBgmState) => void;
   private readonly role: ForegroundAudioRole;
   private readonly spoken: boolean;
+  private readonly loop: boolean;
   private readonly ended?: () => void;
   private readonly logTag: string;
   private volume: number;
@@ -177,7 +180,7 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
   }
 
   constructor(changed: (state: QuestBgmState) => void, role: ForegroundAudioRole = 'quest-music', ended?: () => void,
-    runtime: QuestBgmMediaRuntime = new NativeQuestBgmMediaRuntime()) {
+    runtime: QuestBgmMediaRuntime = new NativeQuestBgmMediaRuntime(), loop: boolean = true) {
     this.runtime = runtime;
     this.background = runtime.createBackground({
       play: () => this.systemPlay(),
@@ -189,8 +192,10 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
     this.changed = changed;
     this.role = role;
     this.spoken = role === 'letter-voice' || role === 'bless-voice';
+    this.loop = !this.spoken && loop;
     this.ended = ended;
-    this.volume = role === 'quest-music' ? VOLUME : role === 'letter-music' ? 0.5 : role === 'bless-music' ? 0.15 : 1;
+    this.volume = role === 'home-letter-music' ? 0.6 :
+      role === 'quest-music' ? VOLUME : role === 'letter-music' ? 0.5 : role === 'bless-music' ? 0.15 : 1;
     this.logTag = AUDIO_LOG_TAGS[role];
   }
 
@@ -456,14 +461,14 @@ export class QuestBgmPlayer implements ForegroundAudioChannel {
       if (state === 'prepared') {
         clearTimeout(attempt.watchdog);
         attempt.watchdog = -1;
-        player.configurePlayback(!this.spoken);
+        player.configurePlayback(this.loop);
         this.applyVolume(player);
         this.updateDuration(attempt, player, player.duration);
         attempt.ready = true;
         this.trace(attempt, 'duration', player.duration);
       } else if (state === 'playing' && this.spoken && this.canPlay()) {
         this.voiceDeadline(attempt, player);
-      } else if (state === 'completed' && this.spoken) {
+      } else if (state === 'completed' && !this.loop) {
         this.release();
         this.ended?.();
         return;

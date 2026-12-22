@@ -8,6 +8,7 @@ import { NarrativeViewModel } from './NarrativeViewModel';
 import { StarLettersViewModel } from './StarLettersViewModel';
 import { JourneyNotificationsViewModel } from './JourneyNotificationsViewModel';
 import { HomeLettersViewModel } from './HomeLettersViewModel';
+import { ResolvedInvitation } from '../business/HomeLetter';
 import { RewardsViewModel } from './RewardsViewModel';
 import { createRequestIdentity } from '../platform/network/RequestIdentity';
 import { ReadCancellation } from '../business/ReadCancellation';
@@ -407,7 +408,9 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
     return this.security.changeForcedPassword(oldPassword, password, confirmation, beforeCredentialRecovery);
   }
 
-  refresh(): Promise<void> { return this.lobby.refreshHome(true); }
+  refresh(includeAssignments: boolean = true): Promise<void> {
+    return this.lobby.refreshHome(true, includeAssignments);
+  }
 
   setLobbyPolling(active: boolean): void { this.lobby.setLobbyPolling(active); }
 
@@ -428,6 +431,10 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
   openAssignment(id: string): Promise<void> { return this.briefing.openAssignment(id); }
 
   tick(): void { this.briefing.tick(); }
+
+  resolveInvitation(code: string, read: ReadCancellation): Promise<ResolvedInvitation> {
+    return this.repository.resolveInvitation(code, read);
+  }
 
   attachPush(device: PushDevice): void { this.repository.attachPush?.(device); }
 

@@ -1,4 +1,5 @@
 import { GameRepository } from '../business/GameRepository';
+import { HomeLetter, ResolvedInvitation } from '../business/HomeLetter';
 import { GameplayAnswerResult, GameplayMinigameStartResult, GameplayMinigameSubmitInput,
   GameplaySnapshot } from '../business/GameplayModels';
 import { GameNotification } from '../business/GameNotification';
@@ -17,6 +18,10 @@ export class UnavailableGameRepository implements GameRepository {
   }
 
   async restoreSession(): Promise<Player | null> { return null; }
+
+  async resolveInvitation(code: string): Promise<ResolvedInvitation> { throw new GameFailure('CONFIG_ERROR', this.reason); }
+  async getHomeLetter(id: string): Promise<HomeLetter> { throw new GameFailure('CONFIG_ERROR', this.reason); }
+  async globalHomeLetters(): Promise<HomeLetter[]> { throw new GameFailure('CONFIG_ERROR', this.reason); }
 
   async login(account: string, password: string): Promise<Player> {
     throw new GameFailure('CONFIG_ERROR', this.reason);

@@ -119,6 +119,7 @@ export struct StarwardHomeLetterVideo {
   @Require @Param source: string;
   @Require @Param current: () => boolean;
   @Param active: boolean = false;
+  @Param independentAudio: boolean = false;
   @Param loop: boolean = false;
   @Param immersive: boolean = false;
   @Param reducedMotion: boolean = true;
@@ -189,7 +190,7 @@ export struct StarwardHomeLetterVideo {
       if (this.playback.attempt !== null) { this.player(this.playback.attempt) }
       Column() {
         Row({ space: 3 }) {
-          this.control(false)
+          if (!this.independentAudio) { this.control(false) }
           this.control(true)
         }.padding({ right: 9, bottom: 3 })
         Progress({ value: this.playback.progress, total: 100, type: ProgressType.Linear })

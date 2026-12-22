@@ -4,6 +4,8 @@ import { HomeLetter, HomeLetterAction, homeLetterAccessibleTitle } from '../../b
 import { JourneyNotificationBlock, journeyNotificationBlocks } from '../../business/JourneyNotificationContent';
 import { LegacyRichBlock } from '../../business/LegacyRichContent';
 import { HomeLettersViewModel } from '../../features/HomeLettersViewModel';
+import { AssignmentAtmosphereState } from '../../features/AssignmentAtmosphereState';
+import { QuestBgmPlayer, QuestBgmState } from '../../platform/media/QuestBgmPlayer';
 import { StarwardHomeLetterPanel } from './StarwardHomeLetterPanel';
 import { STARWARD_GLASS_DIALOG_FADE, StarwardGlassDialog } from './StarwardGlassDialog';
 import { HomeLetterVideoPlayback } from '../media/StarwardHomeLetterVideo';
@@ -13,6 +15,7 @@ import { StarwardRichMediaHost } from '../media/StarwardRichMediaHost';
 @ComponentV2
 struct HomeLetterPresentation {
   @Require @Param model: HomeLettersViewModel;
+  @Require @Param atmosphere: AssignmentAtmosphereState;
   @Require @Param letter: HomeLetter;
   @Require @Param presentationId: number;
   @Require @Param widthVp: number;
@@ -26,16 +29,64 @@ struct HomeLetterPresentation {
   @Local private playback: HomeLetterVideoPlayback = new HomeLetterVideoPlayback();
   @Local private viewerMuted: boolean = false;
   @Local private anchorReady: boolean = false;
+  @Local private musicWanted: boolean = true;
+  @Local private soundReady: boolean = false;
+  private music?: QuestBgmPlayer;
+  private audioRevision: number = 0;
 
   @Computed
   get blocks(): JourneyNotificationBlock[] { return journeyNotificationBlocks(this.letter.content); }
 
-  aboutToAppear(): void { this.playback.muted = this.letter.template === 'immersive'; }
+  aboutToAppear(): void {
+    this.playback.muted = this.letter.bgmUrl.length > 0 || this.letter.heroMuted;
+    if (this.letter.bgmUrl) {
+      this.music = new QuestBgmPlayer((state: QuestBgmState) => {
+        if (state === 'error') { this.musicWanted = false; }
+      }, 'home-letter-music', () => { this.musicWanted = false; }, undefined, this.letter.bgmLoop);
+    }
+    this.syncSound();
+  }
 
-  aboutToDisappear(): void { this.releaseMedia(); }
+  aboutToDisappear(): void {
+    this.releaseMedia();
+    this.atmosphere.setHomeLetter(this.presentationId, false);
+  }
+
+  @Monitor('playback.muted', 'musicWanted')
+  private syncSound(): void {
+    const revision: number = ++this.audioRevision;
+    if (!this.current()) {
+      this.music?.release();
+      this.soundReady = false;
+      if (!this.model.closing) { this.atmosphere.setHomeLetter(this.presentationId, false); }
+      return;
+    }
+    const needsSound: boolean = (!!this.music && this.musicWanted) ||
+      (this.letter.heroType === 'video' && !this.playback.muted) || this.media.video.visible || this.media.video.closing;
+    this.atmosphere.setHomeLetter(this.presentationId, needsSound);
+    if (!this.uncovered() || !needsSound || !this.atmosphere.owner) {
+      this.soundReady = true;
+      this.updateMusic();
+      return;
+    }
+    this.atmosphere.whenQuiet(this.atmosphere.owner).then((quiet: boolean) => {
+      if (revision !== this.audioRevision || !this.current()) { return; }
+      if (!quiet) { this.musicWanted = false; this.playback.muted = true; }
+      this.soundReady = true;
+      this.updateMusic();
+    });
+  }
+
+  private updateMusic(): void {
+    if (this.current()) {
+      this.music?.update(this.presentationId.toString(), this.letter.bgmUrl, true, !this.uncovered(), this.musicWanted);
+      if (this.musicWanted && this.uncovered()) { this.music?.retry(); }
+    }
+  }
 
   @Monitor('eligible', 'model.closing', 'model.owner')
   private visibilityChanged(): void {
+    this.syncSound();
     if (!this.current()) {
       this.playback.detachPlayer();
       this.media.clearMedia();
@@ -43,6 +94,8 @@ struct HomeLetterPresentation {
   }
 
   private releaseMedia(): void {
+    this.audioRevision++;
+    this.music?.release();
     this.playback.dispose();
     this.media.clearMedia();
   }
@@ -57,6 +110,7 @@ struct HomeLetterPresentation {
   @Monitor('media.image.visible', 'media.image.closing', 'media.video.visible', 'media.video.closing')
   private syncMediaCover(): void {
     if (this.current()) { this.model.setMediaCovered(this.presentationId, !this.uncovered()); }
+    this.syncSound();
   }
 
   private mode(): ThemeColorMode {
@@ -106,7 +160,7 @@ struct HomeLetterPresentation {
   private viewVideo(block: JourneyNotificationBlock, hero: boolean): void {
     if (!this.uncovered() || block.kind !== 'video') { return; }
     this.playback.pause();
-    this.viewerMuted = hero && this.playback.muted;
+    this.viewerMuted = hero && !this.letter.bgmUrl && this.playback.muted;
     if (!this.media.openRichVideo(block, '', this.cacheDir(), () => this.current())) { this.resumeAfterFailedHandoff(); }
   }
 
@@ -117,7 +171,9 @@ struct HomeLetterPresentation {
         StarwardHomeLetterPanel({ letter: this.letter, blocks: this.blocks, widthVp: this.widthVp, maxHeight: this.maxHeight,
           owner: this.model.owner, motion: this.model.motion,
           accessibleTitle: homeLetterAccessibleTitle(this.letter.title, this.model.queueIndex, this.model.queueTotal),
-          active: this.current(), heroActive: this.uncovered(), current: () => this.current(), imageCache: this.media.imageCache,
+          active: this.current(), heroActive: this.uncovered() && (this.letter.heroType !== 'video' || this.soundReady),
+          current: () => this.current(), imageCache: this.media.imageCache,
+          musicWanted: this.musicWanted, toggleMusic: () => { if (this.uncovered()) { this.musicWanted = !this.musicWanted; } },
           playback: this.playback, narrativeFont: this.narrativeFont, reducedMotion: this.reducedMotion,
           dismiss: () => { if (this.uncovered() && this.model.closeButton(this.presentationId)) { this.releaseMedia(); } },
           acknowledge: () => { if (this.uncovered()) { this.accept('cta'); } },
@@ -130,9 +186,9 @@ struct HomeLetterPresentation {
             if (block !== undefined) { this.viewVideo(block, false); }
           }, openLink: (href: string) => { if (this.uncovered()) { this.openLink(href); } } })
       }
-      StarwardMediaCover({ model: this.media.image, acceptsPresentation: this.current(), active: this.current(),
+      StarwardMediaCover({ model: this.media.image, insideHomeLetter: true, acceptsPresentation: this.current(), active: this.current(),
         reducedMotion: this.reducedMotion })
-      StarwardMediaCover({ model: this.media.video, acceptsPresentation: this.current(), active: this.current(),
+      StarwardMediaCover({ model: this.media.video, insideHomeLetter: true, acceptsPresentation: this.current(), active: this.current(),
         muted: this.viewerMuted, reducedMotion: this.reducedMotion })
     }
   }
@@ -156,6 +212,9 @@ struct HomeLetterPresentation {
 @ComponentV2
 export struct StarwardHomeLetterDialog {
   @Require @Param model: HomeLettersViewModel;
+  @Require @Param atmosphere: AssignmentAtmosphereState;
+  @Param lobby: boolean = false;
+  @Param stacked: boolean = false;
   @Param widthVp: number = 0;
   @Param maxHeight: number = 0;
   @Param eligible: boolean = false;
@@ -166,17 +225,26 @@ export struct StarwardHomeLetterDialog {
 
   aboutToAppear(): void { this.syncEligibility(); }
 
-  aboutToDisappear(): void { this.model.setEligible(false); }
+  aboutToDisappear(): void {
+    this.model.setGlobalPolling(false);
+    this.model.setEligible(false);
+  }
 
-  private canPresent(): boolean { return this.eligible && this.widthVp > 80 && this.maxHeight > 140; }
+  private canPresent(): boolean {
+    return this.eligible && this.widthVp > 80 && this.maxHeight > 140 &&
+      (this.lobby || !this.model.current || this.model.nextScope() !== 'lobby');
+  }
 
-  @Monitor('eligible', 'model.owner', 'widthVp', 'maxHeight')
-  private syncEligibility(): void { this.model.setEligible(this.canPresent()); }
+  @Monitor('eligible', 'lobby', 'stacked', 'model.owner', 'model.current', 'widthVp', 'maxHeight')
+  private syncEligibility(): void {
+    this.model.setEligible(this.canPresent(), this.lobby);
+    this.model.setGlobalPolling(this.stacked && this.canPresent());
+  }
 
   build() {
     if (this.model.current !== null) {
       ForEach([this.model.current], (letter: HomeLetter) => {
-        HomeLetterPresentation({ model: this.model, letter: letter, presentationId: this.model.presentationId,
+        HomeLetterPresentation({ model: this.model, atmosphere: this.atmosphere, letter: letter, presentationId: this.model.presentationId,
           widthVp: this.widthVp, maxHeight: this.maxHeight, eligible: this.canPresent(),
           appTheme: this.appTheme, reducedMotion: this.reducedMotion, narrativeFont: this.narrativeFont,
           openLink: (href: string) => this.openLink(href) })

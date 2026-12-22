@@ -21,6 +21,7 @@ export struct StarwardImmersiveHomeLetter {
   @BuilderParam hero: () => void;
   @BuilderParam copy: () => void;
   @BuilderParam primary: () => void;
+  @BuilderParam music: () => void;
   private barLease: number = 0;
 
   aboutToAppear(): void {
@@ -42,6 +43,10 @@ export struct StarwardImmersiveHomeLetter {
 
   @Builder
   private controls() {
+    if (this.letter.bgmUrl) {
+      Row() { this.music() }.position({ top: this.top() + 16,
+        right: this.gutter() + (this.letter.dismissible || this.motion.canSkip(this.letter) ? 52 : 0) })
+    }
     if (this.letter.dismissible || this.motion.canSkip(this.letter)) {
       Button({ type: ButtonType.Circle }) {
         Image($r('app.media.icon_close')).width(19).height(19).fillColor($r('app.color.text')).accessibilityLevel('no')

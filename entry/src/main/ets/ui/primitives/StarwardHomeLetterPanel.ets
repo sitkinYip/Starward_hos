@@ -11,6 +11,7 @@ import { StarwardHomeLetterContent } from '../media/StarwardHomeLetterContent';
 import { StarwardHomeLetterHero } from '../media/StarwardHomeLetterHero';
 import { HomeLetterVideoPlayback } from '../media/StarwardHomeLetterVideo';
 import { StarwardImmersiveHomeLetter } from './StarwardImmersiveHomeLetter';
+import { StarwardBgmWave } from '../media/StarwardBgmControl';
 
 const INVITATION_BEZEL: number = 6;
 const PANEL_INSET: number = 24;
@@ -31,6 +32,8 @@ export struct StarwardHomeLetterPanel {
   @Param narrativeFont: string = 'serif';
   @Require @Param accessibleTitle: string;
   @Require @Param motion: HomeLetterMotion;
+  @Param musicWanted: boolean = false;
+  @Event toggleMusic: () => void = () => {};
   @Event dismiss: () => void = () => {};
   @Event acknowledge: () => void = () => {};
   @Event fullscreen: () => void = () => {};
@@ -128,7 +131,8 @@ export struct StarwardHomeLetterPanel {
       }
     }.width('100%').alignItems(this.invitation() ? HorizontalAlign.Center : HorizontalAlign.Start)
       .padding({ left: this.inset(), right: this.inset() + (this.announcement() ? 32 : 0),
-        top: this.announcement() ? 24 : 16, bottom: this.announcement() ? 22 : 12 })
+        top: this.letter.bgmUrl && (this.announcement() || this.letter.heroType === 'none') ? 66 :
+          this.announcement() ? 24 : 16, bottom: this.announcement() ? 22 : 12 })
       .border({ width: { bottom: this.announcement() ? 1 : 0 }, color: $r('app.color.border') })
   }
 
@@ -216,6 +220,26 @@ export struct StarwardHomeLetterPanel {
   }
 
   @Builder
+  private musicButton() {
+    Button({ type: ButtonType.Circle }) {
+      if (this.musicWanted) {
+        Row({ space: 3 }) {
+          StarwardBgmWave({ barHeight: 8, phaseDelay: 0, animated: !this.reducedMotion && this.heroActive })
+          StarwardBgmWave({ barHeight: 14, phaseDelay: 180, animated: !this.reducedMotion && this.heroActive })
+          StarwardBgmWave({ barHeight: 8, phaseDelay: 340, animated: !this.reducedMotion && this.heroActive })
+        }
+      } else {
+        SymbolGlyph($r('sys.symbol.speaker_slash')).fontSize('18vp')
+          .fontColor([$r('app.color.text')]).accessibilityLevel('no')
+      }
+    }.id('home-letter-audio').width(44).height(44).padding(0)
+      .backgroundColor($r('app.color.glass_floating'))
+      .border({ width: 1, color: $r('app.color.border'), radius: STARWARD_RADIUS_ROUND })
+      .accessibilityText(this.musicWanted ? '暂停信件音乐' : '播放信件音乐').enabled(this.active)
+      .clickEffect(starwardPress(this.reducedMotion)).onClick(() => this.toggleMusic())
+  }
+
+  @Builder
   private closeButton() {
     Button({ type: ButtonType.Normal }) {
       Stack() {
@@ -241,6 +265,10 @@ export struct StarwardHomeLetterPanel {
           this.footer()
         }.width('100%').height('auto').constraintSize({ maxHeight: this.maxHeight - (this.invitation() ? 12 : 0) })
         if (this.letter.dismissible || this.motion.canSkip(this.letter)) { this.closeButton() }
+        if (this.letter.bgmUrl) {
+          Row() { this.musicButton() }.margin({ top: this.announcement() ? 16 : 9,
+            right: (this.announcement() ? 18 : 10) + (this.letter.dismissible || this.motion.canSkip(this.letter) ? 52 : 0) })
+        }
         if (!this.announcement()) {
           StarwardTopEdgeHighlight({ radius: this.innerRadius(),
             color: this.invitation() ? $r('app.color.home_letter_gold_border') : $r('app.color.glass_highlight') })
@@ -264,7 +292,7 @@ export struct StarwardHomeLetterPanel {
       StarwardImmersiveHomeLetter({ letter: this.letter, widthVp: this.widthVp, heightVp: this.maxHeight,
         active: this.active, reducedMotion: this.reducedMotion, accessibleTitle: this.accessibleTitle, motion: this.motion,
         dismiss: () => this.dismiss(), hero: () => { this.hero() }, copy: () => { this.richContent() },
-        primary: () => { this.primary() } })
+        primary: () => { this.primary() }, music: () => { this.musicButton() } })
     } else {
       this.card()
     }

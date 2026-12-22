@@ -33,7 +33,8 @@ class FakeAvPlayer implements QuestBgmAvPlayer {
 
   fail(): void { this.events?.onError(); }
   setMusicRenderer(): void {}
-  configurePlayback(_loop: boolean): void {}
+  loop: boolean = true;
+  configurePlayback(loop: boolean): void { this.loop = loop; }
   setVolume(_volume: number): void {}
   seek(_time: number): void {}
   async prepare(): Promise<void> { this.emit('prepared'); }
@@ -127,6 +128,23 @@ async function settleMediaCallbacks(): Promise<void> {
 
 export default function questBgmPlayerTests(): void {
   describe('QuestBgmPlayer', () => {
+    it('homeLetterSoundEndsOnceAndAllowsExplicitReplay', 0, async () => {
+      const runtime: FakeMediaRuntime = new FakeMediaRuntime();
+      let completed: number = 0;
+      const player = new QuestBgmPlayer(() => {}, 'home-letter-music', () => { completed++; }, runtime, false);
+      try {
+        for (let index: number = 0; index < 2; index++) {
+          player.update('letter', TRACK, true, false, true);
+          runtime.downloads[index].finish();
+          await settleMediaCallbacks();
+          expect(runtime.players[index].loop).assertFalse();
+          runtime.players[index].emit('completed');
+          await settleMediaCallbacks();
+          expect(completed).assertEqual(index + 1);
+          expect(runtime.players[index].releaseCalls).assertEqual(1);
+        }
+      } finally { player.release(); }
+    });
     it('publishesLoadingPlayingPausedAndNativeFailure', 0, async () => {
       const runtime: FakeMediaRuntime = new FakeMediaRuntime();
       const states: QuestBgmState[] = ['idle'];

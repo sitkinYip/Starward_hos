@@ -20,7 +20,7 @@ const INVITE_LINK: string = 'https://starward.sitkin.top/nfc/invite?v=1';
 const DEEP_LINK: string = 'starward://invite?v=1';
 
 function card(account: string = 'alice', target: string = 'assignment1', password: string = TEMP): NfcInvite {
-  return { account: account, initialPassword: password, assignmentId: target };
+  return { account: account, initialPassword: password, assignmentId: target, code: '', letterId: '' };
 }
 
 function link(target: string = 'assignment1', prefix: string = INVITE_LINK): string {
@@ -49,7 +49,12 @@ class InviteFlow {
   signouts: number = 0;
   saves: number = 0;
   targets: string[] = [];
+  letters: string[] = [];
+  hint: string = '';
   readonly actions: InviteActions = {
+    resume: () => this.step(),
+    feedback: (message: string) => { this.hint = message; },
+    openLetter: (id: string, target: string) => { this.letters.push(id + ':' + target); },
     fillLogin: (account: string, password: string) => { this.fills++; this.account = account; this.password = password; },
     fillOldPassword: (password: string) => { this.oldFills++; this.oldPassword = password; },
     signOut: () => { this.signouts++; this.vm.logout(true); },
@@ -96,6 +101,77 @@ class InviteFlow {
 
 export default function nfcInviteCoordinatorTests(): void {
   describe('NfcInviteCoordinator', () => {
+    it('cloudTargetOverridesStaticValuesAndNeverTransfersAnotherAccountsPassword', 0, async () => {
+      const f = new InviteFlow();
+      const invite = card('other', 'stale');
+      invite.code = 'Star_01';
+      invite.letterId = 'old';
+      f.receive(invite);
+      const reply = '{"code":"Star_01","account":"alice","assignmentId":"fresh","letterId":"new"}';
+      f.transport.reply(200, reply);
+      f.step(false);
+      expect(f.transport.requests.length).assertEqual(0);
+      f.step();
+      expect(f.invite.stage).assertEqual('resolvingCode');
+      await turn();
+      expect(f.account).assertEqual('alice');
+      expect(f.password).assertEqual('');
+      expect(f.posts()).assertEqual(0);
+      const signedIn = new InviteFlow();
+      await signedIn.restore(HOME_PLAYER);
+      signedIn.receive(invite);
+      signedIn.transport.reply(200, reply);
+      signedIn.step();
+      await turn();
+      expect(signedIn.letters.join(',')).assertEqual('new:fresh');
+      expect(signedIn.signouts + signedIn.targets.length).assertEqual(0);
+    });
+
+    it('expiredOrSupersededCloudCardNeverNavigatesOrSignsOut', 0, async () => {
+      const f = new InviteFlow();
+      await f.restore(HOME_PLAYER);
+      const first = card('', '', '');
+      first.code = 'Star_01';
+      f.receive(first);
+      const finish = f.transport.deferTextReply();
+      f.step();
+      const replacement = card('', '', '');
+      replacement.code = 'Star_02';
+      f.receive(replacement);
+      f.transport.reply(404, '{}');
+      f.step();
+      await turn();
+      expect(f.hint.includes('失效')).assertTrue();
+      finish(200, '{"code":"Star_01","account":"other","assignmentId":"wrong","letterId":"wrong"}');
+      await turn();
+      f.receive(first);
+      f.transport.deferNext();
+      f.step();
+      f.invite.pauseResolution();
+      f.transport.complete(200, '{"code":"Star_01","account":"alice","assignmentId":"stale"}');
+      await turn();
+      expect(f.signouts + f.targets.length + f.letters.length).assertEqual(0);
+      expect(f.vm.gate).assertEqual('home');
+      f.transport.reply(200, '{"code":"Star_01","account":"alice","assignmentId":"current"}');
+      f.step();
+      await turn();
+      expect(f.targets.join(',')).assertEqual('current');
+    });
+
+    it('homeLetterPushRequiresValidTargetAndConsumesAnEventOnce', 0, () => {
+      LaunchRoutes.clear();
+      const payload: Record<string, Object> = { 'starwardPushVersion': '1', 'starwardPushKind': 'home_letter',
+        'starwardPushEventId': 'letter_event', 'starwardPushProfileId': 'profile_12345678', 'starwardPushTargetId': '../other' };
+      expect(LaunchRoutes.receivePush(PUSH_OPEN_ACTION, payload)).assertFalse();
+      payload['starwardPushTargetId'] = 'mail-01';
+      expect(LaunchRoutes.receivePush(PUSH_OPEN_ACTION, payload)).assertTrue();
+      const route = LaunchRoutes.nextPush();
+      expect(route?.target).assertEqual('mail-01');
+      expect(route !== null && LaunchRoutes.consumePush(route)).assertTrue();
+      expect(LaunchRoutes.receivePush(PUSH_OPEN_ACTION, payload)).assertFalse();
+      LaunchRoutes.clear();
+    });
+
     it('A01FirstPrivacyCleanupDoesNotConsumeOrAuthenticate', 0, async () => {
       LaunchRoutes.clear();
       const f = new InviteFlow();

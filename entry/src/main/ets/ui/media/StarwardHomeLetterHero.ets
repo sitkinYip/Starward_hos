@@ -138,7 +138,7 @@ export struct StarwardHomeLetterHero {
         if (this.letter.heroType === 'video') {
           StarwardHomeLetterVideo({ source: this.letter.heroUrl, loop: this.letter.heroLoop, playback: this.playback,
             active: this.active, current: this.current, reducedMotion: this.reducedMotion,
-            immersive: this.immersive(),
+            immersive: this.immersive(), independentAudio: this.letter.bgmUrl.length > 0,
             progressColor: this.letter.template === 'invitation' ? '#E3C27A' : $r('app.color.accent'),
             fullscreen: () => this.fullscreen() })
           if (this.playback.failed && !hasHomeLetterMessage(this.letter) && this.poster.value === undefined) {

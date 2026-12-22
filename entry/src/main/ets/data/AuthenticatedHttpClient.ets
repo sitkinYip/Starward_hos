@@ -32,9 +32,11 @@ export class AuthenticatedHttpClient {
     const request: TransportRequest = new TransportRequest();
     request.url = this.baseUrl + path;
     request.method = method;
-    if (method === 'GET' && path === '/api/questions/v1/home') {
+    if (method === 'GET' && (path === '/api/questions/v1/home' || path.startsWith('/api/questions/v1/home-letters/'))) {
       request.headers['X-Home-Letter-Templates'] = HOME_LETTER_TEMPLATES;
+      request.headers['X-Home-Letter-Capabilities'] = 'global,audio,direct';
     }
+    if (path.startsWith('/api/questions/v1/invitations/')) { request.headers['Cache-Control'] = 'no-store'; }
     // 原始 token 交给传输层写入 Authorization。
     request.token = token;
     return request;

@@ -76,6 +76,7 @@ export class LaunchRoutes {
     LaunchRoutes.clearPending();
     if (LaunchRoutes.invite === null) { LaunchRoutes.invite = invite; }
     else if (LaunchRoutes.invite.account !== invite.account || LaunchRoutes.invite.assignmentId !== invite.assignmentId ||
+      LaunchRoutes.invite.code !== invite.code || LaunchRoutes.invite.letterId !== invite.letterId ||
       LaunchRoutes.invite.initialPassword !== invite.initialPassword) { LaunchRoutes.inviteConflict = true; }
     LaunchRoutes.notify('');
     return true;
@@ -131,7 +132,7 @@ export class LaunchRoutes {
     const event: Object = parameters['starwardPushEventId'];
     const profile: Object = parameters['starwardPushProfileId'];
     const target: Object = parameters['starwardPushTargetId'];
-    if ((kind !== 'inbox' && kind !== 'assignment' && kind !== 'progress') || typeof event !== 'string' ||
+    if ((kind !== 'inbox' && kind !== 'assignment' && kind !== 'progress' && kind !== 'home_letter') || typeof event !== 'string' ||
       !/^[A-Za-z0-9_-]{1,100}$/.test(event as string) || typeof profile !== 'string' ||
       !/^[A-Za-z0-9_-]{16,64}$/.test(profile as string) || (kind !== 'inbox' &&
       (typeof target !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(target as string)))) { return false; }

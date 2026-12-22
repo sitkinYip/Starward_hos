@@ -15,8 +15,9 @@ import { ReadCancellation } from '../business/ReadCancellation';
 import { GameNotification } from '../business/GameNotification';
 import { GameReward } from '../business/GameReward';
 import { LobbyFeed } from '../business/LobbyFeed';
-import { HomeLetterAckCommand, HomeLetterAckResult, isHomeLetterId } from '../business/HomeLetter';
-import { decodeHomeLetterAck } from './HomeLetterDecoder';
+import { HomeLetter, HomeLetterAckCommand, HomeLetterAckResult, isHomeLetterId, isInvitationCode,
+  ResolvedInvitation } from '../business/HomeLetter';
+import { decodeHomeLetterAck, decodeDirectLetter, decodeGlobalLetters, decodeInvitation } from './HomeLetterDecoder';
 import { ProgressWatchCommand, ProgressWatchDetail, ProgressWatchList } from '../business/ProgressWatch';
 import { PushDevice, PushRegistration, PushStatus } from '../business/PushRegistration';
 import { JourneyPushSubscription, PERSONAL_JOURNEY_SCOPE, PushSubscriptionCommand } from '../business/PushSubscription';
@@ -295,6 +296,26 @@ export class HttpsGameRepository implements GameRepository {
     const playerId: string = this.session.playerId;
     const body: string = await this.http.request('/api/questions/v1/home', 'GET', '', generation, cancellation);
     return decodeLobbyFeed(body, playerId);
+  }
+
+  async resolveInvitation(code: string, cancellation?: ReadCancellation): Promise<ResolvedInvitation> {
+    if (!isInvitationCode(code)) { throw new GameFailure('VALIDATION_ERROR', '邀请短码无效。'); }
+    const body: string = await this.http.request('/api/questions/v1/invitations/' + code, 'GET', '',
+      this.session.generation, cancellation, '', false);
+    return decodeInvitation(body, code);
+  }
+
+  async getHomeLetter(id: string, cancellation?: ReadCancellation): Promise<HomeLetter> {
+    if (!isHomeLetterId(id) || id === 'global') { throw new GameFailure('NOT_FOUND', '首页信不可用。', 404); }
+    const body: string = await this.http.request('/api/questions/v1/home-letters/' + id, 'GET', '',
+      this.session.requireSession(), cancellation);
+    return decodeDirectLetter(body, id);
+  }
+
+  async globalHomeLetters(cancellation?: ReadCancellation): Promise<HomeLetter[]> {
+    const body: string = await this.http.request('/api/questions/v1/home-letters/global', 'GET', '',
+      this.session.requireSession(), cancellation);
+    return decodeGlobalLetters(body);
   }
 
   async acknowledgeHomeLetter(id: string, command: HomeLetterAckCommand): Promise<HomeLetterAckResult> {

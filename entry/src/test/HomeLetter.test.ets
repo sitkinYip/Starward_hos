@@ -145,6 +145,142 @@ function pure(id: string, dismissible: boolean = true): HomeLetter {
 
 export default function homeLetterTests(): void {
   describe('HomeLetter', () => {
+    it('shortCodeNeverCarriesOrInvalidatesAPlayerSessionAndDirectReadsRequireIt', 0, async () => {
+      const transport = new StubTransport();
+      const repo = new HttpsGameRepository('https://api.example.com', transport);
+      replyLogin(transport, 'fixture');
+      await repo.login('alice', 'fixture');
+      transport.reply(401, '{}');
+      let status: number = 0;
+      try { await repo.resolveInvitation('CLOUD01'); } catch (error) { status = (error as GameFailure).status; }
+      expect(status).assertEqual(401);
+      expect(transport.requests[2].token).assertEqual('');
+      expect(transport.requests[2].headers['Cache-Control']).assertEqual('no-store');
+      const direct = letter('private', 'immersive', 'video');
+      direct.triggerMode = 'direct';
+      direct.deliveryScope = 'global';
+      direct.bgmUrl = 'https://example.com/theme.mp3';
+      direct.heroMuted = false;
+      transport.reply(200, JSON.stringify(direct));
+      const item = await repo.getHomeLetter('private');
+      expect(item.heroMuted && !item.bgmLoop).assertTrue();
+      expect(transport.requests[3].token).assertEqual('fixture');
+      expect(transport.requests[3].headers['X-Home-Letter-Capabilities']).assertEqual('global,audio,direct');
+      const global = letter('broadcast');
+      global.deliveryScope = 'global';
+      transport.reply(200, '{"items":' + JSON.stringify([direct, global, letter('local')]) + '}');
+      const items = await repo.globalHomeLetters();
+      expect(items.length).assertEqual(1);
+      expect(items[0].id).assertEqual('broadcast');
+      transport.reply(200, JSON.stringify(global));
+      let failure: string = '';
+      try { await repo.getHomeLetter('private'); } catch (error) { failure = (error as GameFailure).code; }
+      expect(failure).assertEqual('CONTRACT_ERROR');
+    });
+
+    it('onlyGlobalAutoOffLobbyDirectReopensAfterThreeAndSettlesOnceAfterExit', 0, () => {
+      const model = new HomeLettersViewModel(new MotionRepository(0), () => {}, () => 'receipt');
+      const opened: string[] = [];
+      model.onPresentationSettled = (target: string) => { opened.push(target); };
+      model.bindOwner('reader');
+      model.setEligible(true, false);
+      const broadcast = letter('broadcast');
+      broadcast.deliveryScope = 'global';
+      const direct = letter('hidden');
+      direct.triggerMode = 'direct';
+      model.acceptHomeEntries([letter('local'), direct, broadcast, letter('local2')]);
+      expect(model.nextScope()).assertEqual('global');
+      expect(model.current?.id).assertEqual('broadcast');
+      model.closeButton(model.presentationId);
+      model.finishPresentation(model.presentationId);
+      expect(model.current === null).assertTrue();
+      model.setEligible(true, true);
+      for (const id of ['local', 'local2']) {
+        expect(model.current?.id).assertEqual(id);
+        model.closeButton(model.presentationId);
+        model.finishPresentation(model.presentationId);
+      }
+      model.setEligible(false, false);
+      broadcast.actionUrl = '';
+      model.presentDirect(broadcast, 'assignment');
+      expect(model.current === null).assertTrue();
+      model.setEligible(true, false);
+      expect(model.nextScope()).assertEqual('direct');
+      model.presentDirect(broadcast, '');
+      model.closeButton(model.presentationId);
+      expect(opened.length).assertEqual(0);
+      model.finishPresentation(model.presentationId);
+      expect(model.current === null).assertTrue();
+      model.presentDirect(direct, 'ignored');
+      model.acknowledge(model.presentationId, 'cta');
+      model.finishPresentation(model.presentationId);
+      expect(opened.join(',')).assertEqual('assignment');
+    });
+
+    it('offLobbyEntriesCannotReserveTheLastSlotAheadOfAGlobalLetter', 0, () => {
+      const model = new HomeLettersViewModel(new MotionRepository(0), () => {}, () => 'receipt');
+      model.bindOwner('reader');
+      model.setEligible(true, true);
+      model.acceptHomeEntries([letter('first'), letter('second')]);
+      for (const id of ['first', 'second']) {
+        expect(model.current?.id).assertEqual(id);
+        model.closeButton(model.presentationId);
+        model.finishPresentation(model.presentationId);
+      }
+      model.setEligible(true, false);
+      const global = letter('global');
+      global.deliveryScope = 'global';
+      model.acceptHomeEntries([letter('lobby'), global]);
+      expect(model.current?.id).assertEqual('global');
+      expect(model.queueTotal).assertEqual(3);
+      model.closeButton(model.presentationId);
+      model.finishPresentation(model.presentationId);
+      model.setEligible(true, true);
+      expect(model.current === null).assertTrue();
+    });
+
+    it('consumedLetterFallsThroughOnlyForInvitationAndNeverAcrossOwners', 0, async () => {
+      const transport = new StubTransport();
+      const repo = new HttpsGameRepository('https://api.example.com', transport);
+      replyLogin(transport, 'fixture');
+      await repo.login('alice', 'fixture');
+      const model = new HomeLettersViewModel(repo, () => {});
+      const opened: string[] = [];
+      const hints: string[] = [];
+      const feedback = (message: string): void => { hints.push(message); };
+      model.onPresentationSettled = (target: string) => { opened.push(target); };
+      model.bindOwner('reader');
+      transport.reply(404, '{}');
+      await model.requestDirect('consumed', 'session', feedback, 'invite');
+      expect(opened.length).assertEqual(0);
+      model.setEligible(true, false);
+      expect(opened.join(',')).assertEqual('session');
+      transport.reply(404, '{}');
+      await model.requestDirect('consumed', '', feedback, 'push');
+      expect(hints.length).assertEqual(0);
+      transport.reply(404, '{}');
+      await model.requestDirect('consumed', '', feedback, 'invite');
+      expect(hints.length).assertEqual(1);
+      const finishPoll = transport.deferTextReply();
+      model.setGlobalPolling(true);
+      model.setGlobalPolling(true);
+      const finishRead = transport.deferTextReply();
+      const read = model.requestDirect('old', 'private', feedback, 'invite');
+      expect(transport.requests.length).assertEqual(7);
+      model.bindOwner('other');
+      model.setEligible(true, false);
+      const old = letter('old');
+      old.deliveryScope = 'global';
+      finishPoll(200, '{"items":[' + JSON.stringify(old) + ']}');
+      finishRead(404, '{}');
+      await read;
+      await nextTurn();
+      expect(model.current === null).assertTrue();
+      expect(opened.join(',')).assertEqual('session');
+      expect(transport.requests[5].cancellation?.cancelled).assertTrue();
+      expect(transport.requests[6].cancellation?.cancelled).assertTrue();
+    });
+
     it('keepsQueuePositionInTheAccessibleNameOnlyAcrossAllTemplates', 0, () => {
       const templates: HomeLetterTemplate[] = ['welcome', 'invitation', 'announcement', 'immersive'];
       for (const template of templates) {
