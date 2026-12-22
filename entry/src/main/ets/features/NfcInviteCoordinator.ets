@@ -2,7 +2,7 @@ import { isLaunchOnlyInvite, NfcInvite } from '../platform/routing/NfcInvitePars
 import { HostedPrivacyState } from '../platform/network/HostedPrivacy';
 import { LaunchRoutes } from '../platform/routing/LaunchRoutes';
 import { GameFailure, Player } from '../business/Models';
-import { ResolvedInvitation } from '../business/HomeLetter';
+import { acceptsInvitePassword, InvitationTargets, ResolvedInvitation, resolveInviteTargets } from '../business/Invitation';
 import { ReadCancellation } from '../business/ReadCancellation';
 import { AppSessionViewModel } from './AppSessionViewModel';
 
@@ -37,6 +37,8 @@ export class NfcInviteCoordinator {
   revision: number = 0;
   private account: string = '';
   private code: string = '';
+  private loginRevision: number = 0;
+  private original: InvitationTargets = { account: '', assignmentId: '', letterId: '' };
   private resolved: boolean = false;
   private letterId: string = '';
   private resolving?: ReadCancellation;
@@ -53,9 +55,9 @@ export class NfcInviteCoordinator {
     if (isLaunchOnlyInvite(invite)) { return 'accepted'; }
     const hasPassword: boolean = invite.initialPassword.length > 0;
     if (this.active()) {
-      const sameCard: boolean = this.code === invite.code && (this.resolved || (this.account === invite.account &&
-        this.assignmentId === invite.assignmentId && this.letterId === invite.letterId)) &&
-        this.hasInitialPassword === hasPassword && (!this.password || this.password === invite.initialPassword);
+      const sameCard: boolean = this.code === invite.code && this.loginRevision === invite.loginRevision &&
+        this.original.account === invite.account && this.original.assignmentId === invite.assignmentId &&
+        this.original.letterId === invite.letterId && this.hasInitialPassword === hasPassword && (!this.password || this.password === invite.initialPassword);
       if (sameCard) { return 'duplicate'; }
       if (this.stage !== 'resolvingCode') { return 'busy'; }
       this.cancel();
@@ -64,6 +66,8 @@ export class NfcInviteCoordinator {
     if ((invite.account || invite.code) && (authInProgress || (hasDraft && (hasPassword || !!invite.code)))) { return 'busy'; }
     this.revision++;
     this.code = invite.code;
+    this.loginRevision = invite.loginRevision;
+    this.original = { account: invite.account, assignmentId: invite.assignmentId, letterId: invite.letterId };
     this.letterId = invite.letterId;
     this.account = invite.account;
     this.assignmentId = invite.assignmentId;
@@ -92,6 +96,8 @@ export class NfcInviteCoordinator {
     this.resolving?.cancel();
     this.resolving = undefined;
     this.code = '';
+    this.loginRevision = 0;
+    this.original = { account: '', assignmentId: '', letterId: '' };
     this.letterId = '';
     this.resolved = false;
     this.stage = 'idle';
@@ -211,11 +217,11 @@ export class NfcInviteCoordinator {
     this.resolving = read;
     this.stage = 'resolvingCode';
     try {
-      const target: ResolvedInvitation = await vm.resolveInvitation(this.code, read);
+      const current: ResolvedInvitation = await vm.resolveInvitation(this.code, read);
       if (read.cancelled || this.revision !== revision) { return; }
-      if (!target.account || (this.account && this.account !== target.account)) {
+      const target: InvitationTargets = resolveInviteTargets(this.original, current);
+      if (!acceptsInvitePassword(this.original.account, target.account, this.loginRevision, current.loginRevision)) {
         this.password = '';
-        this.hasInitialPassword = false;
       }
       this.account = target.account;
       this.assignmentId = target.assignmentId;
@@ -226,8 +232,12 @@ export class NfcInviteCoordinator {
     } catch (error) {
       if (read.cancelled || this.revision !== revision) { return; }
       this.cancel();
-      actions.feedback(error instanceof GameFailure && error.status === 404 ? '这张邀请卡已失效或已停用' :
-        '暂时无法读取邀请卡，请联网后再碰一次');
+      if (error instanceof GameFailure && (error.code === 'VALIDATION_ERROR' || error.code === 'CONTRACT_ERROR')) {
+        actions.feedback('邀请卡配置已变更或无效，请重新获取链接');
+      } else {
+        actions.feedback(error instanceof GameFailure && error.status === 404 ? '这张邀请卡已失效或已停用' :
+          '暂时无法读取邀请卡，请联网后再碰一次');
+      }
       return;
     }
     actions.resume();

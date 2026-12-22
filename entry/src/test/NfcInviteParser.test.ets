@@ -26,7 +26,13 @@ export default function nfcInviteParserTests(): void {
       const full = parseNfcInvite(uri + 'code=Card_1&account=abc&initialPassword=ExamplePass42&assignmentId=A&letterId=Note-1');
       expect(full?.code).assertEqual('Card_1');
       expect(full?.letterId).assertEqual('Note-1');
-      expect(parseNfcInvite(uri + 'code=Card_1&initialPassword=ExamplePass42') !== null).assertTrue();
+      expect(parseNfcInvite(uri + 'code=Card_1&initialPassword=ExamplePass42')?.initialPassword).assertEqual('');
+      const bound = uri + 'code=Card_1&initialPassword=ExamplePass42&loginRevision=';
+      expect(parseNfcInvite(bound + '2&account=abc&assignmentId=A&letterId=B')?.loginRevision).assertEqual(2);
+      for (const version of ['0', '-1', '01', '1.2', '9007199254740992', '2&loginRevision=2']) {
+        expect(parseNfcInvite(bound + version) === null).assertTrue();
+      }
+      expect(parseNfcInvite(uri + 'code=Card_1&loginRevision=1') === null).assertTrue();
       for (const query of ['code=short', 'code=' + 'a'.repeat(33), 'code=Card_1&code=Card_2', 'letterId=bad%2Fpath',
         'letterId=X&letterId=Y', 'letterId=' + 'x'.repeat(101), 'letterId=A&initialPassword=ExamplePass42']) {
         expect(parseNfcInvite(uri + query) === null).assertTrue();

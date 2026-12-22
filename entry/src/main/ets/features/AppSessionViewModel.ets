@@ -8,7 +8,7 @@ import { NarrativeViewModel } from './NarrativeViewModel';
 import { StarLettersViewModel } from './StarLettersViewModel';
 import { JourneyNotificationsViewModel } from './JourneyNotificationsViewModel';
 import { HomeLettersViewModel } from './HomeLettersViewModel';
-import { ResolvedInvitation } from '../business/HomeLetter';
+import { ResolvedInvitation } from '../business/Invitation';
 import { RewardsViewModel } from './RewardsViewModel';
 import { createRequestIdentity } from '../platform/network/RequestIdentity';
 import { ReadCancellation } from '../business/ReadCancellation';

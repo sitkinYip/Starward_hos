@@ -1,3 +1,4 @@
+import { ResolvedInvitation } from './Invitation';
 import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, Player } from './Models';
 import { GameplayAnswerResult, GameplayMinigameStartResult, GameplayMinigameSubmitInput,
   GameplaySnapshot } from './GameplayModels';
@@ -8,7 +9,7 @@ import { GameReward } from './GameReward';
 import { PushDevice, PushStatus } from './PushRegistration';
 import { JourneyPushSubscription, PushSubscriptionCommand } from './PushSubscription';
 import { LobbyFeed } from './LobbyFeed';
-import { HomeLetter, HomeLetterAckCommand, HomeLetterAckResult, ResolvedInvitation } from './HomeLetter';
+import { HomeLetter, HomeLetterAckCommand, HomeLetterAckResult } from './HomeLetter';
 import { ProgressWatchCommand, ProgressWatchDetail, ProgressWatchList } from './ProgressWatch';
 import { MailboxArchiveCategory, MailboxArchivePage, MailboxClueDetail } from './StarLetters';
 

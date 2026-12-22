@@ -8,16 +8,6 @@ export type HomeLetterLinkKind = 'none' | 'internal' | 'external' | 'invalid';
 export type HomeLetterScope = 'lobby' | 'global';
 export type HomeLetterTrigger = 'auto' | 'direct';
 
-export interface ResolvedInvitation {
-  account: string;
-  assignmentId: string;
-  letterId: string;
-}
-
-export function isInvitationCode(code: string): boolean {
-  return /^[A-Za-z0-9_-]{6,32}$/.test(code);
-}
-
 export class HomeLetter {
   id: string = '';
   deliveryScope: HomeLetterScope = 'lobby';

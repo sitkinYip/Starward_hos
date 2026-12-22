@@ -77,6 +77,7 @@ export class LaunchRoutes {
     if (LaunchRoutes.invite === null) { LaunchRoutes.invite = invite; }
     else if (LaunchRoutes.invite.account !== invite.account || LaunchRoutes.invite.assignmentId !== invite.assignmentId ||
       LaunchRoutes.invite.code !== invite.code || LaunchRoutes.invite.letterId !== invite.letterId ||
+      LaunchRoutes.invite.loginRevision !== invite.loginRevision ||
       LaunchRoutes.invite.initialPassword !== invite.initialPassword) { LaunchRoutes.inviteConflict = true; }
     LaunchRoutes.notify('');
     return true;

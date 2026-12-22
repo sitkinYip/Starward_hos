@@ -15,9 +15,10 @@ import { ReadCancellation } from '../business/ReadCancellation';
 import { GameNotification } from '../business/GameNotification';
 import { GameReward } from '../business/GameReward';
 import { LobbyFeed } from '../business/LobbyFeed';
-import { HomeLetter, HomeLetterAckCommand, HomeLetterAckResult, isHomeLetterId, isInvitationCode,
-  ResolvedInvitation } from '../business/HomeLetter';
-import { decodeHomeLetterAck, decodeDirectLetter, decodeGlobalLetters, decodeInvitation } from './HomeLetterDecoder';
+import { HomeLetter, HomeLetterAckCommand, HomeLetterAckResult, isHomeLetterId } from '../business/HomeLetter';
+import { isInvitationCode, ResolvedInvitation } from '../business/Invitation';
+import { decodeInvitation } from './InvitationDecoder';
+import { decodeHomeLetterAck, decodeDirectLetter, decodeGlobalLetters } from './HomeLetterDecoder';
 import { ProgressWatchCommand, ProgressWatchDetail, ProgressWatchList } from '../business/ProgressWatch';
 import { PushDevice, PushRegistration, PushStatus } from '../business/PushRegistration';
 import { JourneyPushSubscription, PERSONAL_JOURNEY_SCOPE, PushSubscriptionCommand } from '../business/PushSubscription';

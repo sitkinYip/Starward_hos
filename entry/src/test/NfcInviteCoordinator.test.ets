@@ -20,11 +20,17 @@ const INVITE_LINK: string = 'https://starward.sitkin.top/nfc/invite?v=1';
 const DEEP_LINK: string = 'starward://invite?v=1';
 
 function card(account: string = 'alice', target: string = 'assignment1', password: string = TEMP): NfcInvite {
-  return { account: account, initialPassword: password, assignmentId: target, code: '', letterId: '' };
+  return { account: account, initialPassword: password, assignmentId: target, code: '', letterId: '', loginRevision: 0 };
 }
 
 function link(target: string = 'assignment1', prefix: string = INVITE_LINK): string {
   return prefix + '&account=alice&initialPassword=' + encodeURIComponent(TEMP) + '&assignmentId=' + target;
+}
+
+function configuration(account: string, task: string, letter: string): string {
+  return '{"code":"Star_01","account":"' + account + '","assignmentId":"' + task + '","letterId":"' + letter +
+    '","revision":4,"loginRevision":2,"fieldSources":{"account":"cloud","assignmentId":"cloud","letterId":"cloud",' +
+    '"theme":"cloud","to":"cloud","title":"cloud","note":"cloud","meta":"cloud","cta":"cloud"}}';
 }
 
 function turn(): Promise<void> { return new Promise<void>((resolve: () => void) => { setTimeout(resolve, 0); }); }
@@ -101,13 +107,67 @@ class InviteFlow {
 
 export default function nfcInviteCoordinatorTests(): void {
   describe('NfcInviteCoordinator', () => {
+    it('shortPasswordOnlySurvivesMatchingLoginBinding', 0, async () => {
+      for (const version of [0, 1, 2, 3]) {
+        const f = new InviteFlow();
+        const invite = card('', '');
+        invite.code = 'Star_01';
+        invite.loginRevision = version;
+        f.receive(invite);
+        f.transport.reply(200, configuration('alice', '', ''));
+        f.step();
+        await turn();
+        expect(f.account).assertEqual('alice');
+        expect(f.password).assertEqual(version === 2 ? TEMP : '');
+        expect(f.posts()).assertEqual(0);
+      }
+    });
+
+    it('fixedTargetConflictAndBadSourcesNeverSwitchOrNavigate', 0, async () => {
+      const body: string = configuration('other', 'Task_1', 'new');
+      for (const reply of [body.replace('"assignmentId":"cloud"', '"assignmentId":"link"'),
+        body.replace('"cloud"', '"unknown"'), body.replace('Star_01', 'Star_02'),
+        body.replace('"loginRevision":2', '"loginRevision":0')]) {
+        const f = new InviteFlow();
+        await f.restore(HOME_PLAYER);
+        const invite = card('alice', 'wrong');
+        invite.code = 'Star_01';
+        f.receive(invite);
+        f.transport.reply(200, reply);
+        f.step();
+        await turn();
+        expect(f.signouts + f.targets.length + f.letters.length).assertEqual(0);
+        expect(f.vm.gate).assertEqual('home');
+        expect(f.invite.active()).assertFalse();
+      }
+    });
+
+    it('mixedSourcesIgnoreDisabledAccountAndNeverRestoreOldLetter', 0, async () => {
+      const f = new InviteFlow();
+      await f.restore(HOME_PLAYER);
+      const invite = card('other', 'Task_1');
+      invite.code = 'Star_01';
+      invite.letterId = 'old';
+      const body: string = configuration('', 'Task_1', 'new').replace('"account":"cloud"', '"account":"off"')
+        .replace('"assignmentId":"cloud"', '"assignmentId":"link"');
+      for (const reply of [body, body.replace('"new"', '""')]) {
+        f.receive(invite);
+        f.transport.reply(200, reply);
+        f.step();
+        await turn();
+      }
+      expect(f.signouts).assertEqual(0);
+      expect(f.letters.join(',')).assertEqual('new:Task_1');
+      expect(f.targets.join(',')).assertEqual('Task_1');
+    });
+
     it('cloudTargetOverridesStaticValuesAndNeverTransfersAnotherAccountsPassword', 0, async () => {
       const f = new InviteFlow();
       const invite = card('other', 'stale');
       invite.code = 'Star_01';
       invite.letterId = 'old';
       f.receive(invite);
-      const reply = '{"code":"Star_01","account":"alice","assignmentId":"fresh","letterId":"new"}';
+      const reply = configuration('alice', 'fresh', 'new');
       f.transport.reply(200, reply);
       f.step(false);
       expect(f.transport.requests.length).assertEqual(0);
@@ -142,17 +202,17 @@ export default function nfcInviteCoordinatorTests(): void {
       f.step();
       await turn();
       expect(f.hint.includes('失效')).assertTrue();
-      finish(200, '{"code":"Star_01","account":"other","assignmentId":"wrong","letterId":"wrong"}');
+      finish(200, configuration('other', 'wrong', 'wrong'));
       await turn();
       f.receive(first);
       f.transport.deferNext();
       f.step();
       f.invite.pauseResolution();
-      f.transport.complete(200, '{"code":"Star_01","account":"alice","assignmentId":"stale"}');
+      f.transport.complete(200, configuration('alice', 'stale', ''));
       await turn();
       expect(f.signouts + f.targets.length + f.letters.length).assertEqual(0);
       expect(f.vm.gate).assertEqual('home');
-      f.transport.reply(200, '{"code":"Star_01","account":"alice","assignmentId":"current"}');
+      f.transport.reply(200, configuration('alice', 'current', ''));
       f.step();
       await turn();
       expect(f.targets.join(',')).assertEqual('current');

@@ -1,11 +1,13 @@
 import { utf8Length } from '../../business/Models';
-import { isInvitationCode, isHomeLetterId } from '../../business/HomeLetter';
+import { isInvitationCode } from '../../business/Invitation';
+import { isHomeLetterId } from '../../business/HomeLetter';
 
 export const INVITE_ORIGINS: ReadonlyArray<string> = ['https://starward.sitkin.top', 'https://starward.sitkin.cn'];
 
 /** A cloud card's password may only be used after resolving a matching account. */
 export interface NfcInvite {
   code: string;
+  loginRevision: number;
   letterId: string;
   account: string;
   initialPassword: string;
@@ -44,14 +46,14 @@ export function parseNfcInvite(uri: string, origins: string | ReadonlyArray<stri
   }
 
   const pairs: string[] = query.split('&');
-  if (pairs.length > 6) { return null; }
+  if (pairs.length > 7) { return null; }
   const fields: Map<string, string> = new Map();
   try {
     for (const pair of pairs) {
       const equals: number = pair.indexOf('=');
       if (equals <= 0) { return null; }
       const key: string = pair.slice(0, equals);
-      if (!['v', 'account', 'initialPassword', 'assignmentId', 'letterId', 'code'].includes(key) || fields.has(key)) {
+      if (!['v', 'account', 'initialPassword', 'assignmentId', 'letterId', 'code', 'loginRevision'].includes(key) || fields.has(key)) {
         return null;
       }
       const value: string = decodeURIComponent(pair.slice(equals + 1));
@@ -72,5 +74,10 @@ export function parseNfcInvite(uri: string, origins: string | ReadonlyArray<stri
   if (password.length > 0 && ((!account && !code) || password.length < 10 || password.length > 71 ||
     utf8Length(password) > 72)) { return null; }
   if (assignmentId.length > 0 && !/^[A-Za-z0-9_-]{1,100}$/.test(assignmentId)) { return null; }
-  return { account, initialPassword: password, assignmentId, code, letterId };
+  const version: string = fields.get('loginRevision') ?? '';
+  if (version && (!code || !password || !/^[1-9][0-9]{0,15}$/.test(version) || !Number.isSafeInteger(Number(version)))) {
+    return null;
+  }
+  const loginRevision: number = version ? Number(version) : 0;
+  return { account, initialPassword: code && !version ? '' : password, assignmentId, code, letterId, loginRevision };
 }

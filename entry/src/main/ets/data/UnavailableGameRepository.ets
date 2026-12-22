@@ -1,5 +1,6 @@
+import { ResolvedInvitation } from '../business/Invitation';
 import { GameRepository } from '../business/GameRepository';
-import { HomeLetter, ResolvedInvitation } from '../business/HomeLetter';
+import { HomeLetter } from '../business/HomeLetter';
 import { GameplayAnswerResult, GameplayMinigameStartResult, GameplayMinigameSubmitInput,
   GameplaySnapshot } from '../business/GameplayModels';
 import { GameNotification } from '../business/GameNotification';
