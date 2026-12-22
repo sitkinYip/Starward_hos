@@ -24,19 +24,21 @@ export struct StarwardMediaChrome {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      Button('', { type: ButtonType.Normal, stateEffect: false })
-        .id(`${this.prefix}-mask`).width('100%').height('100%').backgroundColor(Color.Transparent)
-        .accessibilityLevel(this.prefix === 'image-viewer' ? 'auto' : 'no')
-        .accessibilityText('关闭媒体预览').onClick(() => this.close())
+      // 图片的空白区域属于全屏画布，由同一个手势组区分单击、双击和捏合。
+      if (this.prefix === 'gameplay-video') {
+        Button('', { type: ButtonType.Normal, stateEffect: false })
+          .id(`${this.prefix}-mask`).width('100%').height('100%').backgroundColor(Color.Transparent)
+          .accessibilityLevel('no').onClick(() => this.close())
+      }
       Row() {
         if (this.pageCount > 1) {
-          StarwardMediaIsland({ islandHeight: 36 }) {
+          StarwardMediaIsland({ islandHeight: 36, passThrough: true }) {
             Text(`${this.pageNumber} / ${this.pageCount}`).id('image-viewer-index').fontFeature("'tnum' 1")
               .fontSize(14).fontWeight(500).fontColor($r('app.color.strong')).maxLines(1)
-              .margin({ left: 16, right: 16 })
+              .margin({ left: 16, right: 16 }).hitTestBehavior(HitTestMode.None)
           }
         }
-        Blank()
+        Blank().hitTestBehavior(HitTestMode.None)
         StarwardMediaIsland({ islandWidth: MEDIA_CLOSE_SIZE, islandHeight: MEDIA_CLOSE_SIZE }) {
           Button({ type: ButtonType.Circle }) {
             Image($r('app.media.icon_close')).width(22).height(22).fillColor($r('app.color.strong')).accessibilityLevel('no')
@@ -45,8 +47,9 @@ export struct StarwardMediaChrome {
             .accessibilityText('关闭媒体预览').onClick(() => this.close())
         }
       }.width(this.panelWidth).height(MEDIA_CLOSE_SIZE).position({ x: this.left, y: this.topInset + MEDIA_HEADER_TOP })
-        .transition(mediaControlTransition(this.reducedMotion))
-    }.width('100%').height('100%').transition(TransitionEffect.IDENTITY)
+        .hitTestBehavior(HitTestMode.None)
+    }.width('100%').height('100%').hitTestBehavior(HitTestMode.None)
+      .transition(mediaControlTransition(this.reducedMotion))
   }
 }
 
@@ -74,7 +77,7 @@ export struct StarwardMediaIsland {
   @Param islandHeight: number | LayoutPolicy = LayoutPolicy.wrapContent;
   @Param radius: number = STARWARD_RADIUS_ROUND;
   @Param saveControl: boolean = false;
-  @Param loading: boolean = false;
+  @Param passThrough: boolean = false;
   @Consumer('mediaBlurAllowed') private blurAllowed: boolean = StarwardMaterial.backgroundBlurAllowed();
   @BuilderParam content: () => void;
 
@@ -90,7 +93,7 @@ export struct StarwardMediaIsland {
       } : undefined)
       .border({ width: 1, radius: this.radius, color: $r('app.color.media_rim') })
       .shadow(starwardShadow(this.getUIContext(), { radiusVp: 14, offsetYVp: 4, color: $r('app.color.shadow') }))
-      .hitTestBehavior(this.loading ? HitTestMode.None : HitTestMode.BLOCK_HIERARCHY)
+      .hitTestBehavior(this.passThrough ? HitTestMode.None : HitTestMode.BLOCK_HIERARCHY)
   }
 }
 
@@ -112,7 +115,7 @@ export struct StarwardMediaFeedback {
         }.padding({ top: 10, bottom: 10, left: 18, right: 18 })
       }
     } else {
-      StarwardMediaIsland({ islandWidth: 52, islandHeight: 52, loading: true }) {
+      StarwardMediaIsland({ islandWidth: 52, islandHeight: 52, passThrough: true }) {
         LoadingProgress().id(`${this.prefix}-loading`).width(28).height(28).color($r('app.color.accent'))
           .enableLoading(!this.reducedMotion).accessibilityText(this.prefix === 'image-viewer' ? '正在载入题图' : '正在载入视频')
       }

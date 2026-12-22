@@ -10,7 +10,7 @@
     },
     {
       "file": "/Users/sitkin/my_code/starward_hm/entry/src/main/ets/ui/media/StarwardMediaCover.ets",
-      "line": 128,
+      "line": 135,
       "column": 13,
       "severity": "Suggestion",
       "rule": "@performance/hp-arkui-suggest-use-effectkit-blur",

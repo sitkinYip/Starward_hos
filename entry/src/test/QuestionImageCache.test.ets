@@ -36,6 +36,39 @@ async function remember(cache: QuestionImageCache, source: string, image: CacheT
 
 export default function questionImageCacheTests(): void {
   describe('QuestionImageCacheTests', () => {
+    it('unmountsSaveWithImmersiveControlsAndRestoresThemOnResetAndPaging', 0, async () => {
+      const cache = new QuestionImageCache(() => 'owner');
+      await remember(cache, SOURCE_A, new CacheTestImage());
+      await remember(cache, SOURCE_B, new CacheTestImage());
+      const viewer = new StarwardImageViewerState(cache);
+      expect(viewer.canShowSaveButton()).assertFalse();
+      viewer.open([SOURCE_A, SOURCE_B], 0, () => true);
+      const session = viewer.sessionId;
+      expect(viewer.canShowSaveButton()).assertTrue();
+      viewer.zoom = 2;
+      viewer.tapCanvas(session);
+      expect(viewer.controlsVisible).assertFalse();
+      expect(viewer.canShowSaveButton()).assertFalse();
+      expect(viewer.active()).assertTrue();
+      viewer.tapCanvas(session - 1);
+      expect(viewer.controlsVisible).assertFalse();
+      viewer.tapCanvas(session);
+      expect(viewer.canShowSaveButton()).assertTrue();
+      viewer.tapCanvas(session);
+      viewer.reset();
+      expect(viewer.canShowSaveButton()).assertTrue();
+      viewer.zoom = 5;
+      viewer.tapCanvas(session);
+      viewer.select(1, session);
+      expect(viewer.zoom).assertEqual(1);
+      expect(viewer.canShowSaveButton()).assertTrue();
+      viewer.tapCanvas(session);
+      expect(viewer.closing).assertTrue();
+      viewer.disappeared(session);
+      expect(viewer.canShowSaveButton()).assertFalse();
+      cache.clear();
+    });
+
     it('serializesGalleryWritesAndAllowsRetryAfterFailure', 0, async () => {
       const cache = new QuestionImageCache(() => 'owner');
       const image = new CacheTestImage();

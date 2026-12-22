@@ -72,6 +72,7 @@ export class StarwardImageViewerState {
   @Trace zoom: number = 1;
   @Trace x: number = 0;
   @Trace y: number = 0;
+  @Trace controlsVisible: boolean = true;
   @Trace sharedFrame?: ImageOriginFrame = undefined;
   private sharing: boolean = false;
   private origins?: StarwardImageOrigins;
@@ -192,7 +193,25 @@ export class StarwardImageViewerState {
     this.sharedFrame = undefined;
   }
 
-  reset(): void { this.zoom = 1; this.x = 0; this.y = 0; }
+  tapCanvas(sessionId: number): void {
+    if (sessionId !== this.sessionId || !this.active()) { return; }
+    if (this.zoom === 1) {
+      this.close(sessionId);
+    } else {
+      this.controlsVisible = !this.controlsVisible;
+    }
+  }
+
+  canShowSaveButton(): boolean {
+    return this.controlsVisible && this.images[this.index]?.value !== undefined;
+  }
+
+  reset(): void {
+    this.zoom = 1;
+    this.x = 0;
+    this.y = 0;
+    this.controlsVisible = true;
+  }
 
   select(index: number, sessionId: number): void {
     if (sessionId !== this.sessionId || !this.active() || !Number.isInteger(index) ||

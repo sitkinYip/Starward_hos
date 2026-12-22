@@ -1,5 +1,42 @@
 # 本机原生构建与测试入口核验
 
+## 2026-12-22 看图器全屏缩放
+
+在鸿蒙仓库根执行。使用 Studio 26.0.0.851、SDK 26.0.0.105、Node 24.14.1、CLI 1.3.0-stable。构建与安装仅在独立的固定预览工程执行，入口检查当前源码、预览签名和已安装包。下列复核依赖本机私有配置。操作手机前启动只读代理，交还前关闭代理并重验原映射。
+
+```sh
+export V="$PWD/artifacts/private/fullscreen-zoom-20261222"
+export STARWARD_VALIDATION_DIR="$V" DEVECO_CLI_STUDIO_PATH=/Applications/DevEco-Studio.app
+export NODE_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/tools/node" JAVA_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/jbr/Contents/Home"
+export DEVECO_SDK_HOME="$DEVECO_CLI_STUDIO_PATH/Contents/sdk"
+export PATH="$NODE_HOME/bin:$JAVA_HOME/bin:$DEVECO_CLI_STUDIO_PATH/Contents/tools/ohpm/bin:$DEVECO_SDK_HOME/default/openharmony/toolchains:$PATH"
+scripts/hm.sh doctor
+python3 artifacts/private/ui-polish-20261221/phase9/digest.py
+python3 -B "$V/stage.py"
+(cd "$V/preview" && devecocli build clean && scripts/hm.sh build)
+scripts/hm.sh lint && scripts/hm.sh test
+python3 -B "$V/verify.py" fixed
+# 仅在确认固定预览只读代理与 USB 映射后执行
+(cd "$V/preview" && scripts/hm.sh run --skip-build)
+```
+
+- **构建与自审。** `base-build.log` 与 `fourth-build.log` 均为 clean 后完整构建。交付包 0 错误，32 条既有 ArkTS 警告按文件、行列、内容与次数比较相同。前两次编译发现自定义尾随闭包和 SaveButton 不支持直接挂转场，改由普通 ArkUI 容器承接。第三版真机发现上层容器提前卸载截断普通控件淡出，第四版把转场移到直接出入树的节点，保存控件单独卸载。
+- **静态与单元测试。** `approved-lint.log` 和 `lint.json` 为 0 错误、0 警告，保留信纸和取色背板两项既有性能建议。`approved-test.log`、`local-test-summary.json`、`approved-results.txt` 归档并核对 Hypium 真实结果 `entry/.test/default/intermediates/test/coverage_data/test_result.txt`，836/836 通过，失败、错误、忽略均为 0。私有副本反转窗口中心偏移符号后，`scripts/hm.sh test StarwardVisualsTests` 的 22 项中短轴居中、非对称边界两项按预期失败，见 `mutation/mutation.log`。已恢复该副本，实验版本未安装。
+- **签名与启动。** `fourth-verify.log` 核对 475 个源码与资源文件、固定 HTTPS 端点和 CA、调试模式、SDK 验签与 Profile、唯一 USB 目标及已装预览包。`fourth-install.log` 确认覆盖安装并启动 `com.sitkin.starward.preview`。交付 HAP SHA-256 为 `f769f99ec0b9b236f54f359cdd3be93a87efb0e1d3a4650839b719dd819f1839`。未构建或安装正式包。
+- **连续帧。** 用 DevEco 真机投屏记录第 4 题打开、放大、单击隐藏和呼回、双击复位、单击返回。雾白和深空各 124 帧，原始 693 × 1496，平均 12.8 和 12.6 帧/秒。关闭开始至动画完成分别为 275 和 271ms。取完成后最接近 300ms 的帧作参照，模态离开后 500ms 内各采到 4、6 帧。主按钮、按钮阴影和输入区的 RGB 平均绝对差均为 0，星轨区域最高分别为 0.074 和 0.130（0–255，向上取整到三位小数）。未见回亮、爆框或重影。投屏接收时间有延迟，采样不能覆盖每个物理刷新帧。原始记录与区域计算见 `$V/{light,dark}-final.{frames,raw,close}`、`$V/{light,dark}-final-analysis.log`。
+- **手势与相册。** 用 UiTest 的单击、双击、长按、滑动和系统双触点输入，逐状态读取预览包树并用 `snapshot_display` 留存 1260 × 2720 原图。见 `$V/phone/`、`light-screens.log`、`dark-screens.log`、`light-pages.log`、`theme-light.log` 和 `save-final.log`。实点顶栏空白和胶囊倍率均可切换沉浸。最终包从隐藏状态呼回后点击原生 SaveButton，`phone/save.log` 中授权和错误码均为 0，关闭文件前已核对 1,581,800 字节，`phone/save-receipt.png` 显示成功提示。前一版还实存一张方图，共新增两张，未删除照片。
+
+- **视口边缘。** `verify-shots.log` 核对 42 张原始 PNG。UiTest 树顶端按可交互区从 124px 计，原图可见画面铺至系统栏后方。雾白方图 320% 拖至下边时，树中底坐标为 2719，屏高 2720。原图最后两行的 RGB 逐像素一致，末行标准差 45.422，未见底色空边。控件树与原图核验结果均保留在 `checks/viewer-geometry.csv` 与 `checks/verification.json`。
+- **隔离网络与交还。** 固定预览库通过本机 TLS 代理读取。仅放行认证和文件令牌所需的 POST，另 6 次 POST 被拦截。用 `phase9/digest.py` 在只读事务中逐表执行 `SELECT * ORDER BY id` 并计算行数及 SHA-256。场次分配、关卡进度、答题提交、通知回执、线索解锁、玩家奖励和首页信浏览分别为 19、30、56、4、6、0、5 行。`before.sha`、`guarded-after.sha`、`after.sha` 用 `cmp` 比较完全一致。已停用代理，恢复固定预览 USB 反向映射，核实原账号与雾白「启程 → 待赴」。见 `guard.log`、`usb-restored.log`、`restore-home.log`、`phone/handover.png` 和 `verify-installed.log`。未做生产联调。
+
+复核保存在本机的真机证据时，将 `MEDIA` 设为本次交付目录 `previews/media-v9` 的绝对路径。下列命令读取已归档的截图、控件树、日志和摘要，无需再次保存照片。
+
+```sh
+uv run --offline --no-project --with pillow --with numpy python -B "$V/verify_shots.py"
+uv run --offline --no-project --with pillow --with numpy python -B "$V/frames.py" light-final 90 121 08-light-shrink-and-close-filmstrip.png
+uv run --offline --no-project --with pillow --with numpy python -B "$V/frames.py" dark-final 87 118 09-dark-shrink-and-close-filmstrip.png
+```
+
 ## 2026-12-22 云端邀请、全局首页信和音频
 
 本地基线为鸿蒙 `88ec5d2`、PocketBase 和管理端 `23f8fdc`、运营页 `2789544`、玩家 Web `cd7bcd0`，均含本次工作树增量。使用 API 26、DevEco Studio 26.0.0.851 及配套运行时。下列构建命令依赖本机私有预览配置、签名和 USB 设备，工作目录为鸿蒙仓库根。一次性库和服务端私钥已清理，重做隔离联调须重新准备相应库及 CA。
