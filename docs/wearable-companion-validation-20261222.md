@@ -2,6 +2,12 @@
 
 手机入口在「护照 → 设置 → 腕上星环」。手表独立安装后可打开纪念页。连接、佩戴、同步各有独立状态。已完成本地实现、手机真机与圆表模拟器分段验证，真实 WATCH 6 联调待验。[双端协议见 ADR-055](architecture-decisions.md#adr-055手机与智能穿戴共用协议)，[当前配置与回执见 ADR-056](architecture-decisions.md#adr-056穿戴档案与觉醒记录独立维护)。
 
+## 2026-12-23 后台发布
+
+[纪念日](https://vae.sitkin.top/milestones)与[腕上星环](https://vae.sitkin.top/wearable)管理页均已上线。后台支持按玩家配置多个日期、公历与农历年度倒数、腕上图标和配色。玩家自建日期、照片和样式继续保存在手机。正式环境只核验健康、权限边界、结构和网页资源，保存回读使用隔离环境。
+
+鸿蒙源码 `8f01c44` 已推送。手机和手表安装包未随后台分发。华为穿戴权限和真表通信仍需单独验收。下方保留各阶段验证时的发布状态。[后端迁移与管理网页发布记录](https://github.com/sitkinYip/sitkin-pb-backend-management/blob/09fb81c216f6e11898861eb44f893ad0d6ea18c6/docs/milestones-deployment-20261223.md)
+
 ## 腕上多场景图标
 
 [离线试配](../artifacts/private/watch-icons/Icons.html) · [圆表截图](../artifacts/private/watch-icons/Overview.png) · [模拟器实录](../artifacts/private/watch-icons/Icons.mp4) · [档案编辑](../artifacts/private/watch-icons/Profile.png) · [剧情编辑](../artifacts/private/watch-icons/Story.png) · [ADR-059](architecture-decisions.md#adr-059腕上多场景图标)
