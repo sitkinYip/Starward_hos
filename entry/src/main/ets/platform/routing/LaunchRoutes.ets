@@ -4,7 +4,7 @@ import { isLaunchOnlyInvite, NfcInvite, parseNfcInvite } from './NfcInviteParser
 
 export const PUSH_OPEN_ACTION: string = 'com.sitkin.starward.action.PUSH_OPEN';
 
-export type WidgetRouteKind = 'login' | 'journey' | 'assignment' | 'rewards' | 'inbox' | 'passport' | 'progress';
+export type WidgetRouteKind = 'login' | 'journey' | 'assignment' | 'rewards' | 'inbox' | 'passport' | 'progress' | 'milestone';
 
 export class WidgetRoute {
   readonly kind: WidgetRouteKind;
@@ -28,6 +28,7 @@ function parseWidgetRoute(params: Object | undefined): WidgetRoute | null {
       case 'journey':
       case 'rewards':
       case 'inbox':
+      case 'milestone':
       case 'passport':
         return new WidgetRoute(intent, '');
     }
@@ -157,7 +158,7 @@ export class LaunchRoutes {
     if (route === null) { return false; }
     LaunchRoutes.pending = '';
     LaunchRoutes.push = null;
-    LaunchRoutes.widget = route;
+    LaunchRoutes.widget = route.kind === 'milestone' ? new WidgetRoute('milestone', widgetFormId(formId)) : route;
     LaunchRoutes.notifyOrdinary('');
     return true;
   }

@@ -1,9 +1,12 @@
+import { MilestoneCalendar } from 'wear_common';
+import { DateFormat, validCalendar } from './MilestoneBook';
+import { validWidgetMilestone, WidgetMilestone, widgetMilestone } from './WidgetMilestone';
 import { assignmentKind } from './AssignmentState';
 import { AssignmentSummary, avatarMimeType, Player } from './Models';
 import { passportRemainingXp, PassportSummary, playerExperiencePercent, summarizePassport } from './PassportSummary';
 import { ProgressAttempt, ProgressWatch, ProgressWatchDetail } from './ProgressWatch';
 
-export type WidgetKind = 'journey' | 'passport' | 'companion';
+export type WidgetKind = 'journey' | 'passport' | 'companion' | 'milestone';
 export const WIDGET_AVATAR_MAX_BYTES: number = 2 * 1024 * 1024;
 type WidgetJourneyState = 'active' | 'ready' | 'reward' | 'inbox' | 'complete' | 'idle';
 type WidgetResult = 'correct' | 'incorrect' | 'none';
@@ -50,15 +53,30 @@ export class WidgetSnapshot {
   readonly journey: WidgetJourney;
   readonly passport: WidgetPassport;
   readonly companion: WidgetCompanion | null;
+  readonly datesOnly?: boolean;
+  readonly milestones?: MilestoneCalendar;
 
   constructor(owner: string, demo: boolean, journey: WidgetJourney, passport: WidgetPassport,
-    companion: WidgetCompanion | null) {
+    companion: WidgetCompanion | null, milestones?: MilestoneCalendar, datesOnly: boolean = false) {
     this.owner = owner;
     this.demo = demo;
     this.journey = journey;
     this.passport = passport;
     this.companion = companion;
+    if (datesOnly) { this.datesOnly = true; }
+    if (milestones !== undefined) { this.milestones = milestones; }
   }
+}
+
+export type WidgetClearMode = 'hide' | 'expired' | 'restore';
+
+export function clearedSnapshot(previous: WidgetSnapshot | null, mode: WidgetClearMode): WidgetSnapshot | null {
+  if (mode === 'hide' || !previous?.milestones?.items.length || (mode === 'restore' && !previous.datesOnly)) {
+    return null;
+  }
+  const passport = new WidgetPassport();
+  passport.name = '纪念日';
+  return new WidgetSnapshot(previous.owner, previous.demo, new WidgetJourney(), passport, null, previous.milestones, true);
 }
 
 /** The renderer receives only its own slice. Each IPC update replaces the whole payload. */
@@ -68,6 +86,7 @@ export class WidgetPayload {
   journey: WidgetJourney | null = null;
   passport: WidgetPassport | null = null;
   companion: WidgetCompanion | null = null;
+  milestone?: WidgetMilestone;
 }
 
 function hasFields(value: Object, fields: string[]): boolean {
@@ -123,7 +142,14 @@ function validWidgetCompanion(companion: WidgetCompanion): boolean {
 }
 
 export function validWidgetSnapshot(snapshot: WidgetSnapshot): boolean {
-  return !!snapshot && hasFields(snapshot, ['owner', 'demo', 'journey', 'passport', 'companion']) &&
+  if (!snapshot) { return false; }
+  const fields: string[] = ['owner', 'demo', 'journey', 'passport', 'companion'];
+  if (snapshot.datesOnly !== undefined) {
+    if (snapshot.datesOnly !== true || !snapshot.milestones || snapshot.companion !== null) { return false; }
+    fields.push('datesOnly');
+  }
+  if (snapshot.milestones !== undefined) { fields.push('milestones'); }
+  return hasFields(snapshot, fields) && (snapshot.milestones === undefined || validCalendar(snapshot.milestones)) &&
     typeof snapshot.owner === 'string' && typeof snapshot.demo === 'boolean' &&
     validWidgetJourney(snapshot.journey) && validWidgetPassport(snapshot.passport) &&
     (snapshot.companion === null || validWidgetCompanion(snapshot.companion));
@@ -133,7 +159,10 @@ export function readWidgetPayload(serialized: string, kind: WidgetKind): WidgetP
   if (serialized.length === 0 || serialized.length > 4096) { return new WidgetPayload(); }
   try {
     const payload: WidgetPayload = JSON.parse(serialized) as WidgetPayload;
-    if (hasFields(payload, ['wide', 'demo', 'journey', 'passport', 'companion']) &&
+    const fields: string[] = ['wide', 'demo', 'journey', 'passport', 'companion'];
+    if (payload.milestone !== undefined) { fields.push('milestone'); }
+    if (hasFields(payload, fields) &&
+      (payload.milestone === undefined || (kind === 'milestone' && validWidgetMilestone(payload.milestone))) &&
       typeof payload.wide === 'boolean' && typeof payload.demo === 'boolean' &&
       (payload.journey === null || (kind === 'journey' && validWidgetJourney(payload.journey))) &&
       (payload.passport === null || (kind === 'passport' && validWidgetPassport(payload.passport))) &&
@@ -267,10 +296,10 @@ export function deriveWidgetCompanion(detail: ProgressWatchDetail, now: number):
 }
 
 export function widgetPayload(kind: WidgetKind, wide: boolean, snapshot: WidgetSnapshot | null,
-  now: number): WidgetPayload {
+  now: number, selected: string = '', format: DateFormat = wide ? 'wide' : 'square'): WidgetPayload {
   const payload: WidgetPayload = new WidgetPayload();
   payload.wide = wide;
-  if (snapshot === null) { return payload; }
+  if (snapshot === null || (snapshot.datesOnly && kind !== 'milestone')) { return payload; }
   payload.demo = snapshot.demo;
   switch (kind) {
     case 'journey':
@@ -284,6 +313,9 @@ export function widgetPayload(kind: WidgetKind, wide: boolean, snapshot: WidgetS
         sessions: passport.sessions, collected: passport.collected, complete: passport.complete,
         avatarKey: passport.avatarKey ?? ''
       };
+      break;
+    case 'milestone':
+      if (snapshot.milestones) { payload.milestone = widgetMilestone(snapshot.milestones, selected, now, format); }
       break;
     case 'companion':
       if (snapshot.companion !== null && snapshot.companion.expiresAt > now) { payload.companion = snapshot.companion; }
@@ -309,6 +341,8 @@ export function widgetIntent(kind: WidgetKind, payload: WidgetPayload, now: numb
       return journey.state === 'inbox' ? 'inbox' : 'journey';
     case 'passport':
       return payload.passport === null ? 'login' : 'passport';
+    case 'milestone':
+      return 'milestone';
     case 'companion':
       return payload.companion === null || payload.companion.expiresAt <= now ? 'journey' :
         'progress:' + payload.companion.watchId;

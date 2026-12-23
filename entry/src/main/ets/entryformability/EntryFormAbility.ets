@@ -3,6 +3,7 @@ import { formBindingData, FormExtensionAbility, formInfo } from '@kit.FormKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { WidgetKind, widgetFormId } from '../business/WidgetSnapshot';
 import { AppEnvironment } from '../platform/AppEnvironment';
+import { readWidgetEvent } from '../platform/widget/WidgetEvent';
 import { initialWidgetBinding, WidgetForms } from '../platform/widget/WidgetForms';
 import { isWidgetKind, WidgetForm, WidgetStore } from '../platform/widget/WidgetStore';
 
@@ -24,9 +25,14 @@ export default class EntryFormAbility extends FormExtensionAbility {
     const dimension: Object | undefined = want.parameters?.[formInfo.FormParam.DIMENSION_KEY];
     const wide: boolean = dimension === formInfo.FormDimension.Dimension_2_4;
     const kind: WidgetKind = isWidgetKind(name) ? name as WidgetKind : 'journey';
-    if (id.length > 0 && isWidgetKind(name) && (wide || dimension === formInfo.FormDimension.Dimension_2_2)) {
+    const allowed = isWidgetKind(name) && (wide || dimension === formInfo.FormDimension.Dimension_2_2 ||
+      (kind === 'milestone' && (dimension === formInfo.FormDimension.Dimension_4_4 ||
+        dimension === formInfo.FormDimension.DIMENSION_6_4)));
+    if (id.length > 0 && allowed) {
       const temporary: boolean = want.parameters?.[formInfo.FormParam.TEMPORARY_KEY] === true;
-      this.run((forms: WidgetForms) => forms.add(new WidgetForm(id, kind, wide, temporary)));
+      const form = new WidgetForm(id, kind, wide, temporary);
+      form.dimension = dimension as number;
+      this.run((forms: WidgetForms) => forms.add(form));
     }
     return initialWidgetBinding(kind, wide);
   }
@@ -40,19 +46,12 @@ export default class EntryFormAbility extends FormExtensionAbility {
   }
 
   onFormEvent(formId: string, message: string): void {
-    if (message.length > 96) { return; }
-    try {
-      const params: Record<string, Object> = JSON.parse(message) as Record<string, Object>;
-      if (Object.keys(params).length === 1 && params['widgetEvent'] === 'deadline') { this.onUpdateForm(formId); }
-    } catch {
-      // Ignore messages outside the renderer's deadline event.
-    }
+    const event = readWidgetEvent(message);
+    if (event === 'deadline') { this.onUpdateForm(formId); }
   }
 
   onSizeChanged(formId: string, newDimension: formInfo.FormDimension, _rect: formInfo.Rect): void {
-    if (newDimension === formInfo.FormDimension.Dimension_2_2 || newDimension === formInfo.FormDimension.Dimension_2_4) {
-      this.run((forms: WidgetForms) => forms.change(formId, newDimension === formInfo.FormDimension.Dimension_2_4));
-    }
+    this.run((forms: WidgetForms) => forms.change(formId, newDimension === formInfo.FormDimension.Dimension_2_4, newDimension));
   }
 
   onRemoveForm(formId: string): void {

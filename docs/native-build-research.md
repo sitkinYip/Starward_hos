@@ -1,5 +1,234 @@
 # 本机原生构建与测试入口核验
 
+## 2026-12-23 纪念日转场
+
+见 [ADR-065](architecture-decisions.md#adr-065纪念日的列表转场和桌面入口)。原生扩展，冻结 Web `46188fc5` 没有对应页面，未做线上发布或网页像素对比。按 API 26 的 [ArkUI 共享元素转场](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-shared-element-transition)、[geometryTransition](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-transition-animation-geometrytransition) 和 [postCardAction](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-postcardaction) 核对 SDK 声明。窗口启动由系统处理，应用侧仅在当前窗口匹配同一日期的视图。不新增权限，不读取桌面位置或截图。
+
+在仓库根目录执行。后两条命令依赖本机已有的固定隔离配置和私有预览脚本。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/daybook/motion"
+mkdir -p "$STARWARD_VALIDATION_DIR"
+scripts/hm.sh wear-app >"$STARWARD_VALIDATION_DIR/final-wear-app.log" 2>&1
+scripts/hm.sh test >"$STARWARD_VALIDATION_DIR/final-test.log" 2>&1
+scripts/hm.sh lint >"$STARWARD_VALIDATION_DIR/final-lint.log" 2>&1
+git diff --check
+python3 artifacts/private/daybook/phone-build.py fixed stage
+python3 artifacts/private/daybook/phone-build.py fixed run
+```
+
+| 范围 | 复核结果 |
+| --- | --- |
+| 构建和自动化 | API 26 调试构建成功。核对 `test-result.txt` 和 `local-test-summary.json`，917 项通过，失败、忽略均为 0。新增用例覆盖重复打开、刷新时失效、恢复列表起点、草稿与返回层级、账号和改密门槛及独立照片隔离。隔离副本中反转同照片判断后有 1 项失败，恢复后纪念日套件 28 项通过。 |
+| 静态与安装 | DevEco 重新同步工程后检查 13 个变更源码和测试文件，错误为 0。codelinter 无错误和警告，保留原有 3 条模糊性能建议。CLI 计入文件数为 3、0、0，不能据此认定全量检查。调试签名、固定预览端点与证书核对通过，覆盖安装并启动 `com.sitkin.starward.preview`。 |
+| 列表与全屏 | 实测照片和经典版式，按下反馈交给系统。原行留在原位，圆角视口在 420 ms 内展开，340 ms 收回。按钮返回与系统返回共用同一事务。滚动后点开再返回，五个可见行的边界不变。快速反向后可继续操作。 |
+| 可读性 | 用同一张卡片对照过渡帧，初版收回时照片纵向变形，改为固定内层画幅并裁切外层。文字在视口展开后淡入，收回前先淡出。取景切换只过渡目标比例的预览，不给拖动、缩放、输入或滑块叠加动画。 |
+| 桌面 | 真机从 2×4「新年烟火」冷启动，系统启动图后进入相应详情。热启动交替打开 2×2「初次相遇」与 2×4，重复打开同一张。看到系统窗口展开，没有叠加侧滑。回到列表时按当前顺序定位卡片。沿用隔离 HTTPS 会话校验与表单实例绑定。 |
+| 打断和手势 | 复现并修复从添加面板切到另一张桌面卡片后旧面板仍在的问题，见 `before-sheet-switch.png` 和 `after-sheet-switch.png`。最终包核对右滑露出添加操作，收起后点开、在全屏上纵滑并按系统返回，原卡片位置不变。 |
+| 编辑 | 实测新建取消、编辑返回、分别取景、取景比例从列表切到全屏、切换版式、桌面尺寸从方形切到横向并关闭。取景退出后保留原编辑滚动位置。未保存测试草稿，未增删桌面卡片。 |
+| 减少动画 | 用仅在私有预览副本中固定减少动画的包验证直接进出详情。验证后恢复正常配置。未修改系统设置。 |
+| 证据与待验 | 本机忽略目录下的 `sw-dmotion-*` 为本轮抽帧，包含前后版本对照。抽帧不代表持续帧率。实际系统开关热切换、读屏、长标题极端字号、折叠分屏和低内存性能仍待验。 |
+
+## 2026-12-23 纪念日文字阴影
+
+沿用 [ADR-064](architecture-decisions.md#adr-064年度倒数和独立背景效果) 的本机外观。编辑页在「卡片版式」的「文字颜色」下方复用原生取色器与只响应拖动的滑块。阴影取 RGB，强度独立控制不透明度，0% 移除文字阴影。未设置时为 `#091528`、45%。旧版按字色亮度切换白影的逻辑已移除。没有新权限、云端字段或手表协议变更。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/daybook/shadow"
+mkdir -p "$STARWARD_VALIDATION_DIR"
+scripts/hm.sh wear-app >"$STARWARD_VALIDATION_DIR/final-wear-app.log" 2>&1
+scripts/hm.sh test >"$STARWARD_VALIDATION_DIR/final-test.log" 2>&1
+scripts/hm.sh lint >"$STARWARD_VALIDATION_DIR/final-lint.log" 2>&1
+git diff --check
+```
+
+| 范围 | 结果 |
+| --- | --- |
+| 构建与测试 | API 26 调试构建成功，Hypium 报告 `local-test-summary.json` 为 914 项通过，失败、忽略均为 0。新增用例覆盖更换字色与版式、全部取景的外观复制、保存重开、账号隔离、默认值、坏值、照片不重算和表端数据排除。 |
+| 关闭后重开的回归检查 | 在独立副本中将 `DateLook` 的强度复制条件改为真值判断，丢失 0 的行为触发桌面读取和保存重开两项失败。恢复后一次增量报告有 915 条用例记录、914 条结果，按不完整处理。干净副本重跑 `restore-check-1.txt` 与主工程 `test-result.txt` 均为 914 项全部通过。 |
+| 静态检查 | `lint*.json` 无错误和警告。已有 3 条模糊性能建议。CLI 报告各模块检查文件数分别为 3、0、0，未据此认定全量覆盖。 |
+| 签名与安装 | 本机私有目录下执行 `python3 artifacts/private/daybook/phone-build.py fixed stage`，核对调试包名、隔离端点和证书后用同脚本 `fixed run` 调用官方运行命令。覆盖安装并启动固定预览包，保留已存照片和外观。未发生产版。 |
+| 直板机交互与可读性 | 同一张照片、同宽的编辑预览对照 `before.png` 和 `after-default.png`。橙色文字、14% 遮罩及 0% 模糊不变，白边消失。点按滑轨三次保持 45%。拖到 100%，选浅色阴影再拖到 0%，阴影消失。拖回 100% 后改字色，阴影仍为原设定。取消重开恢复橙色字和默认阴影。原图只在本机私有目录。 |
+| 桌面与边界 | 真机核对列表、全屏、编辑页、应用内添加预览及系统 2×2 添加预览。没有实际放置或保存测试草稿。其他尺寸实际放置、已添加实例刷新和经典版式的真机逐项对照待验。没有对应的 Web 页面。 |
+
+## 2026-12-23 每年循环与卡片背景
+
+按 [ADR-064](architecture-decisions.md#adr-064年度倒数和独立背景效果) 验证。仅使用固定隔离服务和临时库，未发布生产。手机、卡片和手表共享 [Recurrence.ets](../wear_common/src/main/ets/business/Recurrence.ets)。与后台 `shared/recurrence.ts` 同源，服务端按能力返回原始规则或一次性日期。手机发送前按本次会话的表端能力降级。新表主动声明 `watch_annual_ready` 并保留原就绪包。重复、乱序和过期回执受会话与版本校验。未增加轮询、网络权限或图片同步。
+
+API 26 核对 [ArkUI Slider](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-basic-components-slider)、[农历选日](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-methods-datepicker-dialog) 和[原生高斯模糊](https://developer.huawei.com/consumer/cn/doc/doccenter-dev-faq/arkgraphics2d-kit-faq-0001)。遮罩和模糊使用 SLIDE_ONLY，最小响应距离为数值单位 2。遮罩仅取所选 RGB，强度由 0 至 80% 滑块控制。模糊 0 至 100% 映射为 0 至 64 px，只处理背景层。色值和效果不进入照片缓存键。沿用全屏上下边缘的控件保护渐变。
+
+在本仓库根目录执行。私有脚本和原图保存在本机忽略目录。涉及真机的步骤只在已授权固定预览、核对调试签名和目标设备后执行。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/daybook/annual"
+scripts/hm.sh wear-app >"$STARWARD_VALIDATION_DIR/final-wear-app.log" 2>&1
+scripts/hm.sh test >"$STARWARD_VALIDATION_DIR/final-test.log" 2>&1
+scripts/hm.sh lint >"$STARWARD_VALIDATION_DIR/final-lint.log" 2>&1
+cmp wear_common/src/main/ets/business/Recurrence.ets ../sitkin-pb-backend-management/shared/recurrence.ts
+STARWARD_PROGRESS_NATIVE_CHECKOUT="$PWD" node --test ../sitkin-pb-backend-management/backend/tests/recurrence.test.mjs
+git diff --check
+python3 artifacts/private/daybook/phone-build.py fixed stage run
+```
+
+| 范围 | 已核对与限制 |
+| --- | --- |
+| 构建、静态检查 | [全模块调试构建](../artifacts/private/daybook/annual/final-wear-app.log)通过。[CLI 检查](../artifacts/private/daybook/annual/final-lint.log)报告错误、警告均为 0。仅报告 3、0、0 个文件，3 条建议来自既有的信件、媒体封面和照片补边模糊，未据此认定全量静态检查。 |
+| 业务 | [Hypium 实际报告](../artifacts/private/daybook/annual/test-result.txt)共 911 项，911 通过，失败、错误、忽略均为 0。包含旧档和单独取景、切换账号、错误规则、闰月与短月、2 月 29 日、节日当天文案、兼容包、旧表能力及回执。与后台对比源码一致。日期遍历是内部一致性检查，不代表逐日天文历书实证。 |
+| 反向检查 | 在临时副本将目标日滚动条件由小于改成小于等于，同步生成 hook。[测试捕获了提前切至 2028 年春节](../artifacts/private/daybook/annual/mutation.log)。还原后[重新通过](../artifacts/private/daybook/annual/mutation-restored.log)。 |
+| USB 真机 | 已核验预览包名、调试签名、隔离 CA，覆盖安装并启动固定账号。原照片、取景、橙色文字、14% 遮罩保持一致。原实现会额外混入 31% 白色。改后列表和全屏恢复原有明暗。5 次轨道点按不跳值，拖动模糊至 51% 后仍为 14% 遮罩，再拖动遮罩至 50% 时保持 51% 模糊。[轨道测试记录](../artifacts/private/daybook/annual/slide2.log)。退出草稿，未保存测试效果。 |
+| 网络 | 备份固定隔离库并按顺序升级。保留两个后台 ID 和两个真机本机日期，元旦年度化，加入春节。读取实际服务 200，无认证 401。现代接口返回参照日和规则，旧版只收到本次公历日期。固定 USB 映射和预览服务结束时复核可用。 |
+| 模拟器和桌面 | 核对[公历](../artifacts/private/daybook/annual/solar.png)、[农历](../artifacts/private/daybook/annual/lunar.png)和[系统农历弹窗](../artifacts/private/daybook/annual/lunar-native.png)。输入法首次授权未代用户确认，私有测试包仅预填新建名称，在实际页面选农历、春节、固定手表、保存。恢复常规预览包后[本机条目和选中状态仍在](../artifacts/private/daybook/annual/local-reopened.png)。独立验了[取色和模糊](../artifacts/private/daybook/annual/tint-edit.png)、[系统加卡](../artifacts/private/daybook/annual/tint-host.png)、[2×2 实际桌面](../artifacts/private/daybook/annual/actual-desktop.png)的字形、日期和背景层。 |
+| 腕表 | [466 像素圆表](../artifacts/private/daybook/annual/annual-watch.png)使用私有调试夹具注入春节参照日与农历循环，显示还有 45 天。测试后已恢复常规预览包。未验证蓝牙实表、实际离线跨夜唤醒、深色与极端字号、全尺寸桌面及生产环境。 |
+
+## 2026-12-23 纪念日照片清晰度与固定预览同步
+
+见 [ADR-063](architecture-decisions.md#adr-063纪念日照片按取景和显示尺寸生成)。沿用现有原生相册、日期视图、手势和桌面交互。参考 [Glide 的采样策略](https://github.com/bumptech/glide/blob/master/library/src/main/java/com/bumptech/glide/load/resource/bitmap/DownsampleStrategy.java) 和 [Coil 的目标尺寸计算](https://github.com/coil-kt/coil/blob/main/coil-core/src/commonMain/kotlin/coil3/decode/DecodeUtils.kt) 区分铺满与完整显示。实现采用 API 26 的 [HEIF 选取能力](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/heif-adapter-faq)、[先区域裁剪再下采样](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/image-region-and-downsampling)、[ArkUI 图片插值](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-basic-components-image)和[卡片数据绑定](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-app-form-formbindingdata)，无新增权限和运行时依赖。
+
+在项目根目录执行。真机构建只适用于本机已有的固定隔离配置、调试签名与唯一授权 USB 直板机。私有脚本确认包名、CA 与隔离端点后通过官方 CLI 覆盖安装。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/daybook/clarity"
+scripts/hm.sh wear-app >"$STARWARD_VALIDATION_DIR/final-wear-app.log" 2>&1
+scripts/hm.sh test >"$STARWARD_VALIDATION_DIR/final-test.log" 2>&1
+scripts/hm.sh lint >"$STARWARD_VALIDATION_DIR/final-lint.log" 2>&1
+git diff --check
+node scripts/preview-environment.mjs status
+D="$STARWARD_VALIDATION_DIR" node "$STARWARD_VALIDATION_DIR/seed.mjs" read
+python3 artifacts/private/daybook/phone-build.py fixed stage
+python3 artifacts/private/daybook/phone-build.py fixed run
+```
+
+| 环节 | 结果与边界 |
+| --- | --- |
+| 构建与测试 | [双端构建](../artifacts/private/daybook/clarity/final-wear-app.log)完成两个 assembleHap。[测试日志](../artifacts/private/daybook/clarity/final-test.log)、[汇总](../artifacts/private/daybook/clarity/local-test-summary.json)和[逐项报告](../artifacts/private/daybook/clarity/test-result.txt)均为 906 项通过，失败和忽略各 0。覆盖尺寸预算、焦点等价、共用与分开裁剪、编码中断和换号、回退与真实空列表。一次[不完整报告](../artifacts/private/daybook/clarity/incomplete-result.txt)重复打印了用例名称，检查脚本拒绝后重跑，未放宽校验。 |
+| 代码检查 | [codelinter](../artifacts/private/daybook/clarity/final-lint.log) 0 错误、0 警告。3 项已有模糊性能建议涉及 NarrativeLetterSubcomponents、StarwardMediaCover 和 DatePhoto 的背景补边。CLI 报告文件数 3、0、0，无法证明全量覆盖。编译器仍有其他既有告警。 |
+| 网络与隔离 | 旧固定预览缺少纪念日迁移和玩家路由，网关也未允许 GET。停服备份并核对快照，在固定隔离库迁移至后端基线 c767018 加本机未提交的纪念日改动，保留原玩家、登录、CA 和历史数据。通过隔离管理员接口给固定玩家加入「赴星之约」和「新年烟火」。[HTTPS 读回](../artifacts/private/daybook/clarity/preview-dates.json)验证玩家身份、两条日期、默认顺序和腕上档案读取，未登录 401，玩家网关拒绝写入及管理入口。直板机从[原错误页](../artifacts/private/daybook/choice-phone-restored-final.png)直接点击重试后[四条同时显示](../artifacts/private/daybook/choice-phone-real-dates.png)。 |
+| 真机照片 | 隔离测试包通过缓存文件替换系统选图结果，仅提供确定的测量输入，后续解码、裁剪、保存、展示均走实际代码。用 3410×6060、62,009,476 字节 PNG，原先长边 512 的缩略图只有约 288 像素宽。卡片实测 1144×455，新的[输出尺寸和文件字节数](../artifacts/private/daybook/clarity/final-photo-sizes.json)为列表和横卡共用 1260×787、方卡 706×941、大方卡 1260×1680、竖卡 1260×2239，本机保留 2660×4728。更换照片和再次裁剪时核对了旧文件清理。 |
+| 可读性与取景 | [原图交互对比](../artifacts/private/daybook/clarity/compare.html)含等宽列表、编辑、全屏和细线样图，在 390、1240 两种窗口验证。树梢和山脊边缘恢复细节。[细线频率测量](../artifacts/private/daybook/clarity/pattern-contrast.json)在列表标题与日期之间取同一行段，4.03 像素周期亮度振幅由 0.8 提升至 37.9，仅用于本测试图。直板机[双指放大至 229%](../artifacts/private/daybook/clarity/zoom-framing.png)后对照[应用内横卡](../artifacts/private/daybook/clarity/zoom-wide.png)和[系统添加预览](../artifacts/private/daybook/clarity/zoom-host.png)，右下山峰位置一致。细线与 229% 截图采于合并相同输出前。 |
+| 最终交付 | [构建与包检查](../artifacts/private/daybook/clarity/final-phone-build-verified.log)及[安装启动](../artifacts/private/daybook/clarity/final-phone-run-verified.log)核对 com.sitkin.starward.preview。已清除设备测试源图，最终包恢复系统选图，三个模块 ArkTS 和手机媒体逐文件核对一致。[重开记录](../artifacts/private/daybook/clarity/installed-verified.json)已确认两个后台和两个本机日期，未出现重试入口。[手机演示](../artifacts/private/daybook/clarity/preview-dates.png)第二条使用本机晚霞背景及写真版式。 |
+| 待验 | 未读取用户相册或进行真实相机 HEIF 选取。长时间内存、滚动帧率、其他设备宽度及新照片长期上桌未实测。已压缩且无较大副本的旧独立照片需重新选取。未改线上数据，未发布。 |
+
+## 2026-12-23 手表纪念日选择与同步
+
+按 [ADR-062](architecture-decisions.md#adr-062单条手表纪念日与保存回执) 验证手机选择、手表保存后回执及旧版本兼容。无新增权限，未改线上服务，未发布。直板机使用原固定隔离预览，手机模拟器使用测试数据和模拟链路，圆表模拟器单独运行手表调试包。
+
+在仓库根目录使用固定 API 26 工具链。后端用已有本机镜像启动独立测试库。最后两条命令分开执行，先确认私有预览工程、USB 映射、包名和唯一目标设备，手表预览使用本地穿戴模拟器。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/daybook"
+scripts/hm.sh wear-app >"$STARWARD_VALIDATION_DIR/choice-wear.log" 2>&1
+scripts/hm.sh test >"$STARWARD_VALIDATION_DIR/choice-final-tests.log" 2>&1
+scripts/hm.sh lint >"$STARWARD_VALIDATION_DIR/choice-lint.log" 2>&1
+git diff --check
+( cd ../sitkin-pb-backend-management/backend && PB_DOCKER_IMAGE=questions-pocketbase:0.40.1-wearable-20261222-amd64 node --test --test-name-pattern='多条纪念日' tests/wearable.integration.test.mjs )
+python3 "$STARWARD_VALIDATION_DIR/phone-build.py" fixed stage run
+scripts/hm.sh wear-preview home bloom future
+```
+
+| 环节 | 核验结果与限制 |
+| --- | --- |
+| 构建和测试 | [双端构建](../artifacts/private/daybook/choice-wear.log)完成 entry 和 wearable 的 assembleHap。[测试日志](../artifacts/private/daybook/choice-final-tests.log)、[汇总](../artifacts/private/daybook/choice-summary.json)与[逐项结果](../artifacts/private/daybook/choice-final-results.txt)核对，903 项成功，失败和忽略各 0。覆盖固定与回退、账号隔离、仅本机图标覆盖、选项合并、回执错序、重试上限、旧连接与活动切换。首次测试发现确认后状态未刷新，修复后已回归。 |
+| 静态检查 | [codelinter](../artifacts/private/daybook/choice-lint.log) 0 错误、0 警告。NarrativeLetterSubcomponents、StarwardMediaCover、DatePhoto 各有 1 项模糊性能建议。CLI 报告检查文件数为 3、0、0，全量覆盖未确认。编译器仍有既有告警。 |
+| 后端 | [独立 PocketBase 测试](../artifacts/private/daybook/choice-backend-docker.log) 1 项通过，核对多日期的玩家隔离、稳定标识、过期写入与计日。固定手机预览服务缺少相应接口，只能验证暂不可用提示与本机操作。 |
+| 直板机 | [固定包构建、安装与启动](../artifacts/private/daybook/fixed-final-verified.log)使用原调试签名和 com.sitkin.starward.preview。三个模块的 ArkTS 源码和手机媒体与工作树逐文件核对。通过 hdc shell uitest dumpLayout -b com.sitkin.starward.preview 定位控件。核对[图标菜单](../artifacts/private/daybook/choice-phone-bloom-menu.png)、[保存重开](../artifacts/private/daybook/choice-phone-bloom-reopen.png)、[换选](../artifacts/private/daybook/choice-phone-settings-test.png)、[恢复原选择](../artifacts/private/daybook/choice-phone-settings.png)和[重启](../artifacts/private/daybook/choice-phone-after-restart.png)。交付时已恢复原图标和「初次相遇」，[最终界面](../artifacts/private/daybook/choice-phone-restored-final.png)显示待连接。 |
+| 隔离手机模拟器 | 用私有脚本 `python3 "$STARWARD_VALIDATION_DIR/choice-build.py" stage` 在独立工程替换测试入口，经 DevEco CLI [安装启动](../artifacts/private/daybook/choice-run-verified.log)。测试入口使用模拟传输和真实 WatchProfileReceiver，模拟保存成功，对指定记录丢弃回执。核对[跟随后台](../artifacts/private/daybook/choice-default.png)、[固定选择定位](../artifacts/private/daybook/choice-pinned.png)、[后台日期无图标选项](../artifacts/private/daybook/choice-cloud.png)、[等待重试](../artifacts/private/daybook/choice-on-retry.png)、[重试耗尽](../artifacts/private/daybook/choice-on-failure.png)与[恢复](../artifacts/private/daybook/choice-recovery.png)。恢复截图来自调整抽屉高度前的版本。测试入口未进入交付包。 |
+| 视觉 | 属于原生新增入口，无冻结 Web 对照。[长列表](../artifacts/private/daybook/choice-picker-fit.png)保留来源、日期和底部操作，选中行有单选标记。直板机图标菜单显示手表同源缩略图，列表状态放在卡片外。圆表模拟器[启动](../artifacts/private/daybook/choice-watch-preview-verified.log)后核对[花信与倒计时](../artifacts/private/daybook/choice-watch-flower.png)，图标、天数与称号各占一行。 |
+| 待验 | 真实 Wear Engine 双端配对、断链重连、落盘回执、旧版手表、长时间功耗、最大字号与深色主题、生产联调。手表离线可能保持上次保存的日期。 |
+
+## 2026-12-23 纪念日照片裁剪
+
+[ADR-061](architecture-decisions.md#adr-061护照纪念日的本机资料与过期可见性)沿用本机照片和每版式独立取景。交互参考用户提供的示意图、项目头像裁剪和[华为图片预览案例](https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-picture-preview/)。[同图模糊补边案例](https://www.fumaomao.cc/pixmonta/guides/blurred-background/)用于比较构图，应用和卡片以 ArkUI 原生图层实现。未引入第三方图片服务。
+
+在仓库根目录使用固定 API 26 工具链。真机命令仅在唯一授权 USB 直板机、私有预览工程及固定隔离映射就绪后使用。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/daybook"
+scripts/hm.sh wear-app >"$STARWARD_VALIDATION_DIR/crop-wear.log" 2>&1
+scripts/hm.sh test >"$STARWARD_VALIDATION_DIR/crop-tests.log" 2>&1
+scripts/hm.sh lint >"$STARWARD_VALIDATION_DIR/crop-lint.log" 2>&1
+git diff --check
+python3 "$STARWARD_VALIDATION_DIR/phone-build.py" fixed stage run
+```
+
+| 环节 | 已核验与边界 |
+| --- | --- |
+| 构建与业务 | [双端构建](../artifacts/private/daybook/crop-wear.log)中 entry 与 wearable 均完成 assembleHap。[测试日志](../artifacts/private/daybook/crop-tests.log)、[汇总](../artifacts/private/daybook/crop-summary.json)与 entry/.test/default/intermediates/test/coverage_data/test_result.txt 核对，891 项成功，失败和忽略各 0。覆盖缩放锚点、横竖图移动边界、旧数据、共用与独立取景、撤销和单卡数据。 |
+| 静态检查 | [codelinter](../artifacts/private/daybook/crop-lint.log) 0 错误、0 警告。3 项模糊性能建议涉及 NarrativeLetterSubcomponents、StarwardMediaCover 及本次 DatePhoto。仅在需要补边时启用模糊背景。CLI 报告文件数为 3、0、0，全量覆盖未确认。编译器仍有既有告警。 |
+| 测试选图与撤销 | 私有脚本参数 fixed probe stage run 在隔离预览包替换选图返回值，提供 3410×6060、62,009,476 字节生成样图，走实际解码与存储。经[选图入框](../artifacts/private/daybook/crop-first.png)、[拖动](../artifacts/private/daybook/crop-panned.png)、[双指放大至 229%](../artifacts/private/daybook/crop-pinch.png)、[返回](../artifacts/private/daybook/crop-cancel.png)恢复之前的背景，派生文件从 8 个回到 5 个。列表单独换图只增加 1 个文件，撤销后回到 5 个。已移除测试源图，未读取私人相册。 |
+| 签名、安装与交互 | [最终预览包](../artifacts/private/daybook/crop-fixed.log)恢复系统选图，核对三个模块的 ArkTS 源码与工作树一致。通过 scripts/hm.sh run --skip-build 安装启动 com.sitkin.starward.preview。使用 hdc shell uitest dumpLayout -b com.sitkin.starward.preview 核对 day-frame-preview 节点后，用 uitest uiInput swipe 拖动，双指缩放使用 hdc shell uinput -T -m 470 1160 261 1160 790 1160 999 1160。坐标仅适用于本机 1260×2720 竖屏取景页。 |
+| 视觉与持久化 | 对照[横卡铺满](../artifacts/private/daybook/crop-final-wide.png)、[全屏比例](../artifacts/private/daybook/crop-test-full.png)、[方卡取景](../artifacts/private/daybook/crop-final-fit.png)与[桌面方卡](../artifacts/private/daybook/crop-on-desktop.png)，[横卡应用内预览](../artifacts/private/daybook/crop-sheet-wide.png)与[系统添加页](../artifacts/private/daybook/crop-on-wide.png)。白框内显示真实文案，照片外侧压暗，补边未盖住文字。横卡[保存前](../artifacts/private/daybook/crop-fit-wide-soft.png)和[重新打开后](../artifacts/private/daybook/crop-reopened.png)均为 163%，主体位置一致。预览账号的「初次相遇」保留方卡和横卡两种示例，列表与共用背景不变。 |
+| 边界 | 固定隔离服务缺少日期接口，页面显示同步暂不可用，本机功能可用。真实系统相册操作、编辑中途换号、横卡实际上桌、另两种尺寸的融合效果、持续内存压力和生产联调未验证。未发布。 |
+
+## 2026-12-23 护照纪念日与本机个性化
+
+见 [ADR-061](architecture-decisions.md#adr-061护照纪念日的本机资料与过期可见性)。本节覆盖下方首版纪念日的入口、选择方式与可选尺寸。未发布。日志和真机原图保存在本机私有目录，未收录账号口令或用户相册原图。
+
+在仓库根目录使用固定 API 26 运行时。最后一条命令仅适用于本机已有固定预览配置、USB 映射和唯一授权直板机的环境。私有脚本将当前源码置于隔离工程，执行安装依赖、构建、签名产物校验，再通过官方 CLI 运行。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/daybook"
+scripts/hm.sh wear-app >"$STARWARD_VALIDATION_DIR/final-wear-app.log" 2>&1
+scripts/hm.sh test >"$STARWARD_VALIDATION_DIR/final-tests.log" 2>&1
+scripts/hm.sh lint >"$STARWARD_VALIDATION_DIR/final-lint.log" 2>&1
+git diff --check
+python3 "$STARWARD_VALIDATION_DIR/phone-build.py" fixed stage run
+```
+
+| 环节 | 已核验与边界 |
+| --- | --- |
+| 构建与业务测试 | [双端调试构建](../artifacts/private/daybook/final-wear-app.log)包含 entry、wearable 两个 assembleHap 成功。[Hypium 报告](../artifacts/private/daybook/final-tests.log)与 entry/.test/default/intermediates/test/coverage_data/test_result.txt 一致，888 项成功，失败、忽略各 0。覆盖计日、跨日、文案、六种取景、单张卡片只传目标图片、编辑回滚与文件引用、过期和账号切换、手表兼容分支。Previewer 的文件编码与读取为桩接口，日志文件读写在单测使用内存替身。真机另核对了文件持久化。 |
+| 静态检查 | [codelinter](../artifacts/private/daybook/final-lint.log) 三份报告均为 0 错误、0 警告。既有两项模糊效果建议在 NarrativeLetterSubcomponents 与 StarwardMediaCover。CLI 报告检查文件数为 2、0、0，不能据此认定全量扫描。编译器仍有既有告警。git diff --check 无输出。 |
+| 签名、安装、启动 | 核对唯一 USB 直板机、固定预览签名、隔离端点与 CA，私有工程执行 scripts/hm.sh run --skip-build。[最终预览包](../artifacts/private/daybook/pre-crop-fixed-final.log)为 com.sitkin.starward.preview 的 phone 调试包，安装启动成功。直接解包核对 resources/base/profile/form_config.json，纪念日仅注册 2×2、2×4、4×4、6×4，无锁屏卡片。正式包和线上环境未操作。 |
+| 网络与账号 | 固定账号 starward_preview 登录真实隔离服务。该固定旧库没有日期路由，已验证错误提示、重试入口与本机编辑可用。日期接口的正常返回见下方首版隔离库证据。本轮后台合并和延迟响应仅由业务测试覆盖，未联调生产。 |
+| 真机交互 | 使用 hdc shell uitest dumpLayout -b com.sitkin.starward.preview 核对节点，再用 uitest uiInput 点击、输入、滑动。经护照进入[空态](../artifacts/private/daybook/empty.png)，创建、保存、取消、[确认删除](../artifacts/private/daybook/delete-confirmation.png)、返回，[列表右滑](../artifacts/private/daybook/photo-swipe.png)及全屏内按钮打开系统添加页。使用系统日期选择、[颜色面板](../artifacts/private/daybook/picker-ink.png)、分段按钮、开关、选择框和滑杆。新建当日纪念日由[第 1 天](../artifacts/private/daybook/today-ordinal.png)切换至[自定义 16 字当天短句](../artifacts/private/daybook/today-long.png)。已删除该临时记录。 |
+| 照片与性能 | 私有测试构建仅将系统选图返回值替换为生成的 3410×6060、62,009,476 字节 PNG。实际调用文件解码、降采样与无元数据 JPEG 编码，共用图大图、卡片、列表为 139579、41253、15372 字节。独立选图只产生相应档位，另测列表 15316、方卡 41161 字节。[整进程一次 RSS 采样](../artifacts/private/daybook/rss.log)从 281924 升至 344596、回落到 286300 KiB。样本已从手机缓存删除，最终版本恢复 PhotoViewPicker，未访问私人相册。未覆盖所有机型、编码、异常 EXIF、磁盘耗尽和极限内存。 |
+| 隐私与恢复 | 私有测试工程注入普通续登 401，实测日期仍在，其他摘要已清，[桌面仍展示](../artifacts/private/daybook/expired-card.png)。最终无注入包在护照主动退出后，快照隐藏、原账号日志仍为两项，[桌面不再出现日期和照片](../artifacts/private/daybook/desktop-logout.png)。点击卡片登录同账号，回到[对应详情](../artifacts/private/daybook/phone-restored.png)，[原方卡取景恢复](../artifacts/private/daybook/desktop-photo-restored.png)。首次脚本只检查首页节点，因登录后直达详情未命中，随后核对详情、护照登录态、原账号日期与桌面结果。手机保留两条本机样例及一个 2×2 预览卡片。 |
+| 手表 | 手表与手机共享计日规则，协议测试覆盖能力协商、直传一条本机日期、隐藏前缀、清除选择回到后台默认值、旧版不显示错误计数。硬件 P2P 与正式授权未验证。 |
+
+### 文字与取景复核
+
+原生新增页面按极光玻璃 v2 与用户示例审查。示例仅用作横卡版式参考。以同一个日期、相同天数、相同取景比较应用内预览与真机系统卡片，使用项目测试图，未使用示例里的私人照片。
+
+- [经典](../artifacts/private/daybook/photo-classic-restored.png)把主数字与标题、日期对齐，前后缀贴近数字基线，按实际可用宽度给数字留空间。[关闭前缀](../artifacts/private/daybook/classic-plain.png)保留单位和原文案。[写真](../artifacts/private/daybook/photo-style.png)默认左对齐，连排数字和单位，短星期和日期在下方。切换两种样式可恢复独立位置和前缀设置。
+- [最终列表](../artifacts/private/daybook/daybook-final.png)与[展开详情](../artifacts/private/daybook/phone-restored.png)独立。调整[缩放、左右、上下](../artifacts/private/daybook/list-framing-adjusted.png)时百分比同步刷新，单独[恢复列表共用](../artifacts/private/daybook/list-framing-reset.png)不改变[方卡取景](../artifacts/private/daybook/square-framing-reviewed.png)，退出编辑不保存保留原样。
+- 系统添加页逐张对照[方卡](../artifacts/private/daybook/photo-card-square.png)、[横卡](../artifacts/private/daybook/photo-card-wide.png)、[大方卡](../artifacts/private/daybook/photo-card-large.png)、[竖卡](../artifacts/private/daybook/photo-card-portrait.png)。按实测比例修正[横卡取景](../artifacts/private/daybook/photo-wide.png)与[竖卡预览](../artifacts/private/daybook/photo-sheet-portrait.png)，竖卡独立分配标题、数字和日期间距。均不显示条目序号。手机桌面实际放置 2×2，其他尺寸验证至系统添加页。各设备最终边界由桌面宿主决定。
+- 仍待验真机自然跨日和长期到期、第二个真实账号切换、隐私撤回、深色系统与极大字号、其他桌面网格、折叠及悬停。旧记录中的序号切换和设置入口已被本轮交互取代。
+
+## 2026-12-23 纪念日与桌面卡片
+
+见 [ADR-060](architecture-decisions.md#adr-060纪念日独立于穿戴档案)。仅使用私有临时库及预览包，未发布。下列命令在鸿蒙仓库根执行，使用 API 26 工具链。
+
+```sh
+export STARWARD_VALIDATION_DIR="$PWD/artifacts/private/milestone"
+scripts/hm.sh wear-app
+scripts/hm.sh test
+scripts/hm.sh lint
+scripts/hm.sh wear-preview home planet future
+```
+
+| 证据 | 结果 |
+| --- | --- |
+| 构建与业务 | [双端调试构建](../artifacts/private/milestone/native4.log)成功。[Hypium](../artifacts/private/milestone/test4.log) 876 项通过，失败与忽略均为 0。首轮发现无日期字段的旧快照校验失败，修复后回归。另一次长时间暂停时前台轮询超时，重跑通过。 |
+| 静态检查 | [codelinter](../artifacts/private/milestone/lint4.log) 三份输出均为 0 错误、0 警告，另有两项既有建议。CLI 报告的检查文件计数分别为 2、0、0，不据此认定全量静态覆盖。 |
+| 后台 | 隔离库按玩家添加、设为默认并置顶、停用、放弃修改、移除确认及重载。Playwright 覆盖 1440、1024、390 像素宽度。[桌面配置](../artifacts/private/milestone/Admin.png)和[窄屏](../artifacts/private/milestone/AdminMobile.png)使用隔离玩家。 |
+| 手机模拟器 | 私有离线样例复用实际卡片和系统扩展，未接入玩家服务。系统添加 2×2、2×4 两张卡片，[同屏独立选择](../artifacts/private/milestone/Desktop.png)，[方卡切至第三项](../artifacts/private/milestone/Today.png)时宽卡保持第二项。实测系统追加 action 和 params，已兼容并校验内外事件一致。 |
+| 手机签名与安装 | 私有工程运行 `scripts/hm.sh install`、`scripts/hm.sh build`，检查 signed HAP 为 `com.sitkin.starward.preview`、debug、phone、隔离端点和对应 CA，排除正式标记后运行 `scripts/hm.sh run --skip-build`。[临时环境安装](../artifacts/private/milestone/trial-run.log)和[固定环境恢复](../artifacts/private/milestone/fixed-run.log)均成功，正式包未改。 |
+| 真机业务及可读性 | 独立 CA 和临时 PocketBase，真实玩家令牌读取日期返回 200。进入[设置](../artifacts/private/milestone/USBSettings.png)，添加方卡，依次切至[还有 30 天](../artifacts/private/milestone/PhoneCard.png)和[就是今天](../artifacts/private/milestone/PhoneToday.png)。名称单行可读，数量和日期分层。后台停用当前日期，点卡片主体回到设置并回源，桌面[恢复第 520 天](../artifacts/private/milestone/PhoneDefault.png)，总数变为 2。宽卡系统预览同值。临时账号[退出后隐藏日期](../artifacts/private/milestone/PhoneLogout.png)。真机卡片截图只截取本次新增卡片区域。 |
+| 恢复 | 已移除本次新增的真机方卡，停止临时内存库并清理其证书私钥。恢复原 USB 映射、原固定服务、当前源码及固定签名预览包。复核固定玩家 `starward_preview` 的登录与设置页，固定旧库未迁移。 |
+| 手表 | [466 像素圆表](../artifacts/private/milestone/Watch.png)由模拟器演示入口生成。真实 WATCH 6 连接、锁屏整夜刷新、极端字号、深色对照、发行签名及生产联调待验。 |
+
+## 2026-12-22 腕上多场景图标
+
+见[双端构建命令、隔离管理端与模拟器实录](wearable-companion-validation-20261222.md#腕上多场景图标)。本轮 Hypium 871 项通过，调试包已在 466 像素圆表模拟器安装并启动。真表通信与正式发布待验。
+
+## 2026-12-22 腕上星环独立配置与觉醒回执
+
+见[隔离验收及本地复现](wearable-companion-validation-20261222.md#独立配置验收)。在 `STARWARD_VALIDATION_DIR="$PWD/artifacts/private/wear-domain"` 下运行 `scripts/hm.sh test`、`scripts/hm.sh lint`、`scripts/hm.sh wear-app`。Hypium 860 项通过，失败和忽略均为 0。三模块 0 错误、0 警告，另有两项既有性能建议。双端调试 APP 构建成功。手机真机在隔离 HTTPS 下完成模拟佩戴领信，随后已恢复无模拟适配器的固定预览包及账号。固定旧环境未迁移，已验证缺少接口时的提示。真表联调和发行验收待办。
+
+## 2026-12-22 腕上星环原型
+
+见[双端构建、验签、安装、隔离后端与圆表复现](wearable-companion-validation-20261222.md)。全量 853 项通过，失败、错误和忽略均为 0。三模块 codelinter 均为 0 错误、0 警告，手机保留两项既有性能建议。默认手机包与显式双端包分别实构并检查了未签名 release 内容。调试签名通过 SDK 验证，未执行发行签名或 AGC 发布。
+
 ## 2026-12-22 看图器全屏缩放
 
 在鸿蒙仓库根执行。使用 Studio 26.0.0.851、SDK 26.0.0.105、Node 24.14.1、CLI 1.3.0-stable。构建与安装仅在独立的固定预览工程执行，入口检查当前源码、预览签名和已安装包。下列复核依赖本机私有配置。操作手机前启动只读代理，交还前关闭代理并重验原映射。

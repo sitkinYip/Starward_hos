@@ -105,7 +105,7 @@ export class AppNavigationCoordinator {
     this.actions.suppressPushOnboarding();
   }
 
-  goMain(index: number): void {
+  goMain(index: number, animated: boolean = true): void {
     if (this.vm.gate !== 'home') {
       return;
     }
@@ -120,7 +120,7 @@ export class AppNavigationCoordinator {
     this.vm.play.leave();
     this.vm.journey.setPolling(false);
     this.vm.journey.leaveRoute(this.assignment.selectedId);
-    this.paths.clear(!this.motion.reduced);
+    this.paths.clear(animated && !this.motion.reduced);
     this.selectMain(index);
     if (gameplayVisible) {
       this.vm.refresh();
@@ -276,6 +276,26 @@ export class AppNavigationCoordinator {
     this.paths.pushPath({ name: 'assignment', param: ++this.assignment.assignmentDestinationRevision }, !this.motion.reduced);
     this.actions.lobbyScopeChanged();
     await this.vm.openAssignment(id);
+  }
+
+  openMilestones(formId?: string): void {
+    if (!this.secureRoutesReady()) { return; }
+    const onTop = this.topDestination() === 'milestones';
+    // Even an unbound form (empty ID) has already played the system's launch animation.
+    const fromForm = formId !== undefined;
+    if (fromForm && !onTop) { this.goMain(3, false); }
+    this.vm.dates.open(formId);
+    void this.vm.refreshDates();
+    if (onTop) { return; }
+    this.beginRouteTransition();
+    this.paths.pushPath({ name: 'milestones', param: fromForm ? 'form' : 'passport' },
+      !this.motion.reduced && !fromForm);
+  }
+
+  closeMilestones(): boolean {
+    if (this.topDestination() !== 'milestones') { return false; }
+    if (!this.vm.dates.back()) { this.paths.pop(!this.motion.reduced); }
+    return true;
   }
 
   openSettings(): void {

@@ -10,6 +10,8 @@ import { AssignmentBriefSyncNoticeBanner } from '../features/lobby/AssignmentBri
 import { AssignmentDestination, AssignmentSynchronization } from '../features/lobby/AssignmentDestination';
 import { LobbyPage, LobbySyncNoticeBanner } from '../features/lobby/LobbyPage';
 import { NarrativeDestination } from '../features/NarrativeDestination';
+import { moveDateCard } from '../features/milestones/DateMotion';
+import { MilestonePage } from '../features/milestones/MilestonePage';
 import { ProfilePage } from '../features/ProfilePage';
 import { ProgressWatchPage } from '../features/ProgressWatchPage';
 import { RewardsPage } from '../features/RewardsPage';
@@ -56,6 +58,12 @@ struct Index {
     'shell.vm.gate', 'shell.vm.player', 'shell.vm.securityBusy', 'shell.vm.securityUnconfirmed', 'shell.narrative.route')
   private rewardsVisibilityChanged(): void { this.shell.rewardsVisibilityChanged(); }
 
+  @Monitor('shell.foreground', 'shell.privacy.allowed', 'shell.vm.gate', 'shell.vm.player',
+    'shell.vm.securityBusy', 'shell.vm.securityUnconfirmed', 'shell.narrative.content',
+    'shell.vm.detail', 'shell.navigation.assignment.gameplayDestinationShown', 'shell.navigation.assignment.selectedId',
+    'shell.narrative.route')
+  private wearVisibilityChanged(): void { this.shell.wearVisibilityChanged(); }
+
   @Monitor('shell.navigation.navigationDepth', 'shell.foreground', 'shell.privacy.allowed', 'shell.vm.gate',
     'shell.vm.securityBusy', 'shell.vm.securityUnconfirmed')
   private lobbyVisibilityChanged(): void { this.shell.lobbyVisibilityChanged(); }
@@ -83,6 +91,15 @@ struct Index {
   @Computed
   get unreadRewardIds(): string[] { return this.shell.vm.lobbyUnread.rewards(this.shell.vm.rewards.entries); }
 
+  private closeMilestones(): boolean {
+    const navigation = this.shell.navigation;
+    if (navigation.topDestination() !== 'milestones') { return false; }
+    const dates = this.shell.vm.dates;
+    if (dates.draft || !dates.selectedId) { return navigation.closeMilestones(); }
+    moveDateCard(this.getUIContext(), this.shell.motion.reduced, false, () => { navigation.closeMilestones(); });
+    return true;
+  }
+
   onBackPress(): boolean {
     if (!this.shell.privacy.allowed) { return false; }
     const navigation = this.shell.navigation;
@@ -101,6 +118,7 @@ struct Index {
       return true;
     }
     // 设置和剧情各自消费栈顶，进度订阅保留目的页的返回回调。
+    if (this.closeMilestones()) { return true; }
     if (navigation.closeSettings()) { return true; }
     if (navigation.closeNarrative()) { return true; }
     if (navigation.assignment.handleJourneyBack(vm.play.visible)) { return true; }
@@ -232,6 +250,7 @@ struct Index {
         themeLabel: this.shell.preferences.themeLabel(), themeError: this.shell.preferences.themeError,
         environmentLabel: AppEnvironment.showEnvironmentDiagnostics ? environmentLabel(this.shell.vm.mode) : '',
         appearanceControls: () => { this.passportThemePicker() },
+        openMilestones: () => this.shell.navigation.openMilestones(),
         chooseAvatar: () => this.shell.avatar.pickAvatar(this.shell.vm), openSettings: () => this.shell.navigation.openSettings(),
         openPrivacyPolicy: () => { void this.shell.privacy.openHostedPrivacyPolicy(this.getUIContext()); },
         logout: () => this.shell.logout() })
@@ -258,10 +277,24 @@ struct Index {
         keyboardVisible: this.keyboardOccupiesViewport(), avatarCovered: this.shell.avatar.showAvatarCrop,
         reducedMotion: this.shell.motion.reduced, answerHapticsEnabled: this.shell.preferences.answerHapticsEnabled,
         openInbox: () => this.shell.openJourneyInbox() })
+    } else if (name === 'milestones') {
+      NavDestination() {
+        if (this.shell.navigation.secureRoutesReady()) {
+          MilestonePage({ book: this.shell.vm.dates, wear: this.shell.vm.wear, pageWidth: this.windowSize.width, pageHeight: this.windowSize.height,
+            topInset: this.safeTop(), bottomInset: this.safeBottom(),
+            leftInset: this.safeLeft(), rightInset: this.safeRight(), reducedMotion: this.shell.motion.reduced,
+            keyboard: this.keyboardOccupiesViewport(), now: Math.floor(this.shell.vm.now / 60000) * 60000,
+            request: () => this.shell.vm.refreshDates(), close: () => { this.closeMilestones(); } })
+        }
+      }.systemTransition(this.shell.motion.reduced ? NavigationSystemTransitionType.NONE :
+        param === 'form' ? NavigationSystemTransitionType.FADE : NavigationSystemTransitionType.SLIDE_RIGHT)
+        .hideTitleBar(true).backgroundColor($r('app.color.canvas')).background(this.canvasBackdrop())
+        .onBackPressed(() => this.closeMilestones())
     } else if (name === 'settings') {
       NavDestination() {
         if (this.shell.vm.gate === 'home') {
           SettingsPage({
+            wear: this.shell.vm.wear, dates: this.shell.vm.dates, viewportHeight: this.windowSize.height,
             bottomInset: this.safeBottom(), leftInset: this.safeLeft(), rightInset: this.safeRight(),
             reducedMotion: this.shell.motion.reduced,
             answerHapticsEnabled: this.shell.preferences.answerHapticsEnabled,

@@ -1,3 +1,4 @@
+import { MilestoneCalendar, WearCompanionConfig, WearAwakening } from 'wear_common';
 import { ResolvedInvitation } from '../business/Invitation';
 import { GameRepository } from '../business/GameRepository';
 import { HomeLetter } from '../business/HomeLetter';
@@ -21,6 +22,12 @@ export class UnavailableGameRepository implements GameRepository {
   async restoreSession(): Promise<Player | null> { return null; }
 
   async resolveInvitation(code: string): Promise<ResolvedInvitation> { throw new GameFailure('CONFIG_ERROR', this.reason); }
+  async milestones(): Promise<MilestoneCalendar> { throw new GameFailure('CONFIG_ERROR', this.reason); }
+  async wearableConfig(assignment: string): Promise<WearCompanionConfig> { throw new GameFailure('CONFIG_ERROR', this.reason); }
+  async triggerWearable(target: WearAwakening, claimId: string): Promise<HomeLetter> {
+    throw new GameFailure('CONFIG_ERROR', this.reason);
+  }
+  async confirmWearable(key: string, claimId: string): Promise<void> { throw new GameFailure('CONFIG_ERROR', this.reason); }
   async getHomeLetter(id: string): Promise<HomeLetter> { throw new GameFailure('CONFIG_ERROR', this.reason); }
   async globalHomeLetters(): Promise<HomeLetter[]> { throw new GameFailure('CONFIG_ERROR', this.reason); }
 

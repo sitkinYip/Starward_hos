@@ -1,0 +1,7 @@
+{
+  "module": {
+    "name": "wear_common",
+    "type": "har",
+    "deviceTypes": ["phone", "wearable"]
+  }
+}

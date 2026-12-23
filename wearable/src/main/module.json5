@@ -1,0 +1,31 @@
+{
+  "module": {
+    "name": "wearable",
+    "type": "entry",
+    "deviceTypes": ["wearable"],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "mainElement": "HiWearMainAbility",
+    "pages": "$profile:main_pages",
+    "abilities": [{
+      "name": "HiWearMainAbility",
+      "srcEntry": "./ets/HiWearMainAbility.ets",
+      "label": "$string:app_name",
+      "icon": "$media:starward_icon",
+      "startWindowIcon": "$media:starward_icon",
+      "startWindowBackground": "$color:space",
+      "exported": true,
+      "launchType": "singleton",
+      "skills": [{
+        "entities": ["entity.system.home"],
+        "actions": ["ohos.want.action.home"]
+      }]
+    }],
+    "requestPermissions": [{ "name": "ohos.permission.VIBRATE" }],
+    "metadata": [
+      { "name": "wearEngineRemoteAppNameList", "value": "com.sitkin.starward" },
+      { "name": "wearEngineUIAbilityName", "value": "HiWearMainAbility" },
+      { "name": "wearEngineAwaitRegisterReceiver", "value": "true" }
+    ]
+  }
+}

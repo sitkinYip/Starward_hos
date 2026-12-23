@@ -1,4 +1,7 @@
 import { common } from '@kit.AbilityKit';
+import { WearEngineBridge } from 'wear_common/src/main/ets/platform/WearEngineBridge';
+import { BluetoothWatchDiscovery } from '../platform/wear/BluetoothWatchDiscovery';
+import { WearPreferences } from '../platform/wear/WearPreferences';
 import { KeyboardAvoidMode as PageKeyboardAvoidMode, UIContext } from '@kit.ArkUI';
 import { HomeLetterLinkKind, homeLetterLinkKind } from '../business/HomeLetter';
 import { GameFailure } from '../business/Models';
@@ -15,7 +18,7 @@ import { LaunchRoutes, PushRoute, WidgetRoute } from '../platform/routing/Launch
 import { StarwardFeedback } from '../ui/core/StarwardFeedback';
 import { StarwardJourneyToast } from '../ui/primitives/StarwardJourneyToast';
 import { StarwardMotion } from '../ui/core/StarwardMotion';
-import { isLobbySyncReady, isPushOnboardingEligible } from './AppGatePolicy';
+import { isLobbySyncReady, isPushOnboardingEligible, isSecureRouteReady } from './AppGatePolicy';
 import { AppNavigationCoordinator } from './AppNavigationCoordinator';
 import { AppPreferencesState } from './AppPreferencesState';
 import { AppPushServices, attachAppStorage, createAppPushServices } from './AppShellServices';
@@ -96,6 +99,10 @@ export class AppShellCoordinator {
     if (context !== undefined) {
       this.preferences.load(context);
       attachAppStorage(context, this.vm);
+      try {
+        this.vm.wear.attach(new BluetoothWatchDiscovery(context), new WearPreferences(context),
+          new WearEngineBridge(context, 'phone'));
+      } catch { /* Unavailable platform services leave the optional companion off. */ }
     }
     uiContext.setKeyboardAvoidMode(PageKeyboardAvoidMode.RESIZE);
     this.motion.start();
@@ -133,6 +140,7 @@ export class AppShellCoordinator {
   }
 
   stop(): void {
+    this.vm.wear.setActive(false);
     this.cancelInvite();
     this.pushOnboarding?.bindOwner('');
     this.journeyToast.clear();
@@ -166,6 +174,7 @@ export class AppShellCoordinator {
 
   private readonly onForeground: (foreground: boolean) => void = (foreground: boolean) => {
     this.foreground = foreground;
+    if (!foreground) { this.vm.wear.setActive(false); }
     if (!foreground) {
       this.invite.pauseResolution();
       this.vm.homeLetters.setEligible(false);
@@ -182,7 +191,8 @@ export class AppShellCoordinator {
       if (this.navigation.homeGateActive()) {
         this.syncPushOnArrival();
         void this.vm.refresh(this.navigation.paths.size() === 0);
-        this.vm.refreshCompanionWidget();
+        this.vm.dates.cancelAdd();
+        this.vm.refreshDesktopWidgets();
         const destinations: string[] = this.navigation.paths.getAllPathName();
         if (destinations[destinations.length - 1] === 'assignment' && this.navigation.assignment.selectedId.length > 0 &&
           !this.vm.play.visible) {
@@ -297,6 +307,9 @@ export class AppShellCoordinator {
         case 'progress':
           if (this.navigation.topDestination() !== 'progress-watches') { this.navigation.goMain(3); }
           this.navigation.openProgressWatches(route.target);
+          break;
+        case 'milestone':
+          this.navigation.openMilestones(route.target);
           break;
         case 'passport':
           this.navigation.goMain(3);
@@ -436,6 +449,17 @@ export class AppShellCoordinator {
   }
 
   authForegroundAllowed(): boolean { return this.foreground && this.privacy.allowed; }
+
+  wearVisibilityChanged(): void {
+    const ready = this.foreground && isSecureRouteReady(this.privacy.allowed, this.vm.gate,
+      this.vm.securityBusy, this.vm.securityUnconfirmed);
+    if (ready) {
+      const route = this.narrative.route;
+      const hasTask = this.navigation.assignmentAuthorized() && (!route || route.assignmentId === this.vm.detail.id);
+      this.vm.wear.update(this.vm.player, hasTask ? this.vm.detail : null, this.narrative.content);
+    }
+    this.vm.wear.setActive(ready);
+  }
 
   rewardsVisibilityChanged(): void {
     this.vm.rewards.setActive(this.navigation.rewardsVisible(), this.navigation.mainTabsReading());

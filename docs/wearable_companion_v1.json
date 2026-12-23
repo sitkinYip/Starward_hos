@@ -1,0 +1,44 @@
+{
+  "visibility": "player",
+  "renderer": "none",
+  "scopes": ["global", "session", "assignment"],
+  "contexts": ["profile", "assignment"],
+  "fields": {
+    "type": "object",
+    "properties": {
+      "milestone": {
+        "type": "object",
+        "label": "纪念日",
+        "properties": {
+          "date": { "type": "string", "label": "起始日 YYYY-MM-DD", "required": true, "maxLength": 10 },
+          "label": { "type": "string", "label": "纪念日名称", "maxLength": 8 }
+        }
+      },
+      "awakening": {
+        "type": "object",
+        "label": "佩戴后显示的信件",
+        "properties": {
+          "key": { "type": "string", "label": "本次触发标识", "required": true, "maxLength": 40 },
+          "letterId": { "type": "string", "label": "沉浸信 ID", "required": true, "maxLength": 100 },
+          "assignmentId": { "type": "string", "label": "读信后进入的任务 ID", "maxLength": 100 }
+        }
+      },
+      "radar": {
+        "type": "object",
+        "label": "旅程状态",
+        "properties": {
+          "tone": { "type": "string", "label": "星环颜色", "required": true, "enum": ["idle", "aurora", "amethyst", "gold"] },
+          "label": { "type": "string", "label": "状态短语（表端最多八字）", "required": true, "maxLength": 12 }
+        }
+      },
+      "finale": {
+        "type": "object",
+        "label": "终章",
+        "properties": {
+          "narrativeId": { "type": "string", "label": "剧情 ID", "required": true, "maxLength": 100 },
+          "line": { "type": "string", "label": "终章短句", "required": true, "maxLength": 16 }
+        }
+      }
+    }
+  }
+}

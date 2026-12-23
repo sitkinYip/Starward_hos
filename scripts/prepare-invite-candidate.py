@@ -23,7 +23,7 @@ def git(*arguments):
     return subprocess.run(['git', *arguments], cwd=ROOT, check=True, capture_output=True).stdout
 
 
-def prepare(version_name, version_code):
+def prepare(version_name, version_code, wearable=False):
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version_name) or version_code <= 0:
         raise ValueError('Use a three-part numeric version and a positive version code.')
     source_files = sorted(set(os.fsdecode(item) for item in
@@ -77,7 +77,13 @@ def prepare(version_name, version_code):
     manifest['app']['versionName'] = version_name
     manifest['app']['versionCode'] = version_code
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
-    shutil.copy2(project / 'build-profile.example.json5', project / 'build-profile.json5')
+    profile = json.loads((project / 'build-profile.example.json5').read_bytes())
+    modules = profile.get('modules', [])
+    if wearable and not any(module['name'] == 'wearable' for module in modules):
+        raise ValueError('Missing wearable module.')
+    if not wearable and modules:
+        profile['modules'] = [module for module in modules if module['name'] != 'wearable']
+    (project / 'build-profile.json5').write_text(json.dumps(profile, indent=2) + '\n')
     raw = project / 'entry/src/main/resources/rawfile'
     raw.mkdir(parents=True, exist_ok=True)
     for name in ('integration.json', 'integration-ca.pem', 'production-smoke.json'):
@@ -88,7 +94,7 @@ def prepare(version_name, version_code):
                'sourceDirty': bool(git('status', '--porcelain')), 'sourceSHA256': inputs,
                'bundleName': 'com.sitkin.starward', 'versionName': version_name,
                'versionCode': version_code, 'productionMode': 'production-invite-push',
-               'signingMaterialCopied': False, 'buildExecuted': False,
+               'wearable': wearable, 'signingMaterialCopied': False, 'buildExecuted': False,
                'signed': False, 'uploaded': False, 'invitationSubmitted': False}
     (stage / 'source-snapshot.json').write_text(json.dumps(receipt, indent=2) + '\n')
     return stage
@@ -98,9 +104,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--version-name', required=True)
     parser.add_argument('--version-code', required=True, type=int)
+    parser.add_argument('--wearable', action='store_true', help='Include the watch entry in this private snapshot.')
     args = parser.parse_args()
     try:
-        stage = prepare(args.version_name, args.version_code)
+        stage = prepare(args.version_name, args.version_code, args.wearable)
         print(json.dumps({'privateStage': str(stage), 'project': str(stage / 'project'),
                           'versionName': args.version_name, 'versionCode': args.version_code,
                           'buildExecuted': False, 'signingMaterialCopied': False}))

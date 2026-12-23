@@ -54,7 +54,7 @@ export interface GameplaySubmissionActions {
   fail: (failure: Object) => void;
   requestIdentity: () => string;
   currentPlayer: () => Player | null;
-  playerAccepted: (player: Player, rewardGranted: boolean) => void;
+  playerAccepted: (player: Player, rewardGranted: boolean, earnedXp: number) => void;
 }
 
 export class GameplaySubmissionCoordinator {
@@ -266,7 +266,7 @@ export class GameplaySubmissionCoordinator {
 
   private acceptAnswerFacts(result: GameplayAnswerResult): void {
     this.actions.accept(result.assignment);
-    this.actions.playerAccepted(result.player, result.rewardIds.length > 0);
+    this.actions.playerAccepted(result.player, result.rewardIds.length > 0, result.result === 'correct' ? result.xpDelta : 0);
   }
 
   private restoreSettledForm(intent: AnswerIntent, submittedIndex: number): void {

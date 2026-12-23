@@ -1,0 +1,6 @@
+{
+  "name": "wear_common",
+  "version": "1.0.0",
+  "main": "Index.ets",
+  "dependencies": {}
+}

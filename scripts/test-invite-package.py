@@ -22,9 +22,26 @@ prepare = importlib.util.module_from_spec(prepare_spec)
 prepare_spec.loader.exec_module(prepare)
 
 
-def package(path, *, version='0.1.2', code=4, extra=None, image=b'original image', debug=False):
+def watch_hap(**overrides):
+    module = {'name': 'wearable', 'type': 'entry', 'deviceTypes': ['wearable'], 'mainElement': 'HiWearMainAbility',
+              'requestPermissions': [{'name': 'ohos.permission.VIBRATE'}],
+              'metadata': [{'name': 'wearEngineRemoteAppNameList', 'value': verify.BUNDLE},
+                           {'name': 'wearEngineUIAbilityName', 'value': 'HiWearMainAbility'},
+                           {'name': 'wearEngineAwaitRegisterReceiver', 'value': 'true'}]}
+    stream = BytesIO()
+    with ZipFile(stream, 'w') as archive:
+        archive.writestr('module.json', json.dumps({
+            'app': {'bundleName': verify.BUNDLE, 'versionName': '0.1.2', 'versionCode': 4, 'debug': False},
+            'module': {**module, **overrides.get('module', {})}}))
+        archive.writestr('ets/modules.abc', overrides.get('code', b'watch'))
+        for name in overrides.get('extra', []):
+            archive.writestr(name, b'invalid')
+    return stream.getvalue()
+
+
+def package(path, *, version='0.1.2', code=4, extra=None, image=b'original image', debug=False, watch=None):
     module = {'app': {'bundleName': verify.BUNDLE, 'versionName': version, 'versionCode': code, 'debug': debug},
-              'module': {'name': 'entry', 'abilities': [{'name': 'EntryAbility', 'skills': [
+              'module': {'name': 'entry', 'deviceTypes': ['phone'], 'abilities': [{'name': 'EntryAbility', 'skills': [
                   {'actions': ['action.ohos.push.listener', verify.BUNDLE + '.action.PUSH_OPEN']}]}]}}
     stream = BytesIO()
     with ZipFile(stream, 'w') as archive:
@@ -36,6 +53,8 @@ def package(path, *, version='0.1.2', code=4, extra=None, image=b'original image
             archive.writestr(name, data)
     with ZipFile(path, 'w') as archive:
         archive.writestr('entry-default.hap', stream.getvalue())
+        if watch is not None:
+            archive.writestr('wearable-default.hap', watch)
 
 
 def profile(identifier='same-app', certificate='same-certificate'):
@@ -63,6 +82,34 @@ class ReleaseBoundaryTests(unittest.TestCase):
         package(self.path, version='0.1.1', code=3)
         with self.assertRaisesRegex(verify.VerificationError, 'version differs'):
             verify.inspect_app(self.path, '0.1.2', 4)
+
+    def test_dual_entry_is_explicit_and_both_entries_must_match(self):
+        package(self.path)
+        with self.assertRaises(verify.VerificationError):
+            verify.inspect_app(self.path, '0.1.2', 4, wearable=True)
+        package(self.path, watch=watch_hap())
+        with self.assertRaises(verify.VerificationError):
+            verify.inspect_app(self.path, '0.1.2', 4)
+        self.assertIn('ets/modules.abc', verify.inspect_app(self.path, '0.1.2', 4, wearable=True)['watch']['entries'])
+        with self.assertRaisesRegex(verify.VerificationError, 'watch release identity'):
+            verify.inspect_app(self.path, '0.1.3', 5, wearable=True)
+
+    def test_watch_metadata_permission_and_private_file_checks(self):
+        for data in [watch_hap(module={'metadata': []}), watch_hap(module={'deviceTypes': ['phone']}),
+                     watch_hap(module={'requestPermissions': [{'name': 'ohos.permission.INTERNET'}]}),
+                     watch_hap(extra=['resources/rawfile/integration.json'])]:
+            package(self.path, watch=data)
+            with self.assertRaises(verify.VerificationError):
+                verify.inspect_app(self.path, '0.1.2', 4, wearable=True)
+
+    def test_replaced_watch_payload_fails_before_signature_check(self):
+        package(self.path, watch=watch_hap())
+        candidate = Path(self.folder.name) / 'replacement.app'
+        package(candidate, watch=watch_hap(code=b'changed'))
+        with patch.object(verify, 'verified_profile') as sdk:
+            with self.assertRaisesRegex(verify.VerificationError, 'changed packaged HAP'):
+                verify.verify(self.path, candidate, self.path, '0.1.2', 4, wearable=True)
+            sdk.assert_not_called()
 
     def test_debug_build_cannot_pass_release(self):
         package(self.path, debug=True)

@@ -1,3 +1,4 @@
+import { MilestoneCalendar } from 'wear_common';
 import { describe, expect, it } from '@ohos/hypium';
 import { fileIo } from '@kit.CoreFileKit';
 import { AssignmentDetail, AvatarImage, AvatarUpload, GameFailure, Player } from '../main/ets/business/Models';
@@ -39,6 +40,20 @@ function photo(marker: number): AvatarImage {
 
 class WidgetRepository extends MockGameRepository {
   current: Player = player('first');
+  dates = new MilestoneCalendar();
+  holdDates = false;
+  calendarReads: number = 0;
+  dateFailure: GameFailure | null = null;
+  resolveDates: ((dates: MilestoneCalendar) => void) | null = null;
+
+  async milestones(): Promise<MilestoneCalendar> {
+    this.calendarReads++;
+    if (this.dateFailure) { throw this.dateFailure; }
+    if (this.holdDates) {
+      return new Promise<MilestoneCalendar>((resolve: (dates: MilestoneCalendar) => void) => { this.resolveDates = resolve; });
+    }
+    return this.dates;
+  }
   detail: ProgressWatchDetail = grant();
   lookups: number = 0;
   assignmentFailure: GameFailure | null = null;
@@ -139,6 +154,71 @@ function storedPhotoMarker(store: WidgetStore, snapshot: WidgetSnapshot): number
 
 export default function widgetSessionTests(): void {
   describe('WidgetSession', () => {
+    it('sharesTheInFlightCalendarAndNeverReusesItAcrossPlayers', 0, async () => {
+      const repo = new WidgetRepository();
+      const recorded = new WidgetRecorder();
+      const sync = new WidgetSync(repo, (id: string) => 'scope:' + id,
+        (snapshot: WidgetSnapshot | null) => recorded.publish(snapshot), () => {});
+      sync.acceptPlayer(player('first'));
+      repo.holdDates = true;
+      const initial = sync.refreshMilestones();
+      let finished = false;
+      const wearable = sync.refreshMilestones(30000).then(() => { finished = true; });
+      await turn();
+      expect(repo.calendarReads).assertEqual(1);
+      expect(finished).assertFalse();
+      repo.resolveDates?.(new MilestoneCalendar());
+      await initial;
+      await wearable;
+      expect(finished).assertTrue();
+      repo.holdDates = false;
+      await sync.refreshMilestones(30000);
+      expect(repo.calendarReads).assertEqual(1);
+      await sync.refreshMilestones();
+      expect(repo.calendarReads).assertEqual(2);
+      sync.acceptPlayer(player('second'));
+      await sync.refreshMilestones(30000);
+      expect(repo.calendarReads).assertEqual(3);
+      await sync.clear();
+    });
+
+    it('doesNotPublishLateDatesAfterSwitchAndClearsARevokedDate', 0, async () => {
+      const repo = new WidgetRepository();
+      const recorded = new WidgetRecorder();
+      const sync = new WidgetSync(repo, (id: string) => 'scope:' + id,
+        (snapshot: WidgetSnapshot | null) => recorded.publish(snapshot), () => {});
+      repo.dates.defaultId = 'first001first00';
+      repo.dates.items = [{ id: repo.dates.defaultId, label: '初见', date: '2024-02-29', type: 'anniversary' }];
+      sync.acceptPlayer(player('first'));
+      await sync.refreshMilestones();
+      await turn();
+      expect(recorded.latest()?.milestones?.items.length).assertEqual(1);
+      repo.dateFailure = new GameFailure('CONTRACT_ERROR', 'Malformed date response');
+      await sync.refreshMilestones();
+      await turn();
+      expect(recorded.latest()?.milestones?.items.length).assertEqual(1);
+      repo.dateFailure = new GameFailure('NOT_FOUND', 'Missing route', 404);
+      await sync.refreshMilestones();
+      await turn();
+      expect(recorded.latest()?.milestones?.items.length).assertEqual(1);
+      repo.dateFailure = null;
+      const prior = repo.dates;
+      repo.dates = new MilestoneCalendar();
+      await sync.refreshMilestones();
+      await turn();
+      expect(recorded.latest()?.milestones?.items.length).assertEqual(0);
+      repo.holdDates = true;
+      const pending = sync.refreshMilestones();
+      await turn();
+      sync.acceptPlayer(player('second'));
+      repo.resolveDates?.(prior);
+      await pending;
+      await turn();
+      expect(recorded.latest()?.owner).assertEqual('scope:second');
+      expect(recorded.latest()?.milestones).assertUndefined();
+      await sync.clear();
+      expect(recorded.latest()).assertNull();
+    });
     it('replacesTheCachedVersionAfterProfileSaveAndDeletesItOnLogoutAndSwitch', 0, async () => {
       const directory: string = fileIo.mkdtempSync('/tmp/starward-widget-avatar-XXXXXX');
       const store: WidgetStore = new PreviewerWidgetStore(directory);

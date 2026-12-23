@@ -1,3 +1,6 @@
+import { readBoundedText } from '../storage/BoundedTextFile';
+import { bookDateId, DateFrame } from '../../business/MilestoneBook';
+import { openDatePhoto } from '../storage/MilestoneStore';
 import { util } from '@kit.ArkTS';
 import { fileIo } from '@kit.CoreFileKit';
 import {
@@ -14,7 +17,7 @@ const FORMS_FILE: string = 'forms.json';
 const AVATAR_DIRECTORY: string = 'passport-avatar';
 
 export function isWidgetKind(name: Object | undefined): boolean {
-  return name === 'journey' || name === 'passport' || name === 'companion';
+  return name === 'journey' || name === 'passport' || name === 'companion' || name === 'milestone';
 }
 
 export class WidgetForm {
@@ -23,6 +26,9 @@ export class WidgetForm {
   readonly wide: boolean;
   readonly temporary: boolean;
   readonly createdAt: number;
+  selectedDate?: string;
+  dateOwner?: string;
+  dimension?: number;
 
   constructor(id: string, kind: WidgetKind, wide: boolean, temporary: boolean, createdAt: number = Date.now()) {
     this.id = id;
@@ -45,11 +51,13 @@ class StoredWidgetSnapshot {
 
 /** Both provider processes use the application filesDir and take the same lock before reading or writing. */
 export class WidgetStore {
+  private readonly root: string;
   private readonly directory: string;
   private readonly scope: string;
   private readonly digest: (parts: string[]) => string;
 
   constructor(filesDir: string, digest: (parts: string[]) => string = preferenceKey) {
+    this.root = filesDir;
     this.directory = filesDir + '/starward-widgets-v1';
     this.digest = digest;
     this.scope = this.environmentScope();
@@ -93,8 +101,7 @@ export class WidgetStore {
 
   snapshot(): WidgetSnapshot | null {
     try {
-      const text: string = fileIo.readTextSync(this.directory + '/' + SUMMARY_FILE);
-      if (text.length > 4096) { return null; }
+      const text: string = readBoundedText(this.directory + '/' + SUMMARY_FILE, 524288);
       const stored: StoredWidgetSnapshot = JSON.parse(text) as StoredWidgetSnapshot;
       const summary: WidgetSnapshot = stored.summary;
       if (Object.keys(stored).length !== 2 || this.scope.length === 0 || stored.scope !== this.scope ||
@@ -182,13 +189,35 @@ export class WidgetStore {
 
   forms(): WidgetForm[] {
     try {
-      const forms: WidgetForm[] = JSON.parse(fileIo.readTextSync(this.directory + '/' + FORMS_FILE)) as WidgetForm[];
+      const forms: WidgetForm[] = JSON.parse(readBoundedText(this.directory + '/' + FORMS_FILE, 262144)) as WidgetForm[];
       return forms.filter((form: WidgetForm) => form !== null && widgetFormId(form.id) === form.id &&
         isWidgetKind(form.kind) && typeof form.wide === 'boolean' && typeof form.temporary === 'boolean' &&
-        Number.isSafeInteger(form.createdAt));
+        (form.dateOwner === undefined || (typeof form.dateOwner === 'string' && /^[A-Za-z0-9+/]{43}=$/.test(form.dateOwner))) &&
+        Number.isSafeInteger(form.createdAt) && (form.selectedDate === undefined || form.selectedDate === '' ||
+          bookDateId(form.selectedDate)));
     } catch {
       return [];
     }
+  }
+
+  datePhoto(owner: string, frame: DateFrame): fileIo.File | null {
+    return openDatePhoto(this.root, owner, frame);
+  }
+
+  setPending(owner: string, id: string): void {
+    this.write('date-add.json', JSON.stringify({ owner, id, expires: Date.now() + 120000 }));
+  }
+
+  cancelPending(): void { this.discard('date-add.json'); }
+
+  // The picker creates several real instances in one batch, then discards all but the chosen size.
+  pendingDate(owner: string): string {
+    try {
+      const value = JSON.parse(readBoundedText(this.directory + '/date-add.json', 1024)) as Record<string, Object>;
+      if (value['owner'] !== owner || !Number.isSafeInteger(value['expires']) || Number(value['expires']) < Date.now() ||
+        !bookDateId(value['id'] as string)) { return ''; }
+      return value['id'] as string;
+    } catch { return ''; }
   }
 
   saveForms(forms: WidgetForm[]): void {

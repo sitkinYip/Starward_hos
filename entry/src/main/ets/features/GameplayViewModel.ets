@@ -74,7 +74,7 @@ export class GameplayViewModel implements AccountScoped, GameplayPresentationSta
 
   constructor(repository: GameRepository, accepted: (snapshot: GameplaySnapshot) => void = () => {},
     authenticationFailed: (message: string) => void = () => {}, requestIdentity: () => string = createRequestIdentity,
-    playerAccepted: (player: Player, rewardGranted: boolean) => void = () => {},
+    playerAccepted: (player: Player, rewardGranted: boolean, earnedXp: number) => void = () => {},
     currentPlayer: () => Player | null = () => null, assignmentLost: (id: string) => void = () => {}) {
     this.repository = repository;
     this.accepted = accepted;

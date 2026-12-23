@@ -8,6 +8,7 @@ import { NarrativeViewModel } from './NarrativeViewModel';
 import { StarLettersViewModel } from './StarLettersViewModel';
 import { JourneyNotificationsViewModel } from './JourneyNotificationsViewModel';
 import { HomeLettersViewModel } from './HomeLettersViewModel';
+import { WearCompanionViewModel } from './WearCompanionViewModel';
 import { ResolvedInvitation } from '../business/Invitation';
 import { RewardsViewModel } from './RewardsViewModel';
 import { createRequestIdentity } from '../platform/network/RequestIdentity';
@@ -17,7 +18,8 @@ import { PushSubscriptionsViewModel } from './PushSubscriptionsViewModel';
 import { ProgressWatchViewModel } from './ProgressWatchViewModel';
 import { LobbyUnread } from './LobbyUnread';
 import { GameReward } from '../business/GameReward';
-import { WidgetSnapshot } from '../business/WidgetSnapshot';
+import { MilestoneBookViewModel } from './milestones/MilestoneBookViewModel';
+import { WidgetClearMode, WidgetSnapshot } from '../business/WidgetSnapshot';
 import { WidgetRoute } from '../platform/routing/LaunchRoutes';
 import { WidgetSync } from './WidgetSync';
 import { AccountScoped } from './session/AccountScoped';
@@ -28,6 +30,11 @@ import { AccountSecurityCoordinator, AccountSecurityState } from './passport/Acc
 import { ASSIGNMENT_SYNC_INTERVAL_MS, LobbySyncCoordinator, LobbySyncState } from './lobby/LobbySyncCoordinator';
 import { AssignmentBriefCoordinator, AssignmentBriefState } from './lobby/AssignmentBriefCoordinator';
 import { WidgetRouteResolver } from './widgets/WidgetRouteResolver';
+
+export function sessionClearMode(error: Object): WidgetClearMode {
+  return error instanceof GameFailure && error.status === 401 &&
+    !['ACCOUNT_DISABLED', 'PASSWORD_CHANGE_REQUIRED', 'SAVED_SESSION_MISMATCH'].includes(error.code) ? 'expired' : 'hide';
+}
 
 function loginConnectionMessage(error: Object): string {
   if (!(error instanceof GameFailure)) { return ''; }
@@ -71,12 +78,14 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
   @Trace securityUnconfirmed: boolean = false;
   @Trace securitySuccessRevision: number = 0;
   @Trace now: number = Date.now();
+  readonly dates: MilestoneBookViewModel = new MilestoneBookViewModel();
   readonly mode: string;
   readonly play: GameplayViewModel;
   readonly narrative: NarrativeViewModel;
   readonly starLetters: StarLettersViewModel;
   readonly journey: JourneyNotificationsViewModel;
   readonly homeLetters: HomeLettersViewModel;
+  readonly wear: WearCompanionViewModel;
   readonly rewards: RewardsViewModel;
   readonly lobbyUnread: LobbyUnread = new LobbyUnread();
   readonly pushSubscriptions: PushSubscriptionsViewModel;
@@ -93,6 +102,8 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
   private readonly widgetRoutes: WidgetRouteResolver;
   private widgets: WidgetSync | null = null;
   private widgetClear: Promise<void> | null = null;
+  private expiredWidgetGeneration: number = -1;
+  private clearMode: WidgetClearMode = 'hide';
   private rejectedWidgetGeneration: number = -1;
 
   constructor(repository: GameRepository,
@@ -107,6 +118,10 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
     this.journey = new JourneyNotificationsViewModel(repository, rejectSession,
       undefined, (count: number) => this.widgets?.acceptUnread(count));
     this.homeLetters = new HomeLettersViewModel(repository, rejectPlayer);
+    this.wear = new WearCompanionViewModel(repository, this.homeLetters, rejectPlayer,
+      (manual: boolean) => this.widgets?.refreshMilestones(manual ? 0 : 30000) ?? Promise.resolve());
+    this.wear.dateSource = () => this.dates.watchChoice();
+    this.dates.watchChanged = () => this.wear.datesChanged();
     this.rewards = new RewardsViewModel(repository, rejectPlayer,
       (rewards: GameReward[] | null) => this.widgets?.acceptRewards(rewards));
     this.pushSubscriptions = new PushSubscriptionsViewModel(repository, rejectPlayer);
@@ -116,18 +131,19 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
       if (this.gate === 'home' && snapshot.detail.player === this.player.id) {
         this.briefing.publishDetail(snapshot.detail);
       }
-    }, rejectSession, createRequestIdentity, (player: Player, rewardGranted: boolean) => {
+    }, rejectSession, createRequestIdentity, (player: Player, rewardGranted: boolean, earnedXp: number) => {
       if (this.gate === 'home' && player.id === this.player.id) {
         // 判题返回的完整玩家状态使尚未完成的玩家读取失效。
         this.profile.invalidatePlayerReads();
         this.lobby.interruptPlayerPoll();
         this.acceptPlayer(player);
+        this.wear.pulse(earnedXp);
         if (rewardGranted) { void this.widgets?.refreshRewards(); }
         this.lobby.schedulePlayerPoll();
       }
     }, () => this.gate === 'home' ? this.player : null, (id: string) => this.widgets?.removeAssignment(id));
     this.accountModules = [this.play, this.narrative, this.starLetters, this.journey, this.homeLetters, this.rewards,
-      this.lobbyUnread, this.pushSubscriptions, this.progressWatches, this.onboardingSubscriptions];
+      this.wear, this.lobbyUnread, this.pushSubscriptions, this.progressWatches, this.onboardingSubscriptions];
 
     const generation = (): number => this.generation;
     const acceptPlayer = (player: Player): void => this.acceptPlayer(player);
@@ -167,7 +183,7 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
       },
       rotateSession: (player: Player, forced: boolean) => this.rotateSession(player, forced),
       refreshHome: () => {
-        this.refreshCompanionWidget();
+        this.refreshDesktopWidgets();
         return this.refresh();
       },
       clearWidgets: () => this.clearWidgets(),
@@ -180,16 +196,23 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
   }
 
   attachWidgets(owner: (id: string) => string,
-    publish: (snapshot: WidgetSnapshot | null, avatarData?: ArrayBuffer | null) => Promise<void>,
+    publish: (snapshot: WidgetSnapshot | null, avatarData?: ArrayBuffer | null, mode?: WidgetClearMode) => Promise<void>,
     avatarVersion?: () => string): void {
     if (this.widgets !== null) { return; }
     const widgets: WidgetSync = new WidgetSync(this.repository, owner, publish,
-      (error: Object) => this.rejectPlayerSession(error), avatarVersion);
+      (error: Object) => this.rejectPlayerSession(error), avatarVersion, this.dates);
     this.widgets = widgets;
     this.progressWatches.attachWidgets(widgets);
-    this.repository.observeSessionLoss?.(() => {
-      this.rejectedWidgetGeneration = this.generation;
-      void this.clearWidgets().catch(() => {});
+    this.repository.observeSessionLoss?.((failure: GameFailure) => {
+      const generation = this.generation;
+      this.rejectedWidgetGeneration = generation;
+      const mode = sessionClearMode(failure);
+      if (mode === 'expired') { this.expiredWidgetGeneration = generation; }
+      void this.clearWidgets(mode).catch(() => {});
+      // Clearing a widget read cancels its callback. Still close a rejected session in that case.
+      setTimeout(() => {
+        if (this.generation === generation && this.gate === 'home') { this.rejectPlayerSession(failure); }
+      }, 0);
     });
     if (this.pushSyncOwner().length > 0 && this.rejectedWidgetGeneration !== this.generation) {
       widgets.acceptPlayer(this.player);
@@ -197,12 +220,15 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
       if (this.lobbyHasList) { widgets.refreshAssignments(this.items); }
       if (this.rewards.loaded) { widgets.acceptRewards(this.rewards.entries); }
       widgets.acceptUnread(this.journey.unreadCount);
-      this.refreshCompanionWidget();
+      this.refreshDesktopWidgets();
     }
   }
 
-  refreshCompanionWidget(): void {
-    if (this.pushSyncOwner().length > 0) { void this.widgets?.refreshCompanion(); }
+  refreshDesktopWidgets(): void {
+    if (this.pushSyncOwner().length > 0) {
+      void this.widgets?.refreshCompanion();
+      void this.widgets?.refreshMilestones();
+    }
   }
 
   detachWidgets(): void {
@@ -210,22 +236,27 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
     this.widgets = null;
   }
 
-  private clearWidgets(): Promise<void> {
+  async refreshDates(): Promise<void> { await this.widgets?.refreshMilestones(); }
+
+  private clearWidgets(mode: WidgetClearMode = 'hide'): Promise<void> {
     if (this.widgets === null) { return Promise.resolve(); }
-    if (this.widgetClear !== null) { return this.widgetClear; }
-    this.widgetClear = this.widgets.clear().catch(() => {
+    if (this.widgetClear !== null && (this.clearMode === mode || this.clearMode === 'hide')) { return this.widgetClear; }
+    this.clearMode = mode;
+    const clearing = this.widgets.clear(mode).catch(() => {
       throw new GameFailure('WIDGET_CLEAR_ERROR', '桌面卡片摘要清理失败，请重试。');
-    }).finally(() => { this.widgetClear = null; });
-    return this.widgetClear;
+    }).finally(() => { if (this.widgetClear === clearing) { this.widgetClear = null; } });
+    this.widgetClear = clearing;
+    return clearing;
   }
 
   private rejectPlayerSession(error: Object): void {
+    if (sessionClearMode(error) === 'expired') { this.expiredWidgetGeneration = this.generation; }
     this.endRejectedSession(errorMessage(error, SESSION_REQUEST_FAILURE_MESSAGE),
       error instanceof GameFailure ? error.code : 'UNKNOWN_ERROR');
   }
 
   private endRejectedSession(message: string, code: string = ''): void {
-    this.logout();
+    this.logout(false, this.expiredWidgetGeneration === this.generation ? 'expired' : 'hide');
     this.error = message;
     this.errorCode = code;
   }
@@ -314,14 +345,14 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
       const player: Player | null = await this.repository.restoreSession(read);
       if (generation !== this.generation) { return; }
       if (player === null) {
-        await this.clearWidgets().catch(() => {});
+        await this.clearWidgets('restore').catch(() => {});
         if (generation !== this.generation) { return; }
         this.gate = 'login';
         return;
       }
       this.acceptPlayer(player);
       if (!player.mustChangePassword) {
-        this.refreshCompanionWidget();
+        this.refreshDesktopWidgets();
         await this.lobby.refreshHome(false);
       }
     } catch (error) {
@@ -332,7 +363,7 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
           this.gate = 'signout-error';
           this.error = errorMessage(error as Object, SESSION_REQUEST_FAILURE_MESSAGE);
         } else if (isRestoredSessionInvalid(error as Object)) {
-          void this.clearWidgets().catch(() => {});
+          void this.clearWidgets(sessionClearMode(error as Object)).catch(() => {});
           this.gate = 'login';
           this.error = '登录已失效，请重新登录。';
         } else {
@@ -363,7 +394,7 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
     this.error = '';
     this.errorCode = '';
     try {
-      if (this.widgets !== null) { await this.clearWidgets(); }
+      if (this.widgets !== null) { await this.clearWidgets('restore'); }
       if (generation !== this.generation) { return; }
       const player: Player = await this.repository.login(account, password);
       if (generation !== this.generation) {
@@ -378,7 +409,7 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
       }
       this.acceptPlayer(player);
       if (!player.mustChangePassword) {
-        this.refreshCompanionWidget();
+        this.refreshDesktopWidgets();
         await this.refresh();
       }
     } catch (error) {
@@ -409,6 +440,7 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
   }
 
   refresh(includeAssignments: boolean = true): Promise<void> {
+    if (this.pushSyncOwner().length > 0) { void this.widgets?.refreshMilestones(); }
     return this.lobby.refreshHome(true, includeAssignments);
   }
 
@@ -472,9 +504,9 @@ export class AppSessionViewModel implements ProfileDraftState, AccountSecuritySt
     this.clearSessionState();
   }
 
-  logout(waitForCleanup: boolean = false): void {
+  logout(waitForCleanup: boolean = false, mode: WidgetClearMode = 'hide'): void {
     if (this.gate === 'signout') { return; }
-    const clearing: Promise<void> = Promise.all([this.clearWidgets(), this.repository.logout()]).then(() => {});
+    const clearing: Promise<void> = Promise.all([this.clearWidgets(mode), this.repository.logout()]).then(() => {});
     this.gate = this.mode === 'https' || waitForCleanup ? 'signout' : 'login';
     const generation: number = this.clearSessionState();
     void this.finishLogout(clearing, generation);

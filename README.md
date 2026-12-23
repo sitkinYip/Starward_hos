@@ -14,6 +14,7 @@ Starward 的鸿蒙客户端，在手机上提供场次探索、原生答题、�
 | `entry/src/main/ets/platform/<capability>/` | 网络、存储、媒体、Push、卡片、路由与窗口适配，打包环境读取位于 `platform/AppEnvironment.ets` |
 | `entry/src/main/ets/ui/{core,media,primitives}/` | 共享设计参数与工具、媒体呈现、原生基础组件 |
 | `entry/src/main/ets/widget/`、`jsapi/` | 桌面卡片、小游戏 JSAPI |
+| `wear_common/`、`wearable/` | 手机与手表共用的消息协议、佩戴状态机和 Wear Engine 适配，以及手表独立 Stage 入口 |
 | `entry/src/test/`、`scripts/` | Hypium 用例、本机构建与验收脚本 |
 
 应用会话由 `createAppSessionViewModel()` 装配，入口页面通过 `AppSessionViewModel` 读取可观察状态。[会话 ViewModel](entry/src/main/ets/features/AppSessionViewModel.ets) · [会话工厂](entry/src/main/ets/features/createAppSessionViewModel.ets)
@@ -33,6 +34,8 @@ scripts/hm.sh test
 ```
 
 `test` 校验实际 Hypium 报告。用 `scripts/hm.sh test 'SuiteName#methodName'` 定向运行用例。默认验收摘要位于 `artifacts/validation/`。
+
+已有本机签名配置的工程需对照 `build-profile.example.json5` 补齐 `wear_common`、`wearable` 两个模块，保留既有签名项。手表编译用 `scripts/hm.sh wear-build`，联合调试包用 `scripts/hm.sh wear-app`。后台「腕上星环」独立管理玩家档案和觉醒活动。参见[腕上星环的设备预览、配置与验收](docs/wearable-companion-validation-20261222.md)。
 
 USB 真机使用独立的隔离预览工程与已有预览调试签名。按流程核对产物的包名和配置后，在预览工程运行 `scripts/hm.sh run --skip-build` 安装并启动。首次签名在 DevEco Studio 配置，根 `build-profile.json5` 保持本机忽略。版本库提供 `build-profile.example.json5`。[真机预览与正式打包](docs/toolchain-and-tools.md#真机预览与正式打包)
 

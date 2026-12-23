@@ -13,7 +13,7 @@ export class AuthenticatedHttpClient {
   private readonly probeBoundary: boolean;
   private readonly session: SessionCredentialManager;
   private readonly logout: () => Promise<void>;
-  private sessionLoss: () => void = () => {};
+  private sessionLoss: (failure: GameFailure) => void = () => {};
 
   constructor(baseUrl: string, transport: HttpTransport, probeBoundary: boolean, session: SessionCredentialManager,
     logout: () => Promise<void>) {
@@ -56,14 +56,14 @@ export class AuthenticatedHttpClient {
     return response;
   }
 
-  observeSessionLoss(listener: () => void): void { this.sessionLoss = listener; }
+  observeSessionLoss(listener: (failure: GameFailure) => void): void { this.sessionLoss = listener; }
 
   checkResponse(response: TransportResponse, clearUnauthorized: boolean = true): void {
     const failed: boolean = response.status < 200 || response.status >= 300;
     if (!failed) { return; }
     const failure: GameFailure = decodeApiFailure(response.body, response.status);
     if (clearUnauthorized && this.session.playerId.length > 0 && isPlayerSessionFailure(failure)) {
-      this.sessionLoss();
+      this.sessionLoss(failure);
     }
     if (response.status === 401 && clearUnauthorized) {
       // 先使内存会话失效；显式退出仍等待凭据删除。

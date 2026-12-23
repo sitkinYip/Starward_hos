@@ -1,3 +1,4 @@
+import { MilestoneCalendar, WearCompanionConfig, WearAwakening } from 'wear_common';
 import { ResolvedInvitation } from '../business/Invitation';
 import { GameRepository } from '../business/GameRepository';
 import { HomeLetter } from '../business/HomeLetter';
@@ -169,6 +170,12 @@ export class MockGameRepository implements GameRepository {
     throw new GameFailure('INVITATION_NOT_FOUND', '模拟环境未配置邀请卡。', 404);
   }
 
+  async milestones(): Promise<MilestoneCalendar> { return new MilestoneCalendar(); }
+  async wearableConfig(assignment: string): Promise<WearCompanionConfig> { return new WearCompanionConfig(); }
+  async triggerWearable(target: WearAwakening, claimId: string): Promise<HomeLetter> {
+    throw new GameFailure('UNAVAILABLE', '演示环境没有觉醒活动。');
+  }
+  async confirmWearable(key: string, claimId: string): Promise<void> { throw new GameFailure('UNAVAILABLE', '演示环境没有觉醒活动。'); }
   async getHomeLetter(id: string, cancellation?: ReadCancellation): Promise<HomeLetter> {
     await this.pause('getHomeLetter', this.requireSession(), cancellation);
     throw new GameFailure('NOT_FOUND', '模拟环境未配置首页信。', 404);

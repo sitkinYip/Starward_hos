@@ -134,6 +134,7 @@ struct HomeLetterPresentation {
       transition: this.reducedMotion ? TransitionEffect.IDENTITY :
         TransitionEffect.OPACITY.animation({ duration: STARWARD_GLASS_DIALOG_FADE, curve: Curve.Ease }),
       onWillDismiss: () => this.handleBack(),
+      onAppear: () => this.model.coverAppeared(this.presentationId),
       onDisappear: () => {
         if (this.model.closing) { this.model.finishPresentation(this.presentationId); }
       }

@@ -1,3 +1,6 @@
+import { MilestoneCalendar } from 'wear_common';
+import { MilestoneBookViewModel } from './milestones/MilestoneBookViewModel';
+import { WidgetClearMode } from '../business/WidgetSnapshot';
 import { GameRepository } from '../business/GameRepository';
 import { GameReward } from '../business/GameReward';
 import { AssignmentSummary, GameFailure, Player, isPlayerSessionFailure } from '../business/Models';
@@ -25,6 +28,11 @@ export class WidgetSync {
   private avatarKey: string = '';
   private avatarData: ArrayBuffer | null = null;
   private serverOffset: number = 0;
+  private readonly book?: MilestoneBookViewModel;
+  private milestones?: MilestoneCalendar;
+  private datesRead?: ReadCancellation;
+  private datesTask?: Promise<void>;
+  private calendarReadAt: number = 0;
   private companion: WidgetCompanion | null = null;
   private watchRevision: number = 0;
   private lastWatchRevision: number = 0;
@@ -34,13 +42,15 @@ export class WidgetSync {
   private scheduled: boolean = false;
   private readonly repository: GameRepository;
   private readonly keyForOwner: (id: string) => string;
-  private readonly publish: (snapshot: WidgetSnapshot | null, avatarData?: ArrayBuffer | null) => Promise<void>;
+  private readonly publish: (snapshot: WidgetSnapshot | null, avatarData?: ArrayBuffer | null, mode?: WidgetClearMode) => Promise<void>;
   private readonly rejectSession: (error: Object) => void;
   private readonly avatarVersion: () => string;
 
   constructor(repository: GameRepository, keyForOwner: (id: string) => string,
-    publish: (snapshot: WidgetSnapshot | null, avatarData?: ArrayBuffer | null) => Promise<void>,
-    rejectSession: (error: Object) => void, avatarVersion: () => string = createRequestIdentity) {
+    publish: (snapshot: WidgetSnapshot | null, avatarData?: ArrayBuffer | null, mode?: WidgetClearMode) => Promise<void>,
+    rejectSession: (error: Object) => void, avatarVersion: () => string = createRequestIdentity,
+    book?: MilestoneBookViewModel) {
+    this.book = book;
     this.repository = repository;
     this.keyForOwner = keyForOwner;
     this.publish = publish;
@@ -57,6 +67,7 @@ export class WidgetSync {
       if (this.player === null) { this.resetInputs(); }
       else { void this.clear().catch(() => {}); }
       this.accountKey = this.keyForOwner(player.id);
+      this.book?.bind(this.accountKey, () => this.schedule());
     }
     if (this.accountKey.length === 0) {
       void this.clear().catch(() => {});
@@ -164,6 +175,48 @@ export class WidgetSync {
     }
   }
 
+  async refreshMilestones(maxAgeMs: number = 0): Promise<void> {
+    if (!this.player) { return; }
+    if (this.datesTask) { return this.datesTask; }
+    const age = Date.now() - this.calendarReadAt;
+    if (age >= 0 && age < maxAgeMs) { return; }
+    const read = new ReadCancellation();
+    this.datesRead = read;
+    this.datesTask = this.readMilestones(read);
+    try { await this.datesTask; } finally {
+      if (this.datesRead === read) {
+        this.datesTask = undefined;
+        this.datesRead = undefined;
+        if (this.book) { this.book.refreshing = false; }
+      }
+    }
+  }
+
+  private async readMilestones(read: ReadCancellation): Promise<void> {
+    if (this.book) { this.book.refreshing = true; this.book.syncError = ''; }
+    try {
+      const calendar = await this.repository.milestones(read);
+      if (this.datesRead !== read) { return; }
+      this.calendarReadAt = Date.now();
+      this.milestones = calendar;
+      if (this.book) { this.book.sync(calendar); }
+      else { this.schedule(); }
+    } catch (error) {
+      if (this.datesRead !== read) { return; }
+      this.calendarReadAt = 0;
+      if (isPlayerSessionFailure(error as Object)) { this.rejectSession(error as Object); }
+      else if (error instanceof GameFailure && error.status === 404) {
+        // A missing route carries no information about which dates were deleted.
+        if (this.book) { this.book.syncError = '日期服务暂不可用，已保留上次同步的日期。'; }
+      } else if (widgetResourceUnavailable(error as Object)) {
+        this.milestones = new MilestoneCalendar();
+        this.book?.sync(this.milestones);
+        if (this.book) { this.book.syncError = '同步日期暂不可用，本机日期可正常使用。'; }
+        this.schedule();
+      } else if (this.book) { this.book.syncError = '同步失败，正在显示上次保存的日期。'; }
+    }
+  }
+
   async refreshCompanion(): Promise<void> {
     if (this.player === null || this.companionRead !== null ||
       this.repository.progressWatches === undefined || this.repository.progressWatch === undefined) { return; }
@@ -189,9 +242,9 @@ export class WidgetSync {
     }
   }
 
-  clear(): Promise<void> {
+  clear(mode: WidgetClearMode = 'hide'): Promise<void> {
     this.suspend();
-    return this.publish(null);
+    return this.publish(null, null, mode);
   }
 
   suspend(): void {
@@ -209,6 +262,12 @@ export class WidgetSync {
     this.avatarKey = '';
     this.avatarData = null;
     this.serverOffset = 0;
+    this.book?.reset();
+    this.milestones = undefined;
+    this.calendarReadAt = 0;
+    this.datesRead?.cancel();
+    this.datesTask = undefined;
+    this.datesRead = undefined;
     this.companion = null;
     clearTimeout(this.expiryTimer);
     this.lastWatchRevision = this.beginWatchRead();
@@ -257,7 +316,7 @@ export class WidgetSync {
       const passport = deriveWidgetPassport(this.player, this.completeList ? this.assignments : null, this.collected,
         this.avatarKey);
       return this.publish(new WidgetSnapshot(this.accountKey, this.repository.mode === 'mock', journey,
-        passport, this.companion), this.avatarData);
+        passport, this.companion, this.book?.snapshot() ?? this.milestones), this.avatarData);
     }).catch(() => {});
   }
 }

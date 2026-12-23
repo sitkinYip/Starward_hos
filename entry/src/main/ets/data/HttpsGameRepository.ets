@@ -1,3 +1,6 @@
+import { decodeMilestones } from './MilestoneDecoder';
+import { MilestoneCalendar, WearAwakening, WearCompanionConfig } from 'wear_common';
+import { decodeWearConfig, validateWearReceipt } from './WearConfigDecoder';
 import { GameRepository } from '../business/GameRepository';
 import { CredentialStore, isRestoredSessionInvalid, SavedSession } from '../business/CredentialStore';
 import { GameplayAnswerResult, GameplayLevel, GameplayMinigameStartResult, GameplayMinigameSubmitInput,
@@ -46,7 +49,7 @@ export class HttpsGameRepository implements GameRepository {
     this.profile = new PlayerProfileClient(this.session, this.http);
   }
 
-  observeSessionLoss(listener: () => void): void { this.http.observeSessionLoss(listener); }
+  observeSessionLoss(listener: (failure: GameFailure) => void): void { this.http.observeSessionLoss(listener); }
 
   async restoreSession(cancellation?: ReadCancellation): Promise<Player | null> {
     if (!this.session.hasCredentialStore) { return null; }
@@ -304,6 +307,43 @@ export class HttpsGameRepository implements GameRepository {
     const body: string = await this.http.request('/api/questions/v1/invitations/' + code, 'GET', '',
       this.session.generation, cancellation, '', false);
     return decodeInvitation(body, code);
+  }
+
+  async milestones(cancellation?: ReadCancellation): Promise<MilestoneCalendar> {
+    const generation = this.session.requireSession();
+    const owner = this.session.playerId;
+    const body = await this.http.request('/api/questions/v1/me/milestones?recurrence=1', 'GET', '', generation, cancellation);
+    return decodeMilestones(body, owner);
+  }
+
+  async wearableConfig(assignment: string, cancellation?: ReadCancellation): Promise<WearCompanionConfig> {
+    const generation = this.session.requireSession();
+    const owner = this.session.playerId;
+    const suffix = '?milestoneTypes=1&recurrence=1' + (assignment ? '&assignmentId=' + encodeURIComponent(assignment) : '');
+    const body = await this.http.request('/api/questions/v1/me/wearable' + suffix, 'GET', '', generation, cancellation);
+    return decodeWearConfig(body, owner);
+  }
+
+  private wearAction(key: string, claimId: string, action: 'trigger' | 'presented',
+    cancellation?: ReadCancellation): Promise<string> {
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(key) || !/^[A-Za-z0-9_-]{16,64}$/.test(claimId)) {
+      throw new GameFailure('VALIDATION_ERROR', '觉醒活动标识无效。');
+    }
+    return this.http.request('/api/questions/v1/me/wearable/' + key + '/' + action, 'POST',
+      JSON.stringify({ claimId }), this.session.requireSession(), cancellation);
+  }
+
+  async triggerWearable(target: WearAwakening, claimId: string, cancellation?: ReadCancellation): Promise<HomeLetter> {
+    const body = await this.wearAction(target.key, claimId, 'trigger', cancellation);
+    const letter = decodeDirectLetter(body, target.letterId);
+    if (letter.template !== 'immersive' || letter.triggerMode !== 'direct') {
+      throw new GameFailure('CONTRACT_ERROR', '穿戴服务返回了无效的信件。');
+    }
+    return letter;
+  }
+
+  async confirmWearable(key: string, claimId: string): Promise<void> {
+    validateWearReceipt(await this.wearAction(key, claimId, 'presented'), key);
   }
 
   async getHomeLetter(id: string, cancellation?: ReadCancellation): Promise<HomeLetter> {

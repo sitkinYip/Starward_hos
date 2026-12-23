@@ -11,6 +11,7 @@ import { AccountScoped } from './session/AccountScoped';
 interface DirectLetter {
   letter: HomeLetter;
   assignment: string;
+  wear?: boolean;
 }
 
 export type LetterDelivery = 'direct' | 'global' | 'lobby' | 'none';
@@ -48,6 +49,8 @@ export class HomeLettersViewModel implements AccountScoped {
   private followUp: string = '';
   private pendingAssignment: string = '';
   onPresentationSettled: (assignmentId: string) => void = () => {};
+  onImmersiveVisible: (id: string) => void = () => {};
+  private visibleCover: number = -1;
   private readonly seen: Set<string> = new Set();
   private readonly receipts: Map<string, PendingHomeLetterAck> = new Map();
   private readonly repository: GameRepository;
@@ -187,16 +190,34 @@ export class HomeLettersViewModel implements AccountScoped {
     }
   }
 
-  presentDirect(letter: HomeLetter, assignment: string): void {
+  immersiveVisible(id: string): boolean {
+    return this.current?.id === id && this.current.template === 'immersive' && this.isCurrent(this.visibleCover);
+  }
+
+  coverAppeared(presentationId: number): void {
+    if (!this.isCurrent(presentationId) || this.current?.template !== 'immersive') { return; }
+    this.visibleCover = presentationId;
+    this.onImmersiveVisible(this.current.id);
+  }
+
+  cancelWearLetter(id: string): void {
+    if (!id || !this.direct.some((item: DirectLetter) => item.wear && item.letter.id === id)) { return; }
+    this.direct = this.direct.filter((item: DirectLetter) => item.letter.id !== id);
+    this.directSeen.delete(id);
+    if (!this.current) { this.resetMotion(); this.advance(); }
+  }
+
+  presentDirect(letter: HomeLetter, assignment: string, wear: boolean = false): void {
     if (!this.owner || this.current?.id === letter.id) { return; }
     const queued: DirectLetter | undefined = this.direct.find((item: DirectLetter) => item.letter.id === letter.id);
     if (queued) {
-      if (assignment) { queued.assignment = assignment; }
+      if (!wear) { queued.wear = false; }
+      if (assignment && (!wear || !queued.assignment)) { queued.assignment = assignment; }
       return;
     }
     this.directSeen.add(letter.id);
     this.queued = this.queued.filter((item: HomeLetter) => item.id !== letter.id);
-    this.direct.unshift({ letter, assignment });
+    this.direct.unshift({ letter, assignment, wear });
     this.advance();
   }
 

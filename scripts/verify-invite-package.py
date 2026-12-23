@@ -56,12 +56,40 @@ def entries(archive):
     return names
 
 
-def inspect_app(path, version_name, version_code):
+def inspect_watch(data, version_name, version_code):
+    with ZipFile(BytesIO(data)) as hap:
+        names = entries(hap)
+        module = strict_json(hap.read('module.json'))
+        app, entry = module['app'], module['module']
+        require(app['bundleName'] == BUNDLE and app['debug'] is False and
+                app['versionName'] == version_name and app['versionCode'] == version_code,
+                'Unexpected watch release identity.')
+        require(entry['deviceTypes'] == ['wearable'] and entry['name'] == 'wearable' and
+                entry['type'] == 'entry' and entry['mainElement'] == 'HiWearMainAbility',
+                'Unexpected watch entry.')
+        metadata = {item['name']: item.get('value') for item in entry['metadata']}
+        require(metadata.get('wearEngineRemoteAppNameList') == BUNDLE and
+                metadata.get('wearEngineUIAbilityName') == entry['mainElement'] and
+                metadata.get('wearEngineAwaitRegisterReceiver') == 'true',
+                'Unexpected Wear Engine peer configuration.')
+        require({item['name'] for item in entry['requestPermissions']} == {'ohos.permission.VIBRATE'},
+                'Unexpected watch permissions.')
+        require(not any(PurePosixPath(name).name in ('integration.json', 'production-smoke.json') or
+                        name.endswith(('.pem', '.p7b', '.p12', '.jks', '.key', '.log', '.ets', '.ts'))
+                        for name in names), 'Unexpected private files in watch release.')
+        contents = {name: sha256(hap.read(name)).hexdigest() for name in names if not name.endswith('/')}
+        return {'entries': contents, 'compiledArkTSPayloadSHA256': contents['ets/modules.abc'],
+                'module': module, 'packInfo': strict_json(hap.read('pack.info')) if 'pack.info' in names else None}
+
+
+def inspect_app(path, version_name, version_code, wearable=False):
     """Inspect all packaged HAP files; this does not assert a valid signature."""
     with ZipFile(path) as app:
         names = entries(app)
-        require([name for name in names if name.endswith('.hap')] == ['entry-default.hap'],
-                'App Pack must contain exactly the expected entry HAP.')
+        expected = {'entry-default.hap', 'wearable-default.hap'} if wearable else {'entry-default.hap'}
+        require({name for name in names if name.endswith('.hap')} == expected,
+                'App Pack must contain exactly the expected HAP modules.')
+        watch = inspect_watch(app.read('wearable-default.hap'), version_name, version_code) if wearable else None
         hap_bytes = app.read('entry-default.hap')
     with ZipFile(BytesIO(hap_bytes)) as hap:
         names = entries(hap)
@@ -72,6 +100,8 @@ def inspect_app(path, version_name, version_code):
                 'Packaged version differs from the requested release.')
         require(manifest['debug'] is False and module['module']['name'] == 'entry',
                 'Package must be a release entry module.')
+        if wearable:
+            require(module['module']['deviceTypes'] == ['phone'], 'Phone and watch device types must be disjoint.')
         require(strict_json(hap.read('resources/rawfile/production-smoke.json')) == {'mode': MODE},
                 'Package does not select production Push.')
         require(not any(PurePosixPath(name).name in ('integration.json', 'integration-ca.pem')
@@ -91,7 +121,7 @@ def inspect_app(path, version_name, version_code):
         # Signing blocks live outside ZIP entry content. Comparing every HAP
         # entry detects a resource or manifest replacement as well as code drift.
         contents = {name: sha256(hap.read(name)).hexdigest() for name in names if not name.endswith('/')}
-        return {'entries': contents, 'compiledArkTSPayloadSHA256': contents['ets/modules.abc'],
+        return {'entries': contents, 'compiledArkTSPayloadSHA256': contents['ets/modules.abc'], 'watch': watch,
                 'module': module,
                 'packInfo': strict_json(hap.read('pack.info')) if 'pack.info' in names else None}
 
@@ -171,16 +201,21 @@ def compare_payload(before, after, cloud_build_version=None):
     return ['module.json:app.buildVersion', 'pack.info:summary.app.version.build']
 
 
-def verify(unsigned, signed, baseline, version_name, version_code, cloud_build_version=None):
-    before = inspect_app(unsigned, version_name, version_code)
-    after = inspect_app(signed, version_name, version_code)
+def verify(unsigned, signed, baseline, version_name, version_code, cloud_build_version=None, wearable=False):
+    before = inspect_app(unsigned, version_name, version_code, wearable)
+    after = inspect_app(signed, version_name, version_code, wearable)
     changes = compare_payload(before, after, cloud_build_version)
+    identical = before['entries'] == after['entries']
+    if wearable:
+        changes += ['wearable/' + item for item in compare_payload(before['watch'], after['watch'], cloud_build_version)]
+        identical = identical and before['watch']['entries'] == after['watch']['entries']
     compare_identity(verified_profile(signed), verified_profile(baseline))
     return {'bundleName': BUNDLE, 'versionName': version_name, 'versionCode': version_code,
             'productionMode': MODE, 'signedAppSHA256': sha256(signed.read_bytes()).hexdigest(),
             'unsignedAppSHA256': sha256(unsigned.read_bytes()).hexdigest(),
             'compiledArkTSPayloadSHA256': after['compiledArkTSPayloadSHA256'],
-            'allHAPEntriesMatchUnsigned': before['entries'] == after['entries'],
+            'allHAPEntriesMatchUnsigned': identical,
+            'watchPayloadSHA256': after['watch']['compiledArkTSPayloadSHA256'] if wearable else None,
             'cloudBuildNumber': cloud_build_version if changes else None,
             'verifiedCloudMetadataAdditions': changes,
             'allOtherHAPContentMatchesUnsigned': True, 'sdkOuterAppSignatureVerified': True,
@@ -197,13 +232,14 @@ def main():
     parser.add_argument('--baseline-app', required=True, type=Path)
     parser.add_argument('--version-name', required=True)
     parser.add_argument('--version-code', required=True, type=int)
+    parser.add_argument('--wearable', action='store_true', help='Require and compare the companion watch HAP.')
     parser.add_argument('--cloud-build-version', help='Explicit build number observed in the AGC upload.')
     parser.add_argument('--output', type=Path, help='Write non-secret verification evidence; must not exist.')
     args = parser.parse_args()
     try:
         require(args.version_code > 0, 'Version code must be positive.')
         result = verify(args.unsigned_app, args.signed_app, args.baseline_app,
-                        args.version_name, args.version_code, args.cloud_build_version)
+                        args.version_name, args.version_code, args.cloud_build_version, args.wearable)
         formatted = json.dumps(result, indent=2) + '\n'
         if args.output:
             with args.output.open('x') as output:

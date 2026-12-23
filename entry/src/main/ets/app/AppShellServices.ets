@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
-import { WidgetSnapshot } from '../business/WidgetSnapshot';
+import { MilestoneStore } from '../platform/storage/MilestoneStore';
+import { WidgetClearMode, WidgetSnapshot } from '../business/WidgetSnapshot';
 import { createPushPermissionFlow } from '../features/createPushPermissionFlow';
 import { PushOnboardingViewModel } from '../features/PushOnboardingViewModel';
 import { PushPermissionFlow } from '../features/PushPermissionFlow';
@@ -15,8 +16,14 @@ export function attachAppStorage(context: common.UIAbilityContext, vm: AppSessio
   vm.lobbyUnread.attach(new LobbyUnreadPreference(context));
   const store: WidgetStore = new WidgetStore(context.getApplicationContext().filesDir);
   const forms: WidgetForms = new WidgetForms(store);
+  vm.dates.attach(new MilestoneStore(context.getApplicationContext().filesDir), {
+    add: (owner: string, id: string, dimension: number) => forms.addDate(owner, id, dimension),
+    selection: (owner: string, id: string) => forms.selectedDate(owner, id),
+    cancel: () => { void forms.cancelAdd().catch(() => {}); }
+  });
   vm.attachWidgets((id: string) => store.owner(id),
-    (snapshot: WidgetSnapshot | null, avatarData?: ArrayBuffer | null) => forms.publish(snapshot, avatarData));
+    (snapshot: WidgetSnapshot | null, avatarData?: ArrayBuffer | null, mode?: WidgetClearMode) =>
+      forms.publish(snapshot, avatarData, mode));
   void forms.reconcile().catch(() => {});
 }
 

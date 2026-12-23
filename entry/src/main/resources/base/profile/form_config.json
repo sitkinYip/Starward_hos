@@ -44,6 +44,22 @@
       "resizable": true,
       "defaultDimension": "2*2",
       "supportDimensions": ["2*2", "2*4"]
+    },
+    {
+      "name": "milestone",
+      "displayName": "$string:widget_milestone_name",
+      "description": "$string:widget_milestone_description",
+      "src": "./ets/widget/pages/MilestoneCard.ets",
+      "uiSyntax": "arkts",
+      "isDynamic": true,
+      "isDefault": false,
+      "colorMode": "auto",
+      "renderingMode": "fullColor",
+      "updateEnabled": true,
+      "scheduledUpdateTime": "00:00",
+      "resizable": true,
+      "defaultDimension": "2*2",
+      "supportDimensions": ["2*2", "2*4", "4*4", "6*4"]
     }
   ]
 }

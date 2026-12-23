@@ -47,6 +47,72 @@ PY
   build)
     devecocli build --product default --modules entry --build-mode debug
     ;;
+  wear-build)
+    devecocli build --product default --modules wearable --build-mode debug
+    ;;
+  wear-app)
+    devecocli build --product default --build-mode debug
+    ;;
+  wear-invite)
+    python3 - <<'PY'
+import json
+from pathlib import Path
+
+snapshot = json.loads(Path('../source-snapshot.json').read_bytes())
+profile = json.loads(Path('build-profile.json5').read_bytes())
+mode = json.loads(Path('entry/src/main/resources/rawfile/production-smoke.json').read_bytes())
+if (snapshot.get('wearable') is not True or profile['app']['signingConfigs'] or
+        {item['name'] for item in profile['modules']} != {'entry', 'wear_common', 'wearable'} or
+        mode != {'mode': 'production-invite-push'}):
+    raise SystemExit('Use an unsigned project from prepare-invite-candidate.py --wearable.')
+PY
+    devecocli build --product default --build-mode release
+    ;;
+  wear-preview)
+    scene="${2:-home}"
+    case "$scene" in
+      home|waiting|ready|pending|pulse|radar|finale) ;;
+      *) echo 'Unknown watch preview scene.' >&2; exit 2 ;;
+    esac
+    icon=none tone=amethyst milestone=default halo=auto
+    if [[ $# -gt 4 ]]; then echo 'Too many watch preview options.' >&2; exit 2; fi
+    for option in "${@:3}"; do
+      case "$scene:$option" in
+        radar:idle|radar:aurora|radar:amethyst|radar:gold) tone="$option" ;;
+        home:empty|home:future) milestone="$option" ;;
+        *:none|*:orbit|*:heart|*:moon|*:rings|*:compass|*:comet|*:planet|*:letter|*:gem|*:bloom) icon="$option" ;;
+        finale:*)
+          halo="${option#\#}"
+          if [[ ! "$halo" =~ ^[[:xdigit:]]{6}$ ]]; then echo 'Expected a six-digit RGB color.' >&2; exit 2; fi ;;
+        *) echo 'Unknown option for this watch preview scene.' >&2; exit 2 ;;
+      esac
+    done
+    target=$(hdc list targets -v | awk '$2=="TCP" && $3=="Connected" && $1~/^127[.]0[.]0[.]1:[0-9]+$/ {print $1}')
+    if [[ -z "$target" || "$target" == *$'\n'* ||
+          "$(hdc -t "$target" shell param get const.product.devicetype | tr -d '[:space:]')" != wearable ||
+          "$(hdc -t "$target" shell param get const.product.model | tr -d '[:space:]')" != emulator ]]; then
+      echo 'Start exactly one local wearable emulator.' >&2
+      exit 1
+    fi
+    devecocli build --product default --modules wearable --build-mode debug
+    bundle=$(python3 - <<'PY'
+import json
+from zipfile import ZipFile
+
+with ZipFile('wearable/build/default/outputs/default/wearable-default-signed.hap') as hap:
+    meta = json.loads(hap.read('module.json'))
+    if (not meta['app']['debug'] or meta['module']['deviceTypes'] != ['wearable'] or
+            meta['module']['mainElement'] != 'HiWearMainAbility' or
+            meta['app']['bundleName'] not in ('com.sitkin.starward', 'com.sitkin.starward.preview')):
+        raise SystemExit('Unexpected debug watch package.')
+    print(meta['app']['bundleName'])
+PY
+)
+    devecocli run --module wearable --device "$target" --ability HiWearMainAbility --product default --build-mode debug --skip-build
+    hdc -t "$target" shell aa start -b "$bundle" -a HiWearMainAbility -m wearable --ps wearScene "$scene" \
+      --ps wearRank 星辰旅人 --ps wearRadar 黑魔仙靠近 --ps wearLine 嫁给我好吗 --ps wearIcon "$icon" \
+      --ps wearTone "$tone" --ps wearDate "$milestone" --ps wearHalo "$halo"
+    ;;
   run)
     STARWARD_RUN_ARGS=(--module entry --product default --build-mode debug)
     if [[ "$#" -eq 2 && "${2-}" == --skip-build ]]; then
@@ -59,8 +125,12 @@ PY
     ;;
   lint)
     mkdir -p -- "$STARWARD_VALIDATION_DIR"
-    rm -f -- "$STARWARD_VALIDATION_DIR/lint.json"
-    devecocli check lint entry/src/main/ets --config-path code-linter.json5 --product default --format json --output-path "$STARWARD_VALIDATION_DIR/lint.json"
+    rm -f -- "$STARWARD_VALIDATION_DIR"/lint{,-wear_common,-wearable}.json
+    for module in entry wear_common wearable; do
+      report=lint.json
+      if [[ "$module" != entry ]]; then report="lint-$module.json"; fi
+      devecocli check lint "$module/src/main/ets" --config-path code-linter.json5 --product default --format json --output-path "$STARWARD_VALIDATION_DIR/$report"
+    done
     ;;
   test)
     STARWARD_RESULT=entry/.test/default/intermediates/test/coverage_data/test_result.txt
@@ -74,7 +144,7 @@ PY
     python3 scripts/verify-test-result.py "$STARWARD_RESULT" "$STARWARD_VALIDATION_DIR/local-test-summary.json"
     ;;
   *)
-    echo 'Usage: scripts/hm.sh {doctor|install|build|run [--skip-build]|lint|test [SuiteName#methodName]}'
+    echo 'Usage: scripts/hm.sh {doctor|install|build|wear-build|wear-app|wear-invite|wear-preview [home|waiting|ready|pending|pulse|radar|finale] [icon] [home: empty|future, radar: idle|aurora|amethyst|gold, finale: RRGGBB]|run [--skip-build]|lint|test [SuiteName#methodName]}'
     if [[ "${1:-help}" != help ]]; then exit 2; fi
     ;;
 esac

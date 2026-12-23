@@ -7,10 +7,16 @@ import { STARWARD_RADIUS_BADGE, STARWARD_RADIUS_PANEL } from '../ui/core/Starwar
 import { PushSubscriptionsViewModel } from './PushSubscriptionsViewModel';
 import { StarwardPushSubscriptions } from './StarwardPushSubscriptions';
 import { ProgressWatchViewModel } from './ProgressWatchViewModel';
+import { MilestoneBookViewModel } from './milestones/MilestoneBookViewModel';
+import { WearSettings } from './WearSettings';
+import { WearCompanionViewModel } from './WearCompanionViewModel';
 
 /** Settings content uses the system notification options and the shared appearance controls. */
 @ComponentV2
 export struct SettingsPage {
+  @Require @Param dates: MilestoneBookViewModel;
+  @Require @Param wear: WearCompanionViewModel;
+  @Param viewportHeight: number = 640;
   @Param bottomInset: number = 0;
   @Param leftInset: number = 0;
   @Param rightInset: number = 0;
@@ -148,6 +154,10 @@ export struct SettingsPage {
           InlineError({ message: this.themeError, fieldId: 'settings-theme-error' })
         }.width('100%').alignItems(HorizontalAlign.Start)
         this.answerFeedback()
+        if (this.wear.state !== 'unsupported') {
+          WearSettings({ model: this.wear, book: this.dates, viewportHeight: this.viewportHeight, reducedMotion: this.reducedMotion, bottomInset: this.bottomInset,
+            icon: () => { this.rowIcon($r('sys.symbol.watch')) } })
+        }
         if (this.pushVisible) {
           Column({ space: 10 }) {
             Text('通知').fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.muted'))

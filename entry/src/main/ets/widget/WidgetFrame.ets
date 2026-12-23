@@ -1,3 +1,4 @@
+import { MilestoneWidget } from './MilestoneWidget';
 import {
   currentWidgetJourney, readWidgetPayload, WidgetJourney, WidgetKind, WidgetPayload, widgetIntent
 } from '../business/WidgetSnapshot';
@@ -22,7 +23,7 @@ export struct WidgetFrame {
 
   private isWide(): boolean { return this.layoutWide ?? this.data.wide; }
 
-  private deadline(): number { return this.data.companion?.expiresAt ?? this.data.journey?.endsAt ?? 0; }
+  private deadline(): number { return this.data.milestone?.refreshAt ?? this.data.companion?.expiresAt ?? this.data.journey?.endsAt ?? 0; }
 
   private currentJourney(): WidgetJourney | null {
     return currentWidgetJourney(this.data.journey, Math.max(Date.now(), this.expiredDeadline));
@@ -66,7 +67,10 @@ export struct WidgetFrame {
     // The Form host clips the rectangular surface to its current corner shape.
     Stack({ alignContent: Alignment.BottomEnd }) {
       this.surfaceArt()
-      if (this.kind === 'journey') {
+      if (this.kind === 'milestone') {
+        MilestoneWidget({ summary: this.data.milestone, wide: this.isWide(),
+          open: () => this.open(widgetIntent(this.kind, this.data, Date.now())) })
+      } else if (this.kind === 'journey') {
         JourneyWidget({ summary: this.currentJourney(), wide: this.isWide() })
       } else if (this.kind === 'passport') {
         PassportWidget({ summary: this.data.passport, wide: this.isWide() })
@@ -83,7 +87,9 @@ export struct WidgetFrame {
         const height: number = Number(size.height);
         if (width > 0 && height > 0) { this.layoutWide = width / height > 1.5; }
       })
-      .accessibilityGroup(true)
-      .onClick(() => this.open(widgetIntent(this.kind, this.data, Date.now())))
+      .accessibilityGroup(this.kind !== 'milestone')
+      .onClick(() => {
+        if (this.kind !== 'milestone') { this.open(widgetIntent(this.kind, this.data, Date.now())); }
+      })
   }
 }

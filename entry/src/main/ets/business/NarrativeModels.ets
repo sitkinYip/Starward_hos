@@ -48,6 +48,9 @@ export class NarrativeBless {
 }
 
 export class NarrativeContent {
+  wearableLine: string = '';
+  wearableIcon: string = '';
+  wearableHaloColor: string = '';
   id: string = '';
   kind: NarrativeKind = 'letter';
   title: string = '';

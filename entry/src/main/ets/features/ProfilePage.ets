@@ -62,6 +62,7 @@ export struct ProfilePage {
   @Param environmentLabel: string = '';
   @BuilderParam appearanceControls: () => void;
   @Event chooseAvatar: () => void = () => {};
+  @Event openMilestones: () => void = () => {};
   @Event openSettings: () => void = () => {};
   @Event openPrivacyPolicy: () => void = () => {};
   @Event logout: () => void = () => {};
@@ -173,6 +174,9 @@ export struct ProfilePage {
       this.settingDivider()
       PassportSettingRow({ nodeId: 'passport-appearance', label: '外观', detail: this.themeLabel,
         action: () => this.openEditor('theme') })
+      this.settingDivider()
+      PassportSettingRow({ nodeId: 'passport-milestones', label: '纪念日',
+        actionEnabled: !this.vm.securityUnconfirmed, action: () => this.openMilestones() })
       this.settingDivider()
       PassportSettingRow({ nodeId: 'passport-settings', label: '设置', action: () => this.openSettings() })
       this.settingDivider()

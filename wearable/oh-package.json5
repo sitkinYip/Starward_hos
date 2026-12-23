@@ -1,0 +1,8 @@
+{
+  "name": "wearable",
+  "version": "1.0.0",
+  "main": "",
+  "dependencies": {
+    "wear_common": "file:../wear_common"
+  }
+}

@@ -1,4 +1,7 @@
 import starwardVisualsTests from './StarwardVisuals.test';
+import wearCompanionTests from './WearCompanion.test';
+import wearProfileTests from './WearProfile.test';
+import wearLinkTests from './WearLink.test';
 import routeTests from './Routes.test';
 import nfcInviteParserTests from './NfcInviteParser.test';
 import nfcInviteCoordinatorTests from './NfcInviteCoordinator.test';
@@ -45,6 +48,7 @@ import pushSubscriptionsTests from './PushSubscriptions.test';
 import pushOnboardingTests from './PushOnboarding.test';
 import progressWatchesTests from './ProgressWatches.test';
 import widgetSnapshotTests from './WidgetSnapshot.test';
+import milestoneBookTests from './MilestoneBook.test';
 import widgetSessionTests from './WidgetSession.test';
 import externalLinkHandoffTests from './ExternalLinkHandoff.test';
 import errorMessageTests from './ErrorMessage.test';
@@ -72,6 +76,9 @@ import narrativeLetterPaletteTests from './NarrativeLetterPalette.test';
 import questBgmPlayerTests from './QuestBgmPlayer.test';
 
 export default function testsuite(): void {
+  wearCompanionTests();
+  wearLinkTests();
+  wearProfileTests();
   starwardVisualsTests();
   routeTests();
   nfcInviteParserTests();
@@ -120,6 +127,7 @@ export default function testsuite(): void {
   progressWatchesTests();
   widgetSnapshotTests();
   widgetSessionTests();
+  milestoneBookTests();
   externalLinkHandoffTests();
   errorMessageTests();
   starwardDateFormatTests();

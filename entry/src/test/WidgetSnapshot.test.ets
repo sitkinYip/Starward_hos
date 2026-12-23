@@ -1,3 +1,7 @@
+import { milestoneDays } from 'wear_common';
+import { decodeMilestones } from '../main/ets/data/MilestoneDecoder';
+import { readWidgetEvent } from '../main/ets/platform/widget/WidgetEvent';
+import { widgetMilestone } from '../main/ets/business/WidgetMilestone';
 import { describe, expect, it } from '@ohos/hypium';
 import { AssignmentSummary, Player, Rank } from '../main/ets/business/Models';
 import { ProgressAttempt, ProgressWatchDetail } from '../main/ets/business/ProgressWatch';
@@ -23,6 +27,57 @@ function assignment(status: string, id: string = status): AssignmentSummary {
 
 export default function widgetSnapshotTests(): void {
   describe('WidgetSnapshot', () => {
+    it('acceptsOnlyMatchingCardActionsIncludingTheApi26Envelope', 0, () => {
+      const event = '{"widgetEvent":"deadline","params":{"widgetEvent":"deadline"},"action":"message"}';
+      expect(readWidgetEvent(event)).assertEqual('deadline');
+      expect(readWidgetEvent('{"widgetEvent":"deadline"}')).assertEqual('deadline');
+      expect(readWidgetEvent(event.replace('deadline', 'nextDate'))).assertNull();
+      expect(readWidgetEvent(event.replace('message', 'router'))).assertNull();
+      expect(readWidgetEvent('{"widgetEvent":"nextDate","id":"other"}')).assertNull();
+      expect(readWidgetEvent('null')).assertNull();
+    });
+
+    it('projectsOneDatePerFormAndKeepsPrivateIdentifiersOutOfTheHost', 0, () => {
+      const raw = '{"v":1,"player":"a","defaultId":"first001first00","items":[' +
+        '{"id":"first001first00","type":"anniversary","date":"2026-12-01","label":"初见"},' +
+        '{"id":"second02second0","type":"countdown","date":"2026-12-05","label":"去看海"}]}';
+      const dates = decodeMilestones(raw, 'a');
+      const pass = new WidgetPassport();
+      pass.name = '旅人';
+      const snap = new WidgetSnapshot('private', false, deriveWidgetJourney([], 0, 0, 0, NOW), pass, null, dates);
+      expect(validWidgetSnapshot(snap)).assertTrue();
+      const first = widgetPayload('milestone', false, snap, NOW);
+      expect(first.milestone?.label).assertEqual('初见');
+      expect(first.milestone?.refreshAt).assertEqual(NOW + 86400000);
+      expect(widgetIntent('milestone', first, NOW)).assertEqual('milestone');
+      const id = dates.items[1].id;
+      const wire = JSON.stringify(widgetPayload('milestone', true, snap, NOW, id));
+      expect(wire.includes('private') || wire.includes(id) || wire.includes('初见')).assertFalse();
+      expect(readWidgetPayload(wire, 'milestone').milestone?.label).assertEqual('去看海');
+      expect(readWidgetPayload(wire, 'journey').milestone).assertUndefined();
+      expect(readWidgetPayload(wire.replace('"label"', '"total":2,"label"'), 'milestone').milestone).assertUndefined();
+      expect(widgetMilestone(dates, 'removed', NOW).label).assertEqual('初见');
+      expect(widgetPayload('passport', true, snap, NOW).milestone).assertUndefined();
+      expect(widgetPayload('milestone', true, null, NOW).milestone).assertUndefined();
+      const old = JSON.stringify(snap);
+      const errors = [raw.replace('"a"', '"b"'), raw.replace('2026-12-01', '2026-02-29'),
+        raw.replace('second02second0', 'first001first00'), raw.replace('countdown', 'other'),
+        raw.replace('first001first00', 'second02second0')];
+      let rejected: number = 0;
+      for (const value of errors) {
+        try { decodeMilestones(value, 'a'); } catch { rejected++; }
+      }
+      expect(rejected).assertEqual(errors.length);
+      expect(validWidgetSnapshot(JSON.parse(old.replace('"label"', '"token":"extra","label"')) as WidgetSnapshot)).assertFalse();
+    });
+    it('countsDaysOnEitherSideOfTheTargetInChinaWithoutChangingTheAnchorDate', 0, () => {
+      expect(milestoneDays('2026-12-03', NOW - 1, 'countdown')).assertEqual(-1);
+      expect(milestoneDays('2026-12-03', NOW, 'countdown')).assertEqual(0);
+      expect(milestoneDays('2026-12-03', NOW + 86400000, 'countdown')).assertEqual(1);
+      expect(milestoneDays('2026-12-03', NOW, 'anniversary')).assertEqual(1);
+      expect(milestoneDays('2026-12-01', NOW, 'anniversary')).assertEqual(3);
+      expect(milestoneDays('2026-12-01', NOW, 'countdown')).assertEqual(2);
+    });
     it('formatsTheEventTimeWithoutUsingTheCurrentTime', 0, () => {
       expect(widgetAttemptTime(new Date(2026, 0, 7, 8, 4).getTime())).assertEqual('01-07 08:04');
       expect(widgetAttemptTime(new Date(2026, 11, 2, 23, 59).getTime())).assertEqual('12-02 23:59');

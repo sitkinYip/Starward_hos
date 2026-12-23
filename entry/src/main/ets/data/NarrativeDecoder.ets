@@ -1,3 +1,4 @@
+import { wearHaloColor, wearIcon, wearText } from 'wear_common';
 import { NarrativeBless, NarrativeBlessLine, NarrativeContent, NarrativeLetter, NarrativeLetterCoverMeta,
   NarrativeLetterVariant, NarrativeParagraph, NarrativeParagraphAlign } from '../business/NarrativeModels';
 import { GameFailure } from '../business/Models';
@@ -104,6 +105,11 @@ export function decodeNarrative(body: string): NarrativeContent {
   const source: Record<string, Object> = reader.parse(body);
   const payload: Record<string, Object> = reader.record(source['payload']);
   const result: NarrativeContent = new NarrativeContent();
+  if (wearText(payload['wearableLine'], 16)) {
+    result.wearableLine = payload['wearableLine'] as string;
+    result.wearableIcon = wearIcon(payload['wearableIcon']);
+    result.wearableHaloColor = wearHaloColor(payload['wearableHaloColor']);
+  }
   result.id = text(source['id'], 100);
   result.title = text(source['title'], 200);
   const kind: Object = source['kind'];

@@ -15,6 +15,8 @@ local.properties
 .env.*
 artifacts/private/
 **/.test/
+**/.preview/
+/wear_common/BuildProfile.ets
 artifacts/*.log
 artifacts/lint*.json
 

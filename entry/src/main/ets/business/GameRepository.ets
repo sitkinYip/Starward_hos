@@ -1,5 +1,6 @@
+import { MilestoneCalendar, WearCompanionConfig, WearAwakening } from 'wear_common';
 import { ResolvedInvitation } from './Invitation';
-import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, Player } from './Models';
+import { AssignmentDetail, AssignmentSummary, AvatarImage, AvatarUpload, GameFailure, Player } from './Models';
 import { GameplayAnswerResult, GameplayMinigameStartResult, GameplayMinigameSubmitInput,
   GameplaySnapshot } from './GameplayModels';
 import { NarrativeContent } from './NarrativeModels';
@@ -33,6 +34,10 @@ export interface GameRepository {
   notifications(cancellation?: ReadCancellation): Promise<GameNotification[]>;
   home?(cancellation?: ReadCancellation): Promise<LobbyFeed>;
   resolveInvitation(code: string, cancellation?: ReadCancellation): Promise<ResolvedInvitation>;
+  milestones(cancellation?: ReadCancellation): Promise<MilestoneCalendar>;
+  wearableConfig(assignment: string, cancellation?: ReadCancellation): Promise<WearCompanionConfig>;
+  triggerWearable(target: WearAwakening, claimId: string, cancellation?: ReadCancellation): Promise<HomeLetter>;
+  confirmWearable(key: string, claimId: string): Promise<void>;
   getHomeLetter(id: string, cancellation?: ReadCancellation): Promise<HomeLetter>;
   globalHomeLetters(cancellation?: ReadCancellation): Promise<HomeLetter[]>;
   acknowledgeHomeLetter?(id: string, command: HomeLetterAckCommand): Promise<HomeLetterAckResult>;
@@ -44,7 +49,7 @@ export interface GameRepository {
   answerMinigameAssignment(id: string, sessionLevelId: string, minigame: GameplayMinigameSubmitInput,
     requestId: string, cancellation?: ReadCancellation): Promise<GameplayAnswerResult>;
   suspendSession?(): void;
-  observeSessionLoss?(listener: () => void): void;
+  observeSessionLoss?(listener: (failure: GameFailure) => void): void;
   attachPush?(device: PushDevice): void;
   syncPush?(force: boolean): Promise<PushStatus>;
   matchesPushProfile?(profileId: string): Promise<boolean>;

@@ -326,7 +326,9 @@ async function prepare() {
     privateLoginFile: path.relative(root, loginFile), packageConfigurationChanged: false }));
 }
 function permitted(method, pathname) {
-  return (method === 'GET' && ['/api/health', '/api/questions/v1/home', '/api/questions/v1/me', '/api/questions/v1/notifications', '/api/questions/v1/rewards', '/api/questions/v1/assignments'].includes(pathname)) ||
+  return (method === 'GET' && ['/api/questions/v1/me/wearable', '/api/questions/v1/me/milestones'].includes(pathname)) ||
+    (method === 'POST' && /^\/api\/questions\/v1\/me\/wearable\/[a-z0-9]{15}\/(trigger|presented)$/.test(pathname)) ||
+    (method === 'GET' && ['/api/health', '/api/questions/v1/home', '/api/questions/v1/me', '/api/questions/v1/notifications', '/api/questions/v1/rewards', '/api/questions/v1/assignments'].includes(pathname)) ||
     (method === 'GET' && (pathname === '/api/questions/v1/mailbox/archive' ||
       /^\/api\/questions\/v1\/mailbox\/session-clues\/[a-z0-9]{15}$/.test(pathname))) ||
     (method === 'GET' && /^\/api\/questions\/v1\/assignments\/[a-z0-9]{15}(?:\/narratives\/[a-z0-9]{15})?$/.test(pathname)) ||

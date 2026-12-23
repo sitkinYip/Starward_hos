@@ -79,6 +79,18 @@ async function routeFailure(resolver: WidgetRouteResolver, route: WidgetRoute): 
 
 export default function widgetRouteResolverTests(): void {
   describe('WidgetRouteResolver', () => {
+    it('confirmsThePlayerBeforeResolvingALocalMilestoneForm', 0, async () => {
+      const fixture = new RouteFixture();
+      const form = new WidgetRoute('milestone', '45678');
+      expect(await fixture.resolver.confirm(form)).assertTrue();
+      expect(fixture.repository.playerReads).assertEqual(1);
+      expect(fixture.repository.targetReads).assertEqual(0);
+      fixture.repository.verifiedPlayer.mustChangePassword = true;
+      expect(await fixture.resolver.confirm(form)).assertFalse();
+      expect(await fixture.resolver.confirm(form)).assertFalse();
+      expect(fixture.repository.playerReads).assertEqual(2);
+    });
+
     it('confirmsAssignmentAndCurrentProgressGrantWithReadOnlyChecks', 0, async () => {
       const fixture: RouteFixture = new RouteFixture();
       expect(await fixture.resolver.confirm(ASSIGNMENT)).assertTrue();
