@@ -147,8 +147,6 @@ export class WearP2pPacket {
   finaleHalo?: boolean;
   icons?: WearSceneIcons;
   iconSet?: number;
-  worn?: boolean;
-  pendingKey?: string;
 
   constructor(scope: string, type: WearMessage) {
     this.scope = scope;

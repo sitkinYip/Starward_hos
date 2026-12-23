@@ -91,7 +91,7 @@ export class WatchViewModel {
     try {
       const name = await this.bridge.connect((packet: WearP2pPacket) => {
         if (epoch === this.epoch) { this.receive(packet); }
-      }, () => { if (epoch === this.epoch) { void this.connect(); } }, false, false);
+      }, () => { if (epoch === this.epoch) { void this.connect(); } }, false);
       if (name && epoch === this.epoch) {
         if (this.state.scope) { this.reply(0); }
         return;
@@ -130,7 +130,6 @@ export class WatchViewModel {
     }
     if (!this.save()) { return; }
     for (const packet of this.state.hello()) { void this.bridge?.send(packet); }
-    // Older phones require the original watch_state field count.
     void this.bridge?.send(WearP2pPacket.capabilities(this.state.scope));
     void this.bridge?.send(WearP2pPacket.artwork(this.state.scope));
     void this.bridge?.send(new WearP2pPacket(this.state.scope, 'watch_calendar'));

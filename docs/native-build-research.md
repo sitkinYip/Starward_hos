@@ -1,5 +1,26 @@
 # 本机原生构建与测试入口核验
 
+## 2026-12-23 穿戴服务复审
+
+见[申请记录](wearable-companion-validation-20261222.md#2026-12-23-复审)和 [ADR-055](architecture-decisions.md#adr-055手机与智能穿戴共用协议)。保留既有原生提示、按钮、动画和佩戴事件处理。无对应 Web 页面。使用 API 26 及本机已配置的圆表模拟器。下方最后一条命令要求启动一台穿戴模拟器。
+
+```sh
+W="$PWD/artifacts/private/wear-reapply-20261223"
+export STARWARD_VALIDATION_DIR="$W/recheck"
+mkdir -p "$STARWARD_VALIDATION_DIR"
+scripts/hm.sh wear-app >"$W/build.log" 2>&1
+scripts/hm.sh test >"$W/tests-recheck.log" 2>&1
+scripts/hm.sh lint >"$W/lint.log" 2>&1
+scripts/hm.sh wear-preview ready >"$W/preview.log" 2>&1
+```
+
+| 范围 | 证据及边界 |
+| --- | --- |
+| 构建与检查 | 双端调试构建成功。DevEco 重新同步 ArkTS 工程后检查本次 9 个文件，无错误。共享适配器仍有设备范围和异常处理提示，测试替身有未使用参数。手机专用的安装检查与拉起在手机分支内，手表目标选择在表端分支内。codelinter 报告 0 错误、0 警告，原有 3 项模糊性能建议，三模块摘要计入文件数分别为 3、0、0。结果见 `recheck/arkts-diagnostics.txt` 和 `recheck/lint*.json`。 |
+| 业务回归 | 首次报告混入一条 GC 日志，严格校验未通过，保留原校验器重新运行。核对 [Hypium 汇总](../artifacts/private/wear-reapply-20261223/recheck/local-test-summary.json)和 `recheck/test-result.txt`，919 项通过，失败、错误及忽略均为 0。覆盖拉起失败、手动重连、无活动时刷新、握手字段、手机退后台、网络失败、重启补发、旧账号消息和封面展示后确认。使用测试替身，未访问生产玩家。 |
+| 圆表模拟器 | 调试包安装启动成功。模拟佩戴后点「同步」和默认等 8 秒两条路径均到「回到手机」，再点仍保留待办。对照 `waiting.png`、`ready.png`、`pending.png`、`retried.png` 和 `after-auto.png`，圆屏内文字及弧形按钮可读。模拟场景没有真实传感器、跨端网络或落盘，恢复逻辑另由本地测试覆盖。 |
+| 真实设备 | 此次未更新手机包或分发正式包。审批后需核对 WATCH 6 的真实拉起返回值、同签名收发、蓝牙断连、杀进程后待办落盘、登录恢复、回执丢失和活动撤销。 |
+
 ## 2026-12-23 纪念日转场
 
 见 [ADR-065](architecture-decisions.md#adr-065纪念日的列表转场和桌面入口)。原生扩展，冻结 Web `46188fc5` 没有对应页面，未做线上发布或网页像素对比。按 API 26 的 [ArkUI 共享元素转场](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/arkts-shared-element-transition)、[geometryTransition](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ts-transition-animation-geometrytransition) 和 [postCardAction](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/js-apis-postcardaction) 核对 SDK 声明。窗口启动由系统处理，应用侧仅在当前窗口匹配同一日期的视图。不新增权限，不读取桌面位置或截图。

@@ -212,6 +212,22 @@ export default function wearCompanionTests(): void {
       expect(state.trigger('auto', 17000)?.source).assertEqual('auto');
       expect(state.trigger('tap', 17001)).assertNull();
     });
+    it('keepsWearDetectionLocalAndAnnouncesOnlyCapabilitiesUntilTriggered', 0, () => {
+      const state = new WearAwakeningStateMachine('one');
+      state.arm('event');
+      const initial = encodeWearPacket(state.hello()[0], 'watch') ?? '';
+      expect(initial.includes('finaleIcons')).assertTrue();
+      expect(initial.includes('worn')).assertFalse();
+      expect(initial.includes('pendingKey')).assertFalse();
+      state.detect(true, 100);
+      expect(state.hello().length).assertEqual(1);
+      expect(encodeWearPacket(state.hello()[0], 'watch')).assertEqual(initial);
+      state.trigger('tap', 101);
+      expect(encodeWearPacket(state.hello()[0], 'watch')).assertEqual(initial);
+      expect(state.hello()[1].key).assertEqual('event');
+      expect(decodeWearPacket('{"v":1,"scope":"s","type":"watch_state","finaleIcons":false}', 'watch')).assertNull();
+      expect(decodeWearPacket('{"v":1,"scope":"s","type":"watch_state","finaleIcons":true,"worn":true}', 'watch')).assertNull();
+    });
     it('replaysPendingAfterRestartAndAcceptsOnlyMatchingReceipt', 0, () => {
       const state = new WearAwakeningStateMachine('one');
       state.arm('k');

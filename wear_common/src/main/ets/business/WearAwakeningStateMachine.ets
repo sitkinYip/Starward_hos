@@ -73,9 +73,8 @@ export class WearAwakeningStateMachine {
 
   hello(): WearP2pPacket[] {
     const state = new WearP2pPacket(this.scope, 'watch_state');
-    state.worn = this.worn;
+    // Only advertise presentation support. Pending events travel separately.
     state.finaleIcons = true;
-    state.pendingKey = this.history.pendingKey;
     const pending = this.pending();
     return pending ? [state, pending] : [state];
   }

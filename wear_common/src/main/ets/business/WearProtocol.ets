@@ -30,7 +30,10 @@ function validPacket(data: Record<string, Object>, sender: WearPeerRole): boolea
     if (data['type'] === 'watch_worn_ack') {
       return size === 5 && wearText(key, 40) && (data['source'] === 'tap' || data['source'] === 'auto');
     }
-    return data['type'] === 'watch_state' && typeof data['worn'] === 'boolean' &&
+    if (data['type'] !== 'watch_state') { return false; }
+    if (size === 4) { return data['finaleIcons'] === true; }
+    // Accept the former watch layout on receive for existing paired builds.
+    return typeof data['worn'] === 'boolean' &&
       wearText(data['pendingKey'], 40, true) && (size === 5 || (size === 6 && data['finaleIcons'] === true));
   }
   switch (data['type']) {

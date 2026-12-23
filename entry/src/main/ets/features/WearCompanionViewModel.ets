@@ -334,7 +334,7 @@ export class WearCompanionViewModel implements AccountScoped {
       this.state = 'disconnected';
       this.access.discover(changed);
       const key = profile.awakeningKey;
-      const launch = !!key && !this.store.completed(this.scope, key);
+      const arm = !!key && !this.store.completed(this.scope, key);
       const device = await bridge.connect((packet: WearP2pPacket) => {
         if (this.peer !== peer || packet.scope !== this.scope) { return; }
         if (packet.type === 'watch_profile_ack') { this.transfer.acknowledge(packet); return; }
@@ -378,14 +378,14 @@ export class WearCompanionViewModel implements AccountScoped {
           return;
         }
         void delivery.receive(packet);
-      }, changed, launch, manual);
+      }, changed, manual || arm);
       if (this.epoch !== epoch || this.assignment !== assignment) { return; }
       if (!device) { retry = true; this.error = '请先在运动健康中连接手表'; return; }
       this.device = device;
       this.state = 'connected';
       const hello = this.transfer.begin(this.scope);
       const packets = [WearP2pPacket.profile(this.scope, this.profile, this.supportsArtwork, this.supportsCalendar, this.supportsDayRules, this.transfer.annual), hello];
-      if (launch) { packets.push(WearP2pPacket.keyed(this.scope, 'arm_awakening', key)); }
+      if (arm) { packets.push(WearP2pPacket.keyed(this.scope, 'arm_awakening', key)); }
       for (const packet of packets) {
         if (this.epoch !== epoch || this.assignment !== assignment) { return; }
         if (!await bridge.send(packet)) {

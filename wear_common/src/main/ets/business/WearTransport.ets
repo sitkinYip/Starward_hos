@@ -1,8 +1,7 @@
 import { WearP2pPacket } from './WearCompanionModels';
 
 export interface WearTransport {
-  connect(receive: (packet: WearP2pPacket) => void, changed: () => void, launch: boolean,
-    manual: boolean): Promise<string>;
+  connect(receive: (packet: WearP2pPacket) => void, changed: () => void, launchWatch: boolean): Promise<string>;
   send(packet: WearP2pPacket): Promise<boolean>;
   close(): void;
 }

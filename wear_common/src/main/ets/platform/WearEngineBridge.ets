@@ -54,8 +54,7 @@ export class WearEngineBridge implements WearTransport {
   }
 
   /** @throws {Error} Caller handles service, permission and peer availability errors. */
-  async connect(receive: (packet: WearP2pPacket) => void, changed: () => void, launch: boolean,
-    manual: boolean): Promise<string> {
+  async connect(receive: (packet: WearP2pPacket) => void, changed: () => void, launchWatch: boolean): Promise<string> {
     this.close();
     if (!canIUse('SystemCapability.Health.WearEngine')) { return ''; }
     const epoch = this.epoch;
@@ -90,13 +89,12 @@ export class WearEngineBridge implements WearTransport {
           await peer.monitor.subscribeEvent(peer.id, wearEngine.MonitorEvent.EVENT_CONNECTION_STATUS_CHANGED, peer.changed);
         } catch { peer.monitor = undefined; }
         if (epoch !== this.epoch) { peer.dispose(); return ''; }
-        if (launch || manual) {
+        if (launchWatch) {
           try {
             const result = await peer.client.startRemoteApp(peer.id, name);
             if (result.code !== wearEngine.P2pResultCode.REMOTE_APP_RUNNING &&
-              result.code !== wearEngine.P2pResultCode.REMOTE_APP_NOT_RUNNING) { throw new Error(); }
+              result.code !== wearEngine.P2pResultCode.COMMUNICATION_SUCCESS) { throw new Error(); }
           } catch {
-            if (epoch === this.epoch && manual) { this.notifyOpen(peer); }
             throw new Error('请打开手表端赴星之约');
           }
         }
@@ -106,16 +104,6 @@ export class WearEngineBridge implements WearTransport {
       if (epoch === this.epoch) { this.close(); }
       throw error as Error;
     }
-  }
-
-  private notifyOpen(peer: PeerSession): void {
-    try {
-      void wearEngine.getNotifyClient(this.context).notify(peer.id, {
-        notification: { type: wearEngine.NotificationType.NOTIFICATION_WITHOUT_BUTTONS,
-          bundleName: peer.app.remoteApp.bundleName, title: '赴星之约', text: '请打开腕上星环' },
-        onAction: () => {}
-      }).catch(() => {});
-    } catch {}
   }
 
   async send(packet: WearP2pPacket): Promise<boolean> {

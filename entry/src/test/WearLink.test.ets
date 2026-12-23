@@ -13,6 +13,8 @@ class MockWearBridge implements WearTransport, WearAccess, WearAccountStore {
   grant: boolean = true;
   grantOnRequest: boolean = false;
   permissionFailure: boolean = false;
+  launchFailure: boolean = false;
+  launches: boolean[] = [];
   connected: boolean = true;
   permissionRequests: number = 0;
   optIn = new Set<string>();
@@ -42,8 +44,9 @@ class MockWearBridge implements WearTransport, WearAccess, WearAccountStore {
   confirm(scope: string, key: string): void { this.outbox = this.outbox.filter((id: string) => id !== key); }
   completed(scope: string, key: string): boolean { return this.receipts.has(scope + '.' + key); }
   complete(scope: string, key: string): void { this.outbox.push(key); this.receipts.add(scope + '.' + key); }
-  async connect(receive: (packet: WearP2pPacket) => void, changed: () => void, launch: boolean,
-    manual: boolean): Promise<string> {
+  async connect(receive: (packet: WearP2pPacket) => void, changed: () => void, launchWatch: boolean): Promise<string> {
+    this.launches.push(launchWatch);
+    if (launchWatch && this.launchFailure) { throw new Error('请打开手表端赴星之约'); }
     this.receive = receive;
     this.closed = false;
     return this.connected ? 'test watch' : '';
@@ -111,6 +114,34 @@ async function settle(): Promise<void> {
 
 export default function wearLinkTests(): void {
   describe('WearLink', () => {
+    it('launchesTheWatchOnlyOnRequestOrForAnUnfinishedInteraction', 0, async () => {
+      const f = new WearFixture();
+      f.repo.config.awakening = undefined;
+      f.bridge.launchFailure = true;
+      await f.model.toggle(true);
+      expect(f.bridge.launches[0]).assertTrue();
+      expect(f.bridge.sent.length).assertEqual(0);
+      expect(f.model.device).assertEqual('');
+      expect(f.model.error).assertEqual('请打开手表端赴星之约');
+      f.bridge.launchFailure = false;
+      await f.model.sync(true);
+      expect(f.bridge.launches[1]).assertTrue();
+      expect(f.model.error).assertEqual('');
+      expect(f.model.state).assertEqual('connected');
+      expect(f.bridge.sent.some((p: WearP2pPacket) => p.type === 'arm_awakening')).assertFalse();
+      await f.model.sync(false);
+      expect(f.bridge.launches[2]).assertFalse();
+      f.repo.config.awakening = { key: 'first', letterId: 'target', assignmentId: 'trip' };
+      await f.model.sync(false);
+      expect(f.bridge.launches[3]).assertTrue();
+      f.bridge.complete('scope-a', 'first');
+      await f.model.sync(false);
+      expect(f.bridge.launches[4]).assertFalse();
+      f.model.setActive(false);
+      await f.model.sync(true);
+      expect(f.bridge.launches.length).assertEqual(5);
+    });
+
     it('keepsTheNearbyDeviceWarningOnSwitchRollbackAndRetriesOnlyOnTap', 0, async () => {
       const f = new WearFixture();
       f.bridge.grant = false;
